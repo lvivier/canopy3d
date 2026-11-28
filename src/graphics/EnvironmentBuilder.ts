@@ -94,6 +94,28 @@ function isInMistyCreek(x: number, z: number, margin = 0): boolean {
   return Math.abs(z - cz) < hw + margin;
 }
 
+/** Open water a felled stem must not be asked to land in: the creek channel, or the town pond. */
+export function isInWatercourse(site: SiteId, x: number, z: number, margin = 0): boolean {
+  if (site === 'misty_creek') {
+    const cz = getMistyCreekCenterZ(x);
+    const hw = getMistyCreekHalfWidth(x);
+    // Water ribbon sits just inside the wet pebble lip (±1.06 × channel half-width).
+    return Math.abs(z - cz) < hw * 1.06 + margin;
+  }
+  if (site === 'coastal_town') {
+    // Invert the backyard pond: shape ellipse, rotated 0.18, then laid flat with rotateX(-π/2).
+    const sx = x + 11.5;
+    const sy = -(z + 9.5);
+    const rot = 0.18;
+    const ex = sx * Math.cos(rot) + sy * Math.sin(rot);
+    const ey = -sx * Math.sin(rot) + sy * Math.cos(rot);
+    const rx = 4.6 + margin;
+    const rz = 3.5 + margin;
+    return (ex * ex) / (rx * rx) + (ey * ey) / (rz * rz) < 1;
+  }
+  return false;
+}
+
 /**
  * Natural winding rural gravel lane centerline for Coastal Homestead.
  * Runs from a rounded gravel turnaround apron near the cabin (z ≈ -8.2)

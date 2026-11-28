@@ -36,6 +36,8 @@ const CUSTOM_TILES = [
   { id: 'windmill_palm_bark', src: 'windmill-palm-bark.jpg', mode: 'fissured_bark', seamless: true, brighten: 1.62 },
   { id: 'giant_sequoia_bark', src: 'giant-sequoia-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'yellow_cedar_bark', src: 'yellow-cedar-bark.jpg', mode: 'fissured_bark', seamless: true },
+  { id: 'weeping_birch_bark', src: 'weeping-birch-bark.jpg', mode: 'aspen_eye', seamless: true },
+  { id: 'california_red_oak_bark', src: 'california-red-oak-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'sawn_end_grain', src: 'sawn-end-grain.jpg', mode: 'end_grain', seamless: false },
 ];
 

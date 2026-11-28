@@ -287,6 +287,33 @@ class TextureCache {
         bctx.lineTo(x + (rand() - 0.5) * 12, y + h);
         bctx.stroke();
       }
+    } else if (spec.barkStyle === 'live_oak_furrowed') {
+      // Coast live oak: dark charcoal ridges split by narrow vertical fissures
+      for (let i = 0; i < 36; i++) {
+        const x = (i / 36) * size + (rand() - 0.5) * 10;
+        const ridge = 8 + rand() * 16;
+        ctx.fillStyle = rand() > 0.55 ? '#4a433c' : spec.barkPrimary;
+        ctx.fillRect(x, 0, ridge, size);
+        ctx.strokeStyle = spec.barkSecondary;
+        ctx.lineWidth = 2.4 + rand() * 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x + ridge * 0.5, 0);
+        ctx.bezierCurveTo(
+          x + (rand() - 0.5) * 18,
+          size * 0.35,
+          x + (rand() - 0.5) * 18,
+          size * 0.7,
+          x + (rand() - 0.5) * 12,
+          size
+        );
+        ctx.stroke();
+        bctx.strokeStyle = rand() > 0.5 ? '#d0d0d0' : '#2a2a2a';
+        bctx.lineWidth = 2;
+        bctx.beginPath();
+        bctx.moveTo(x + ridge * 0.5, 0);
+        bctx.lineTo(x + (rand() - 0.5) * 10, size);
+        bctx.stroke();
+      }
     } else if (spec.barkStyle === 'pale_checkered') {
       // Garry Oak: pale ash-gray bark broken into blocky checkered scales & subtle pale lichen
       for (let i = 0; i < 190; i++) {
@@ -510,6 +537,46 @@ class TextureCache {
         bctx.fillStyle = '#363636';
         bctx.beginPath();
         bctx.ellipse(x, y, w * 0.55, h, 0, 0, Math.PI * 2);
+        bctx.fill();
+      }
+    } else if (spec.barkStyle === 'birch_peeling_white') {
+      // Cutleaf Weeping Birch: luminous chalk-white papery bark with horizontal dark lenticels & charcoal diamond fissures
+      for (let i = 0; i < 95; i++) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const rx = 24 + rand() * 58;
+        const ry = 18 + rand() * 44;
+        ctx.fillStyle = rand() > 0.35 ? 'rgba(248, 247, 242, 0.62)' : 'rgba(222, 220, 212, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Fine horizontal dark lenticel dashes
+      for (let i = 0; i < 240; i++) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const w = 7 + rand() * 24;
+        const h = 1.2 + rand() * 2.2;
+        ctx.fillStyle = 'rgba(46, 42, 38, 0.78)';
+        ctx.fillRect(x, y, w, h);
+        bctx.fillStyle = '#4a4a4a';
+        bctx.fillRect(x, y, w, h);
+      }
+      // Dark corky charcoal diamond fissures & branch scars
+      for (let i = 0; i < 42; i++) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const w = 10 + rand() * 20;
+        const h = 16 + rand() * 34;
+        ctx.fillStyle = 'rgba(34, 33, 30, 0.88)';
+        ctx.beginPath();
+        ctx.moveTo(x, y - h * 0.5);
+        ctx.lineTo(x + w * 0.5, y);
+        ctx.lineTo(x, y + h * 0.5);
+        ctx.lineTo(x - w * 0.5, y);
+        ctx.closePath();
+        ctx.fill();
+        bctx.fillStyle = '#202020';
         bctx.fill();
       }
     } else if (spec.barkStyle === 'palm_fibrous') {

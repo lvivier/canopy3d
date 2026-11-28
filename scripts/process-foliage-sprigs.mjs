@@ -39,6 +39,8 @@ const SPRIGS = [
   { id: 'bigleaf_maple', src: 'sprig-bigleaf-maple.jpg', key: 'magenta', normalStrength: 1.4 },
   { id: 'red_alder', src: 'sprig-red-alder.jpg', key: 'magenta', normalStrength: 1.45 },
   { id: 'garry_oak', src: 'sprig-garry-oak.jpg', key: 'magenta', normalStrength: 1.55 },
+  { id: 'california_red_oak', src: 'sprig-california-red-oak.jpg', key: 'magenta', normalStrength: 1.5 },
+  { id: 'california_red_oak_autumn', src: 'sprig-california-red-oak-autumn.jpg', key: 'cyan', normalStrength: 1.45 },
   { id: 'arbutus', src: 'sprig-arbutus.jpg', key: 'cyan', normalStrength: 1.5 },
   // Group 4 — Tall Broadleafs & Poplars
   { id: 'white_poplar', src: 'sprig-white-poplar.jpg', key: 'magenta', normalStrength: 1.35, preserveWhite: true },
@@ -55,6 +57,8 @@ const SPRIGS = [
   { id: 'rhododendron_leaves', src: 'sprig-rhododendron-leaves.jpg', key: 'cyan', normalStrength: 1.5 },
   { id: 'windmill_palm', src: 'sprig-windmill-palm.jpg', key: 'magenta', normalStrength: 1.75 },
   { id: 'windmill_palm_dead', src: 'sprig-windmill-palm-dead.jpg', key: 'cyan', normalStrength: 1.85 },
+  { id: 'weeping_birch', src: 'sprig-weeping-birch.jpg', key: 'magenta', normalStrength: 1.35 },
+  { id: 'weeping_birch_autumn', src: 'sprig-weeping-birch-autumn.jpg', key: 'cyan', normalStrength: 1.35 },
   // Ground Cover Undergrowth & Wildflowers
   { id: 'ground_sword_fern', src: 'ground-sword-fern.jpg', key: 'cyan', normalStrength: 1.55 },
   { id: 'ground_salal', src: 'ground-salal.jpg', key: 'cyan', normalStrength: 1.5 },

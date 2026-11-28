@@ -9,12 +9,14 @@ export type SpeciesId =
   | 'red_alder'
   | 'western_hemlock'
   | 'weeping_willow'
+  | 'weeping_birch'
   | 'japanese_maple'
   | 'lilac'
   | 'smoke_tree'
   | 'white_poplar'
   | 'arbutus'
   | 'garry_oak'
+  | 'california_red_oak'
   | 'california_redwood'
   | 'giant_sequoia'
   | 'rhododendron'
@@ -64,6 +66,7 @@ export interface SpeciesSpec {
     | 'white_diamond'
     | 'peeling_terracotta'
     | 'pale_checkered'
+    | 'live_oak_furrowed'
     | 'redwood_fluted'
     | 'sequoia_fluted'
     | 'peeling_eucalyptus'
@@ -72,6 +75,7 @@ export interface SpeciesSpec {
     | 'white_pine_checkered'
     | 'cherry_lenticel'
     | 'aspen_eye'
+    | 'birch_peeling_white'
     | 'palm_fibrous';
   heartwoodColor: string;
   sapwoodColor: string;
@@ -98,12 +102,14 @@ export interface SpeciesSpec {
     | 'oval_upright'
     | 'graceful_feathery'
     | 'weeping_curtain'
+    | 'weeping_birch_cascade'
     | 'layered_garden'
     | 'blooming_hedge'
     | 'smoky_plume'
     | 'silver_poplar'
     | 'gnarled_madrone'
     | 'spreading_oak'
+    | 'live_oak_dome'
     | 'redwood_spire'
     | 'sequoia_monarch'
     | 'rhody_bloom'
@@ -175,6 +181,8 @@ export interface TreePlacementSpec {
   dropZone?: DropZoneSpec;
   /** Require bucking into mill logs after felling */
   requireBucking?: boolean;
+  /** Optional autumn golden foliage variant (e.g. Cutleaf Weeping Birch) */
+  autumnFoliage?: boolean;
   /** Optional standing top-down piecing cuts (descending total heights in meters, e.g. [21, 15]) */
   standingTopCutHeights?: number[];
   /** Seed for deterministic procedural tree generation */
@@ -406,6 +414,10 @@ export interface GameHUDState {
   /** Debrief data */
   debrief?: {
     success: boolean;
+    /** A felled tree struck a protected object and the job ended at the impact. */
+    failed?: boolean;
+    /** One-sentence account of what the tree hit, shown on the fail card. */
+    failureSummary?: string;
     stars: number;
     accuracyScore: number;
     safetyBonus: number;

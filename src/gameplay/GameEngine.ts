@@ -13,17 +13,20 @@ import {
   TreeRuntime,
 } from '../types';
 import {
+  ALWAYS_UNLOCKED_SITES,
+  ALWAYS_UNLOCKED_SPECIES,
   CAMPAIGN_CONTRACTS,
   derivePlayerLevel,
   encountersFromCompleted,
   findNextUnlockedJob,
   isCampaignJobUnlocked,
   isSandboxSelectionAllowed,
+  settleDropZoneOffWater,
   LEVEL_GATE_CONTRACT_IDS,
   mergeEncounterLists,
 } from '../data/contracts';
 import { AudioEngine } from '../audio/AudioEngine';
-import { buildEnvironment, BuiltEnvironment, getTerrainHeight } from '../graphics/EnvironmentBuilder';
+import { buildEnvironment, BuiltEnvironment, getTerrainHeight, isInWatercourse } from '../graphics/EnvironmentBuilder';
 import { buildTreeRuntime, recomputeTreeLean, syncTrunkCutVisuals } from '../graphics/TreeGenerator';
 import { pbrAssets } from '../graphics/PbrAssetManager';
 import { initPropModelLoader } from '../graphics/PropModelLoader';
@@ -40,6 +43,9 @@ import {
 } from '../ui/inputHints';
 
 type HUDListener = (state: GameHUDState) => void;
+
+/** How long the camera stays put after a felling cut, and after a tree's last action. */
+const CUT_LINGER_SECONDS = 1.8;
 
 const STORAGE_KEY = 'canopy3d_save_v1';
 const QUALITY_STORAGE_KEY = 'canopy3d_graphics_quality_v1';
@@ -118,21 +124,27 @@ export class GameEngine {
   private cuttingBuck: { tree: TreeRuntime; ring: BuckRingData } | null = null;
   private cuttingTopCut: { tree: TreeRuntime; cut: StandingTopCutData } | null = null;
   private cuttingTrunkStage: 'none' | 'notch' | 'backcut' = 'none';
+  /** Held-H amber wash on the next hazard limb, so it reads through a dense crown. */
+  private hazardHighlight = false;
+  private hazardHighlightBranchId: string | null = null;
+  private hazardHighlightRestore: { mesh: THREE.Mesh; material: THREE.Material | THREE.Material[] }[] = [];
+  private hazardHighlightClones = new Map<THREE.Material, THREE.Material>();
   /** 0..1 aperture of the trunk-cut background blur. Eases open on the kerf and shut again after. */
   private cutFocusAmount = 0;
   private cutFocusShielded = false;
   /** Camera move waiting out a finished face notch or back cut. */
   private cutAdmire: { due: number; run: () => void } | null = null;
   /**
-   * Remaining fallen stem dropping, then tipping flat, after its butt support is bucked off.
-   * The holder is a rigid group so the log stays straight while it settles.
+   * Remaining fallen stem settling after a buck removes its support.
+   * `lever` tips a stem still hinged on the stump. `drop` then `pitch`
+   * lowers a stem whose butt log has been cut free. The holder keeps it rigid.
    */
   private settlingStems: {
     tree: TreeRuntime;
     holder: THREE.Group;
     vel: number;
     remaining: number;
-    phase: 'drop' | 'pitch';
+    phase: 'drop' | 'pitch' | 'lever';
     pitchVel: number;
   }[] = [];
   private _stemShift = new THREE.Vector3();
@@ -142,6 +154,8 @@ export class GameEngine {
   private _stemQuat = new THREE.Quaternion();
   private _stemQuat2 = new THREE.Quaternion();
   private _stemPoint = new THREE.Vector3();
+  private _stemSavedPos = new THREE.Vector3();
+  private _stemSavedQuat = new THREE.Quaternion();
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private _occBox = new THREE.Box3();
   private _occCenter = new THREE.Vector3();
@@ -197,12 +211,15 @@ export class GameEngine {
   private completedContracts: Record<string, { stars: number; score: number; earnings: number }> = {};
   private totalEarnings = 0;
   private playerLevel = 1;
-  private encounteredSpecies: SpeciesId[] = [];
-  private encounteredSites: SiteId[] = [];
+  private encounteredSpecies: SpeciesId[] = [...ALWAYS_UNLOCKED_SPECIES];
+  private encounteredSites: SiteId[] = [...ALWAYS_UNLOCKED_SITES];
   private gameplayPaused = false;
   private debriefData: GameHUDState['debrief'] = undefined;
   private contractFinished = false;
   private completionDelay = 0;
+  /** A felled tree struck protected property; the fail card is pending or showing. */
+  private jobFailed = false;
+  private failureDelay = 0;
 
   constructor(canvas: HTMLCanvasElement, hudListener: HUDListener) {
     this.canvas = canvas;
@@ -532,6 +549,9 @@ export class GameEngine {
   }
 
   private clearCurrentScene(): void {
+    this.hazardHighlight = false;
+    this.hazardHighlightBranchId = null;
+    this.restoreHazardMaterials();
     this.particles.clearAll();
     if (this.env) {
       this.scene.remove(this.env.group);
@@ -611,6 +631,8 @@ export class GameEngine {
       this.currentContract = null;
       this.activeTreeId = null;
       this.contractFinished = false;
+      this.jobFailed = false;
+      this.failureDelay = 0;
       this.debriefData = undefined;
     }
     this.screen = 'title';
@@ -620,15 +642,15 @@ export class GameEngine {
 
   public startContract(contract: ContractSpec): void {
     if (contract.isSandbox) {
-      const species = contract.trees[0]?.species;
-      if (
-        !isSandboxSelectionAllowed(
-          species,
+      const allowed = contract.trees.every((tree) =>
+        isSandboxSelectionAllowed(
+          tree.species,
           contract.site,
           this.encounteredSpecies,
           this.encounteredSites
         )
-      ) {
+      );
+      if (!allowed) {
         this.audio.init();
         this.showToast('Free Cut only includes trees and places you have met on campaign jobs.', 'warn');
         return;
@@ -646,6 +668,8 @@ export class GameEngine {
     this.currentContract = contract;
     this.screen = 'playing';
     this.contractFinished = false;
+    this.jobFailed = false;
+    this.failureDelay = 0;
     this.completionDelay = 0;
     this.debriefData = undefined;
     this.cameraCtrl.setAutoRotate(0);
@@ -658,6 +682,9 @@ export class GameEngine {
 
     // Spawn all contract trees & drop zones
     for (const tSpec of contract.trees) {
+      if (tSpec.dropZone) {
+        settleDropZoneOffWater(contract.site, tSpec.x, tSpec.z, tSpec.height, tSpec.dropZone);
+      }
       const tree = buildTreeRuntime(tSpec, {
         quality: this.graphicsQuality,
         site: contract.site,
@@ -716,7 +743,7 @@ export class GameEngine {
   }
 
   public setTool(tool: ToolId): void {
-    if (!this.currentContract) return;
+    if (!this.currentContract || this.jobFailed) return;
     if (!this.currentContract.unlockedTools.includes(tool)) return;
     this.audio.init();
     this.audio.playClick();
@@ -730,6 +757,7 @@ export class GameEngine {
   }
 
   public selectTree(treeId: string, silent = false): void {
+    if (this.jobFailed) return;
     const found = this.trees.find((t) => t.spec.id === treeId);
     if (!found) return;
     if (!silent) this.audio.playClick();
@@ -756,6 +784,14 @@ export class GameEngine {
     if (next) {
       this.selectTree(next.spec.id, true);
     }
+  }
+
+  /** Stay on a finished tree, then carry the camera to whatever is left. */
+  private lingerOnFinishedTree(treeId: string): void {
+    if (this.contractFinished || this.jobFailed) return;
+    const hasNext = this.trees.some((t) => !t.completed && t.spec.id !== treeId);
+    if (!hasNext) return;
+    this.holdCutViewThen(() => this.focusNextIncompleteTree(treeId), CUT_LINGER_SECONDS);
   }
 
   public resetAim(): void {
@@ -795,10 +831,12 @@ export class GameEngine {
     this.completedContracts = {};
     this.totalEarnings = 0;
     this.playerLevel = 1;
-    this.encounteredSpecies = [];
-    this.encounteredSites = [];
+    this.encounteredSpecies = [...ALWAYS_UNLOCKED_SPECIES];
+    this.encounteredSites = [...ALWAYS_UNLOCKED_SITES];
     this.currentContract = null;
     this.contractFinished = false;
+    this.jobFailed = false;
+    this.failureDelay = 0;
     this.debriefData = undefined;
     this.clearCurrentScene();
     this.loadDioramaScene();
@@ -1624,10 +1662,17 @@ export class GameEngine {
     const sinY = Math.sin(theta);
     const segsL = Math.max(10, Math.ceil(dz.length / 1.25));
     const segsW = Math.max(4, Math.ceil(dz.width / 1.15));
+    const worldXZ = (lx: number, lz: number): { x: number; z: number } => ({
+      x: dz.x + lx * cosY + lz * sinY,
+      z: dz.z - lx * sinY + lz * cosY,
+    });
+    const overWater = (lx: number, lz: number): boolean => {
+      const p = worldXZ(lx, lz);
+      return isInWatercourse(site, p.x, p.z, 0.3);
+    };
     const sampleY = (lx: number, lz: number): number => {
-      const wx = dz.x + lx * cosY + lz * sinY;
-      const wz = dz.z - lx * sinY + lz * cosY;
-      return getTerrainHeight(wx, wz, site) + surfaceLift;
+      const p = worldXZ(lx, lz);
+      return getTerrainHeight(p.x, p.z, site) + surfaceLift;
     };
 
     const positions: number[] = [];
@@ -1642,6 +1687,11 @@ export class GameEngine {
     const stride = segsL + 1;
     for (let iz = 0; iz < segsW; iz++) {
       for (let ix = 0; ix < segsL; ix++) {
+        const lx0 = -dz.length / 2 + (ix / segsL) * dz.length;
+        const lx1 = -dz.length / 2 + ((ix + 1) / segsL) * dz.length;
+        const lz0 = -dz.width / 2 + (iz / segsW) * dz.width;
+        const lz1 = -dz.width / 2 + ((iz + 1) / segsW) * dz.width;
+        if (overWater(lx0, lz0) || overWater(lx1, lz0) || overWater(lx0, lz1) || overWater(lx1, lz1)) continue;
         const a = iz * stride + ix;
         indices.push(a, a + stride, a + 1);
         indices.push(a + 1, a + stride, a + stride + 1);
@@ -1692,7 +1742,7 @@ export class GameEngine {
         const pz = (tx / len) * half;
         const y = sampleY(lx, lz) + 0.012;
         railPos.push(lx - px, y, lz - pz, lx + px, y, lz + pz);
-        if (i < edge.length - 1) {
+        if (i < edge.length - 1 && !overWater(lx, lz) && !overWater(edge[i + 1][0], edge[i + 1][1])) {
           const b = i * 2;
           railIdx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
         }
@@ -1735,6 +1785,7 @@ export class GameEngine {
     });
     for (const sx of [-dz.length / 2, dz.length / 2]) {
       for (const sz of [-dz.width / 2, dz.width / 2]) {
+        if (overWater(sx, sz)) continue;
         const groundY = sampleY(sx, sz) - surfaceLift;
         const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.15, 6), stakeMat);
         stake.position.set(sx, groundY + 0.55, sz);
@@ -1901,10 +1952,27 @@ export class GameEngine {
       else if (e.key === '2') this.setTool('fell');
       else if (e.key === '3') this.setTool('wedge');
       else if (e.key === '4') this.setTool('buck');
-      else if (e.key === 'q' || e.key === 'Q') this.orbitCameraStep(-1);
+      else if ((e.key === 'h' || e.key === 'H') && !e.repeat) {
+        e.preventDefault();
+        this.hazardHighlight = true;
+        this.applyHazardHighlight();
+        this.emitHUD();
+      } else if (e.key === 'q' || e.key === 'Q') this.orbitCameraStep(-1);
       else if (e.key === 'e' || e.key === 'E') this.orbitCameraStep(1);
       else if (e.key === 'Escape' && this.getActiveTree()?.stage === 'aimed') this.resetAim();
     });
+
+    const releaseHazardHighlight = () => {
+      if (!this.hazardHighlight) return;
+      this.hazardHighlight = false;
+      this.hazardHighlightBranchId = null;
+      this.restoreHazardMaterials();
+      this.emitHUD();
+    };
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'h' || e.key === 'H') releaseHazardHighlight();
+    });
+    window.addEventListener('blur', releaseHazardHighlight);
   }
 
   private updateLeftGesture(e: PointerEvent): void {
@@ -1932,6 +2000,10 @@ export class GameEngine {
     const touchAim = this.isTouchStandingAim(gesture.pointerType);
     const holdMs = touchAim ? 420 : 100;
     if (now - gesture.t < holdMs || now - gesture.lastMove < 50) return;
+    if (this.jobFailed) {
+      gesture.mode = 'orbit';
+      return;
+    }
     gesture.mode = 'tool';
     this.handlePointerHover();
     if (touchAim && !this.hoveredTopCut) {
@@ -2144,6 +2216,7 @@ export class GameEngine {
   }
 
   private handlePrimaryDown(): void {
+    if (this.jobFailed) return;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     const activeTree = this.getActiveTree();
 
@@ -2337,7 +2410,7 @@ export class GameEngine {
         } else {
           this.showToast('Face Notch complete. Proceed to the Back Cut!', 'info');
         }
-        this.holdCutViewThen(() => this.focusCameraForCurrentState(false), 1.8);
+        this.holdCutViewThen(() => this.focusCameraForCurrentState(false), CUT_LINGER_SECONDS);
         this.emitHUD();
       } else {
         this.showToast('Notch too shallow—hold Left-Click longer to reach 25–35%!', 'warn');
@@ -2715,15 +2788,22 @@ export class GameEngine {
       tree.landedInDropZone = hitHazards.length === 0;
     }
 
+    if (hitHazards.length > 0) {
+      for (const r of tree.buckRings) r.ringMesh.visible = false;
+      this.showToast(`Impact! Damaged: ${hitHazards.join(', ')}`, 'danger');
+      this.audio.playWarningBuzz();
+      this.beginProtectedObjectFailure(tree);
+      return;
+    }
+
+    if (this.jobFailed) return;
+
     const showBuckRings = this.treeRequiresBuck(tree);
     for (const r of tree.buckRings) {
       r.ringMesh.visible = showBuckRings;
     }
 
-    if (hitHazards.length > 0) {
-      this.showToast(`Impact! Damaged: ${hitHazards.join(', ')}`, 'danger');
-      this.audio.playWarningBuzz();
-    } else if (tree.landedInDropZone) {
+    if (tree.landedInDropZone) {
       this.showToast('Bullseye drop! Right in the drop zone!', 'good');
       this.audio.playSuccessChime();
     } else {
@@ -2737,7 +2817,7 @@ export class GameEngine {
     } else {
       tree.completed = true;
       this.checkContractCompletion();
-      this.focusNextIncompleteTree(tree.spec.id);
+      this.lingerOnFinishedTree(tree.spec.id);
     }
     this.emitHUD();
   }
@@ -2816,6 +2896,64 @@ export class GameEngine {
       Math.abs(localZ) < dzSpec.width * 0.55 &&
       angleDiff < 0.38
     );
+  }
+
+  /** A felled stem crossed a house, fence, gazebo, sapling, or other protected object. */
+  private beginProtectedObjectFailure(tree: TreeRuntime): void {
+    tree.completed = true;
+    if (this.jobFailed) return;
+    this.jobFailed = true;
+    this.contractFinished = true;
+    this.completionDelay = 0;
+    // Long enough for the crash to read, then the fail card replaces the job.
+    this.failureDelay = 0.55;
+    this.cuttingBranch = null;
+    this.cuttingBuck = null;
+    this.cuttingTopCut = null;
+    this.cuttingTrunkStage = 'none';
+    this.isLeftDown = false;
+    this.audio.setSawActive('none');
+  }
+
+  private joinLabels(labels: string[]): string {
+    const named = labels.map((label) => `the ${label}`);
+    if (named.length === 0) return 'protected property';
+    if (named.length === 1) return named[0];
+    if (named.length === 2) return `${named[0]} and ${named[1]}`;
+    return `${named.slice(0, -1).join(', ')}, and ${named[named.length - 1]}`;
+  }
+
+  private presentJobFailure(): void {
+    const contract = this.currentContract;
+    if (!contract || this.screen === 'debrief') return;
+    this.failureDelay = 0;
+
+    const strikes = this.trees.filter((t) => t.hitHazards.length > 0);
+    const failureSummary =
+      strikes.length === 0
+        ? 'A felled tree struck protected property.'
+        : strikes
+            .map((t) => `Your ${t.speciesSpec.name} fell across ${this.joinLabels(t.hitHazards)}.`)
+            .join(' ');
+
+    this.debriefData = {
+      success: false,
+      failed: true,
+      failureSummary,
+      stars: 0,
+      accuracyScore: 0,
+      safetyBonus: 0,
+      timberValue: 0,
+      totalEarned: 0,
+      penalties: strikes.flatMap((t) => t.hitHazards.map((h) => `${t.speciesSpec.name} struck ${h}`)),
+      highlights: [],
+      hasNextContract: false,
+    };
+
+    this.audio.setSawActive('none');
+    this.audio.setChainsawSelected(false);
+    this.screen = 'debrief';
+    this.emitHUD();
   }
 
   private checkContractCompletion(): void {
@@ -2910,11 +3048,16 @@ export class GameEngine {
     }
 
     accuracyPoints = Math.max(0, Math.min(100, Math.round(accuracyPoints)));
-    const success = !anyHazardHit || accuracyPoints >= 45;
+    if (anyHazardHit) {
+      this.jobFailed = true;
+      this.contractFinished = true;
+      this.presentJobFailure();
+      return;
+    }
+    const success = true;
     let stars = 1;
-    if (!anyHazardHit && accuracyPoints >= 85) stars = 3;
-    else if (!anyHazardHit && accuracyPoints >= 65) stars = 2;
-    else if (anyHazardHit) stars = 1;
+    if (accuracyPoints >= 85) stars = 3;
+    else if (accuracyPoints >= 65) stars = 2;
 
     const totalEarned = Math.max(
       100,
@@ -2976,6 +3119,14 @@ export class GameEngine {
   }
 
   private updateCutting(dt: number): void {
+    if (this.jobFailed) {
+      this.cuttingBranch = null;
+      this.cuttingBuck = null;
+      this.cuttingTopCut = null;
+      this.cuttingTrunkStage = 'none';
+      this.audio.setSawActive('none');
+      return;
+    }
     const activeTree = this.getActiveTree();
 
     // 1. Active Branch Pruning (standing) OR Ground Limbing (fallen!)
@@ -3036,6 +3187,7 @@ export class GameEngine {
         b.pruned = true;
         b.collarRing.visible = false;
         b.colliderMesh.visible = false;
+        this.releaseHazardBranch(b.meshGroup);
         this.audio.setSawActive('none');
         this.audio.playBranchSnap();
 
@@ -3047,6 +3199,7 @@ export class GameEngine {
             id: tree.speciesSpec.id,
             category: tree.speciesSpec.category,
             deadwood: b.reason === 'deadwood' || (b.isTarget && tree.spec.task === 'prune_only'),
+            autumnFoliage: tree.spec.autumnFoliage,
           }
         );
 
@@ -3075,7 +3228,7 @@ export class GameEngine {
                 this.showToast(`${tree.speciesSpec.name} crown cleanly pruned!`, 'good');
                 this.audio.playSuccessChime();
                 this.checkContractCompletion();
-                this.focusNextIncompleteTree(tree.spec.id);
+                this.lingerOnFinishedTree(tree.spec.id);
               } else {
                 this.showToast('Hazard limbs cleared & lean reduced! Switch to Chainsaw to fell.', 'good');
                 this.audio.playSuccessChime();
@@ -3321,7 +3474,11 @@ export class GameEngine {
           tipDir,
           tree.speciesSpec.foliageColors,
           tree.speciesSpec.sapwoodColor,
-          { id: tree.speciesSpec.id, category: tree.speciesSpec.category }
+          {
+            id: tree.speciesSpec.id,
+            category: tree.speciesSpec.category,
+            autumnFoliage: tree.spec.autumnFoliage,
+          }
         );
 
         // Shorten effective spar height -> aim shadow & hazard checks shrink immediately!
@@ -3449,7 +3606,7 @@ export class GameEngine {
           this.showToast(`All ${tree.totalBuckCuts} prime sawlogs bucked! (+Timber Bonus)`, 'good');
           this.audio.playSuccessChime();
           this.checkContractCompletion();
-          this.focusNextIncompleteTree(tree.spec.id);
+          this.lingerOnFinishedTree(tree.spec.id);
         } else if (firstBadOrder) {
           this.showToast(
             releasedFromStump
@@ -3469,9 +3626,11 @@ export class GameEngine {
   }
 
   /**
-   * A fallen stem stays propped on the stump until the butt log is cut free.
-   * Once that support is gone, the still-attached remainder drops and tips
-   * until it is lying on the ground. Returns true when a settle was queued.
+   * After a buck, the still-attached stem levers onto the ground if the cut
+   * removed the support under its free end.
+   * A stem still hinged on the stump pivots about that hinge. Once the butt
+   * log is cut free, the remainder drops and tips until it lies on the ground.
+   * Returns true when a settle was queued.
    */
   private queueStemSettle(tree: TreeRuntime): boolean {
     let lowest = -1;
@@ -3481,8 +3640,31 @@ export class GameEngine {
         break;
       }
     }
-    // Segment 0 is still held by the hinge and the stump.
-    if (lowest <= 0) return false;
+    if (lowest < 0) return false;
+
+    // Butt is still on the hinge. If a higher log was bucked off and the new
+    // free end is in the air, the uncut stem pivots down around the stump.
+    if (lowest === 0) {
+      if (!tree.segments.some((s) => s.detached)) return false;
+      const lever = this.stemHingeLever(tree);
+      if (lever.clearance < 0.14 || lever.angle < 0.02) return false;
+      const existing = this.settlingStems.find((s) => s.tree === tree);
+      if (existing) {
+        existing.phase = 'lever';
+        existing.holder = tree.trunkPivot;
+        existing.remaining = lever.clearance;
+        return true;
+      }
+      this.settlingStems.push({
+        tree,
+        holder: tree.trunkPivot,
+        vel: 0,
+        remaining: lever.clearance,
+        phase: 'lever',
+        pitchVel: 0.05,
+      });
+      return true;
+    }
 
     const site = this.currentContract?.site ?? null;
     let drop = Infinity;
@@ -3529,6 +3711,60 @@ export class GameEngine {
     return true;
   }
 
+  /**
+   * How far the free end of a stump-hinged stem sits above the ground, and the
+   * smallest rotation about the hinge that plants some point of it on the terrain.
+   */
+  private stemHingeLever(tree: TreeRuntime): { clearance: number; angle: number } {
+    const site = this.currentContract?.site ?? null;
+    tree.trunkPivot.updateWorldMatrix(true, true);
+    tree.trunkPivot.getWorldPosition(this._stemPivot);
+    tree.trunkPivot.getWorldQuaternion(this._stemQuat);
+    this._stemAxis.set(0, 1, 0).applyQuaternion(this._stemQuat);
+
+    const attached = tree.segments.filter((seg) => !seg.detached);
+    const last = attached[attached.length - 1];
+    let bestAngle = Infinity;
+    let freeClearance = 0;
+
+    for (const seg of attached) {
+      seg.group.getWorldPosition(this._stemPoint);
+      const half = (seg.yEnd - seg.yStart) * 0.5;
+      const rest = Math.max(0.2, seg.avgRadius * 0.92);
+      for (const t of [-1, 0, 1]) {
+        this._stemFar.copy(this._stemPoint).addScaledVector(this._stemAxis, half * t);
+        const ground = site ? getTerrainHeight(this._stemFar.x, this._stemFar.z, site) : 0;
+        const clearance = this._stemFar.y - (ground + rest);
+        const leverR = Math.hypot(
+          this._stemFar.x - this._stemPivot.x,
+          this._stemFar.z - this._stemPivot.z
+        );
+        if (seg === last && t === 1) freeClearance = clearance;
+        // The hinge itself barely moves; only the span that can actually fall limits the lever.
+        if (leverR < 0.55) continue;
+        const angle = clearance <= 0.02 ? 0 : Math.atan2(clearance, leverR);
+        if (angle < bestAngle) bestAngle = angle;
+      }
+    }
+
+    return {
+      clearance: freeClearance,
+      angle: Number.isFinite(bestAngle) ? bestAngle : 0,
+    };
+  }
+
+  /** Clearance of a log end above the terrain. Crown and butt are the segment caps, so a curved bole is measured at the wood, not the segment center. */
+  private stemEndClearance(
+    seg: { bottomCap: THREE.Mesh; topCap: THREE.Mesh; avgRadius: number },
+    towardCrown: boolean,
+    out: THREE.Vector3
+  ): number {
+    const site = this.currentContract?.site ?? null;
+    (towardCrown ? seg.topCap : seg.bottomCap).getWorldPosition(out);
+    const ground = site ? getTerrainHeight(out.x, out.z, site) : 0;
+    return out.y - (ground + Math.max(0.22, seg.avgRadius));
+  }
+
   /** How far the free tip of a released stem still sits above the ground. */
   private stemTipExcess(tree: TreeRuntime): number {
     const site = this.currentContract?.site ?? null;
@@ -3556,8 +3792,43 @@ export class GameEngine {
     obj.quaternion.copy(this._stemQuat.invert()).multiply(this._stemQuat2);
   }
 
+  /**
+   * A curved bole (Garry Oak, Arbutus) is offset sideways while standing. Tipping
+   * that offset below the hinge drives bark through the soil. Lift the whole
+   * fallen stem so its lowest point rests on the terrain and nothing is buried.
+   * Returns how far below the ground the bark was before the correction.
+   */
+  private restTrunkOnGround(tree: TreeRuntime): number {
+    const pivot = tree.trunkPivot;
+    const hingeY =
+      typeof pivot.userData.hingeY === 'number' ? pivot.userData.hingeY : pivot.position.y;
+    pivot.userData.hingeY = hingeY;
+    pivot.position.y = hingeY;
+    pivot.updateWorldMatrix(true, true);
+
+    const site = this.currentContract?.site ?? null;
+    let penetration = 0;
+    const v = this._stemPoint;
+    for (const seg of tree.segments) {
+      if (seg.detached) continue;
+      const mesh = seg.barkMesh;
+      const attr = mesh.geometry.attributes.position as THREE.BufferAttribute | undefined;
+      if (!attr) continue;
+      mesh.updateWorldMatrix(true, false);
+      for (let i = 0; i < attr.count; i++) {
+        v.fromBufferAttribute(attr, i).applyMatrix4(mesh.matrixWorld);
+        const ground = site ? getTerrainHeight(v.x, v.z, site) : 0;
+        const pen = ground + 0.045 - v.y;
+        if (pen > penetration) penetration = pen;
+      }
+    }
+    if (penetration > 0) pivot.position.y = hingeY + penetration;
+    return penetration;
+  }
+
   private finishStemSettle(index: number): void {
     const s = this.settlingStems[index];
+    this.restTrunkOnGround(s.tree);
     this.settlingStems.splice(index, 1);
     const seg = s.tree.segments.find((seg) => !seg.detached);
     if (seg) {
@@ -3576,6 +3847,44 @@ export class GameEngine {
   private updateStemSettle(dt: number): void {
     for (let i = this.settlingStems.length - 1; i >= 0; i--) {
       const s = this.settlingStems[i];
+      if (s.phase === 'lever') {
+        if (s.tree.fallAngle > Math.PI / 2 + 1.05) {
+          this.finishStemSettle(i);
+          continue;
+        }
+        const lever = this.stemHingeLever(s.tree);
+        if (lever.angle < 0.012 || lever.clearance < 0.04) {
+          if (lever.angle > 0 && lever.angle < 0.05) {
+            s.tree.fallAngle += lever.angle;
+            this.applyTreeFallTransform(s.tree);
+            this.restTrunkOnGround(s.tree);
+          }
+          const tip = [...s.tree.segments].reverse().find((seg) => !seg.detached);
+          if (tip) {
+            tip.group.getWorldPosition(this._stemPoint);
+            this.particles.spawnSmallDustPuff(this._stemPoint, 1.45);
+          }
+          this.finishStemSettle(i);
+          continue;
+        }
+        // Heavy timber: the free end gathers speed, then plants on the ground.
+        s.pitchVel = Math.min(0.48, s.pitchVel + 0.72 * dt);
+        const dTheta = Math.min(lever.angle, s.pitchVel * dt);
+        const hingeY = s.tree.trunkPivot.userData.hingeY as number;
+        const liftBefore = s.tree.trunkPivot.position.y - hingeY;
+        s.tree.fallAngle += dTheta;
+        this.applyTreeFallTransform(s.tree);
+        const liftAfter = this.restTrunkOnGround(s.tree);
+        // Further tipping would only bury the bole. Keep the pose that already sits on the ground.
+        if (liftAfter > liftBefore + 0.03) {
+          s.tree.fallAngle -= dTheta;
+          this.applyTreeFallTransform(s.tree);
+          this.restTrunkOnGround(s.tree);
+          this.finishStemSettle(i);
+        }
+        continue;
+      }
+
       if (s.phase === 'drop') {
         s.vel = Math.min(7.5, s.vel + 16 * dt);
         const step = Math.min(s.remaining, s.vel * dt);
@@ -3588,7 +3897,10 @@ export class GameEngine {
         }
         if (s.remaining <= 0.001) {
           s.phase = 'pitch';
+          this.restTrunkOnGround(s.tree);
           if (this.stemTipExcess(s.tree) < 0.1) this.finishStemSettle(i);
+        } else {
+          this.restTrunkOnGround(s.tree);
         }
         continue;
       }
@@ -3598,31 +3910,52 @@ export class GameEngine {
         this.finishStemSettle(i);
         continue;
       }
-      const low = attached[0];
-      const high = attached[attached.length - 1];
-      low.group.getWorldPosition(this._stemPivot);
-      high.group.getWorldPosition(this._stemFar);
-      const site = this.currentContract?.site ?? null;
-      const ground = site ? getTerrainHeight(this._stemFar.x, this._stemFar.z, site) : 0;
-      const excess = this._stemFar.y - (ground + Math.max(0.22, high.avgRadius));
-      const horiz = Math.hypot(this._stemFar.x - this._stemPivot.x, this._stemFar.z - this._stemPivot.z);
-      if (excess < 0.08 || horiz < 0.35) {
+      // Plant whatever is already buried, then drop whichever end is actually in the air.
+      // A butt-first buck leaves the crown in the creek and the fresh cut unsupported.
+      // Swinging the crown around that cut stands the bole on its head.
+      const liftBefore = this.restTrunkOnGround(s.tree);
+      const butt = attached[0];
+      const crown = attached[attached.length - 1];
+      const buttClear = this.stemEndClearance(butt, false, this._stemPivot);
+      const crownClear = this.stemEndClearance(crown, true, this._stemFar);
+      const excess = Math.max(buttClear, crownClear);
+      if (excess < 0.08) {
         this.finishStemSettle(i);
         continue;
       }
-      this._stemAxis.set(
-        -(this._stemFar.z - this._stemPivot.z),
-        0,
-        this._stemFar.x - this._stemPivot.x
-      ).normalize();
-      this._stemFar.sub(this._stemPivot);
-      // axis × tip should point downward, so the free end falls onto the ground.
-      const tangentY = this._stemAxis.x * this._stemFar.z - this._stemAxis.z * this._stemFar.x;
+      const crownSupported = crownClear + 0.05 < buttClear;
+      const free = crownSupported ? this._stemPivot : this._stemFar;
+      this._stemPoint.copy(crownSupported ? this._stemFar : this._stemPivot);
+      const dx = free.x - this._stemPoint.x;
+      const dz = free.z - this._stemPoint.z;
+      const horiz = Math.hypot(dx, dz);
+      if (horiz < 0.2) {
+        const a = s.tree.actualFallDirection;
+        this._stemAxis.set(Math.sin(a), 0, -Math.cos(a));
+      } else {
+        this._stemAxis.set(-dz, 0, dx).normalize();
+      }
+      const tangentY = this._stemAxis.x * dz - this._stemAxis.z * dx;
       if (tangentY < 0) this._stemAxis.negate();
-      const remainAngle = Math.atan2(excess, Math.max(0.4, horiz));
+      const remainAngle = Math.atan2(excess, Math.max(0.35, horiz));
       s.pitchVel = Math.min(2.4, s.pitchVel + 4 * dt);
       const dTheta = Math.min(remainAngle, s.pitchVel * dt);
-      this.rotateAroundWorldPoint(s.holder, this._stemPivot, this._stemAxis, dTheta);
+      this._stemSavedPos.copy(s.holder.position);
+      this._stemSavedQuat.copy(s.holder.quaternion);
+      this.rotateAroundWorldPoint(s.holder, this._stemPoint, this._stemAxis, dTheta);
+      const liftAfter = this.restTrunkOnGround(s.tree);
+      const freeClearAfter = crownSupported
+        ? this.stemEndClearance(butt, false, this._stemPivot)
+        : this.stemEndClearance(crown, true, this._stemPoint);
+      const progress = excess - freeClearAfter;
+      // A step that raises the free end, or buries the planted end more than it helps, is the
+      // headstand ratchet: the crown digs into the creek and the cut butt jacks upward.
+      if (progress < 0.004 || liftAfter > liftBefore + Math.max(0.03, progress)) {
+        s.holder.position.copy(this._stemSavedPos);
+        s.holder.quaternion.copy(this._stemSavedQuat);
+        this.restTrunkOnGround(s.tree);
+        this.finishStemSettle(i);
+      }
     }
   }
 
@@ -3642,6 +3975,7 @@ export class GameEngine {
         tree.fallAngle = targetRestAngle;
         tree.stage = 'fallen';
         this.applyTreeFallTransform(tree);
+        this.restTrunkOnGround(tree);
         this.breakGroundClippedBoughs(tree);
 
         // Epic earth-shaking thud, camera shake, dust & needle burst!
@@ -3653,12 +3987,17 @@ export class GameEngine {
           tree.actualFallDirection,
           fallH,
           tree.speciesSpec.foliageColors,
-          { id: tree.speciesSpec.id, category: tree.speciesSpec.category }
+          {
+            id: tree.speciesSpec.id,
+            category: tree.speciesSpec.category,
+            autumnFoliage: tree.spec.autumnFoliage,
+          }
         );
         this.evaluateFallOutcome(tree);
       } else {
         this.audio.updateTreeFallSound(tree.fallAngle, tree.fallVelocity, dt);
         this.applyTreeFallTransform(tree);
+        this.restTrunkOnGround(tree);
       }
     }
   }
@@ -3865,10 +4204,106 @@ export class GameEngine {
     return { id: `${tree.spec.id}:trunk`, point: this._sawPoint, grain: this._sawGrain };
   }
 
+  /** Lowest remaining flagged limb on the active tree — the next one to prune. */
+  private nextHazardBranch(): BranchData | null {
+    const tree = this.getActiveTree();
+    if (!tree) return null;
+    let next: BranchData | null = null;
+    for (const branch of tree.branches) {
+      if (!branch.isTarget || branch.pruned) continue;
+      if (!next || branch.attachLocalPos.y < next.attachLocalPos.y) next = branch;
+    }
+    return next;
+  }
+
+  /** Amber wash matching the forestry ribbon and the golden saw. */
+  private goldHighlightMaterial(source: THREE.Material, throughFoliage: boolean): THREE.Material {
+    const cached = this.hazardHighlightClones.get(source);
+    if (cached) return cached;
+
+    const clone = source.clone();
+    if (clone instanceof THREE.MeshStandardMaterial) {
+      clone.color.set('#ffe08a');
+      clone.emissive.set('#e39b14');
+      clone.emissiveIntensity = 0.95;
+      clone.vertexColors = false;
+      clone.roughness = Math.min(clone.roughness, 0.42);
+      if (throughFoliage) {
+        clone.depthTest = false;
+        clone.depthWrite = false;
+        clone.side = THREE.DoubleSide;
+      }
+    } else if (clone instanceof THREE.MeshBasicMaterial) {
+      clone.color.set('#facc15');
+      clone.transparent = true;
+      clone.opacity = Math.max(clone.opacity, 0.92);
+      if (throughFoliage) clone.depthTest = false;
+    }
+    this.hazardHighlightClones.set(source, clone);
+    return clone;
+  }
+
+  private paintHazardBranch(branch: BranchData): void {
+    branch.meshGroup.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (mesh === branch.colliderMesh || mesh === branch.collarRing) return;
+      const source = mesh.material;
+      if (!source || Array.isArray(source)) return;
+      const foliage =
+        mesh.userData.isBotanicalSprig === true ||
+        mesh.userData.isBotanicalFoliage === true ||
+        mesh.userData.isBotanicalTwig === true;
+      this.hazardHighlightRestore.push({ mesh, material: source });
+      const highlighted = this.goldHighlightMaterial(source, !foliage);
+      mesh.material = highlighted;
+      if (!foliage) mesh.renderOrder = 8;
+    });
+  }
+
+  private applyHazardHighlight(): void {
+    this.restoreHazardMaterials();
+    const next = this.nextHazardBranch();
+    this.hazardHighlightBranchId = next?.id ?? null;
+    if (next) this.paintHazardBranch(next);
+  }
+
+  private releaseHazardBranch(group: THREE.Object3D): void {
+    const drop = new Set<THREE.Object3D>();
+    group.traverse((obj) => drop.add(obj));
+    this.hazardHighlightRestore = this.hazardHighlightRestore.filter((entry) => {
+      if (!drop.has(entry.mesh)) return true;
+      entry.mesh.material = entry.material;
+      entry.mesh.renderOrder = 0;
+      return false;
+    });
+  }
+
+  private restoreHazardMaterials(): void {
+    for (const entry of this.hazardHighlightRestore) {
+      entry.mesh.material = entry.material;
+      entry.mesh.renderOrder = 0;
+    }
+    this.hazardHighlightRestore = [];
+    for (const clone of this.hazardHighlightClones.values()) clone.dispose();
+    this.hazardHighlightClones.clear();
+  }
+
   private updateVisualGuides(dt: number): void {
     const activeTree = this.getActiveTree();
     const windSpeed = this.currentContract?.windSpeed ?? 0.1;
     const windAngle = this.currentContract?.windAngle ?? 0;
+
+    if (this.hazardHighlight) {
+      const nextId = this.nextHazardBranch()?.id ?? null;
+      if (nextId !== this.hazardHighlightBranchId) this.applyHazardHighlight();
+      const pulse = 0.78 + Math.sin(this.elapsed * 3.4) * 0.22;
+      for (const mat of this.hazardHighlightClones.values()) {
+        if (mat instanceof THREE.MeshStandardMaterial) mat.emissiveIntensity = pulse;
+      }
+    }
+
+    const nextLimb = this.hazardHighlight ? this.nextHazardBranch() : null;
 
     // Gentle living wind sway on standing trees & pulsing highlights!
     for (const tree of this.trees) {
@@ -3944,12 +4379,14 @@ export class GameEngine {
 
       for (const b of tree.branches) {
         if (b.pruned) continue;
+        if (b.hazardFlag) {
+          b.hazardFlag.visible = b.isTarget && (isSelected || b === nextLimb);
+          b.hazardFlag.scale.setScalar(b === nextLimb ? 1.55 : 1);
+        }
         if (!isSelected) {
           b.collarRing.visible = false;
-          if (b.hazardFlag) b.hazardFlag.visible = false;
           continue;
         }
-        if (b.hazardFlag) b.hazardFlag.visible = true;
         const rMat = b.collarRing.material as THREE.MeshBasicMaterial;
         const isHov = this.hoveredBranch?.id === b.id || this.cuttingBranch?.id === b.id;
 
@@ -4216,6 +4653,9 @@ export class GameEngine {
         const rem = Math.max(0, tree.spec.hazardBranches - tree.prunedTargetCount);
         if (rem > 0) {
           promptText = `Hover a hazard limb (amber flag) & hold Left-Click to prune (${rem} left)`;
+          subPromptText = this.hazardHighlight
+            ? 'Next hazard limb highlighted — release H to hide'
+            : 'Hold H to highlight the next hazard limb';
         } else if (tree.spec.task === 'prune_and_fell') {
           promptText = 'All hazard limbs cleared! Select the Chainsaw to fell this tree.';
         } else {
@@ -4281,7 +4721,9 @@ export class GameEngine {
             promptText = 'Hover a golden ring on the fallen trunk & hold Left-Click to buck sawlogs!';
             subPromptText = 'Start at the tip and work toward the butt, so the stem stays supported';
           }
-        } else if (tree.stage === 'fallen' || tree.stage === 'bucked') {
+        } else if (tree.stage === 'bucked') {
+          promptText = 'Sawlogs bucked! Select the next tree.';
+        } else if (tree.stage === 'fallen') {
           promptText = 'This stem does not need Limb & Buck. Select the next standing tree.';
         } else {
           promptText = 'Fell a tree first before limbing & bucking logs.';
@@ -4472,7 +4914,12 @@ export class GameEngine {
       this.updateWedgeAnimation(dt);
       this.updateFallingPhysics(dt);
       this.updateStemSettle(dt);
-      if (this.contractFinished && this.completionDelay > 0) {
+      if (this.jobFailed && this.failureDelay > 0) {
+        this.failureDelay -= dt;
+        if (this.failureDelay <= 0) {
+          this.presentJobFailure();
+        }
+      } else if (this.contractFinished && this.completionDelay > 0) {
         this.completionDelay -= dt;
         if (this.completionDelay <= 0) {
           this.finalizeContractDebrief();

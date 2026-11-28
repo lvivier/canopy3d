@@ -1,4 +1,263 @@
-import { ContractSpec, SiteId, SpeciesId, WeatherId } from '../types';
+import { ContractSpec, DropZoneSpec, HazardSpec, SiteId, SpeciesId, WeatherId } from '../types';
+import { SPECIES_LIST } from './species';
+import { isInWatercourse } from '../graphics/EnvironmentBuilder';
+
+const SANDBOX_WEATHER_OPTIONS: WeatherId[] = [
+  'sunny_morning',
+  'misty_fog',
+  'light_rain',
+  'golden_hour',
+  'coastal_gale',
+];
+
+const SANDBOX_HEIGHT_BY_SPECIES: Record<SpeciesId, number> = {
+  douglas_fir: 26,
+  western_red_cedar: 22,
+  yellow_cedar: 23.5,
+  sitka_spruce: 23,
+  bigleaf_maple: 18,
+  red_alder: 16,
+  western_hemlock: 22,
+  weeping_willow: 16.5,
+  weeping_birch: 16.5,
+  california_red_oak: 16,
+  japanese_maple: 8.5,
+  lilac: 7.5,
+  smoke_tree: 8.5,
+  white_poplar: 20,
+  arbutus: 14.5,
+  garry_oak: 15.5,
+  california_redwood: 28,
+  giant_sequoia: 35,
+  rhododendron: 7.2,
+  eucalyptus: 23,
+  ponderosa_pine: 24,
+  western_larch: 25,
+  blue_spruce: 19,
+  western_white_pine: 26,
+  chokecherry: 7.5,
+  trembling_aspen: 17.5,
+  windmill_palm: 9.2,
+};
+
+function sandboxRng(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 0x1_0000_0000;
+  };
+}
+
+function sandboxHazardsForSite(site: SiteId): HazardSpec[] {
+  const isTown = site === 'coastal_town';
+  const isHeadland = site === 'pacific_headland';
+  const isKootenay = site === 'kootenay_rockies';
+  return isTown
+    ? [
+        { id: 'sb-house', label: 'Craftsman House', type: 'house', x: -12.5, z: 3.5, radius: 5.5, rotation: 0.1 },
+        { id: 'sb-fence', label: 'White Picket Fence', type: 'picket_fence', x: 1.5, z: 11.2, radius: 2.2, width: 8.5, rotation: 0 },
+      ]
+    : isHeadland
+      ? [
+          { id: 'sb-gazebo', label: 'Headland Gazebo', type: 'gazebo', x: -11.5, z: -7.5, radius: 4.2, width: 6, depth: 6 },
+          { id: 'sb-fence', label: 'Headland Trail Rail', type: 'fence', x: -5.5, z: 11.0, radius: 2.4, width: 8.5, depth: 1.2, rotation: 0.15 },
+        ]
+      : isKootenay
+        ? [
+            { id: 'sb-aframe', label: 'Kootenay A-Frame', type: 'aframe', x: -11.5, z: -7.5, radius: 5.2, rotation: 0.35 },
+            { id: 'sb-fence', label: 'Split-Rail Fence', type: 'fence', x: -6.0, z: 11.0, radius: 2.4, width: 8.5, depth: 1.2, rotation: 0.12 },
+          ]
+        : [
+            { id: 'sb-shed', label: 'Woodshed', type: 'shed', x: -11.5, z: -7.5, radius: 3.5, width: 4.6, depth: 3.6, rotation: 0.2 },
+            { id: 'sb-sap', label: 'Protected Sapling', type: 'sapling', species: 'western_red_cedar', x: -6.5, z: 11.0, radius: 2.4 },
+          ];
+}
+
+/** True when a trunk base would sit in a road, creek, pond, or driveway. */
+function sandboxGroundBlocked(site: SiteId, x: number, z: number): boolean {
+  if (site === 'coastal_town') {
+    if (z > 9.2) return true;
+    if (Math.hypot((x + 11.5) / 6.4, (z + 9.5) / 5.2) < 1) return true;
+  }
+  if (site === 'misty_creek') {
+    const creekZ =
+      12.2 +
+      Math.sin(x * 0.105 - 0.85) * 3.4 +
+      Math.cos(x * 0.21 + 0.35) * 1.15 +
+      9 * Math.exp(-((x + 6.5) * (x + 6.5)) / 50);
+    const halfWidth = 2.6 + Math.sin(x * 0.15 + 1.0) * 0.5;
+    if (Math.abs(z - creekZ) < halfWidth + 3.4) return true;
+  }
+  if (site === 'coastal_homestead') {
+    const laneX = -0.15 + Math.sin((z + 2.5) * 0.205) * 2;
+    if (z > -14 && Math.abs(x - laneX) < 3.8) return true;
+  }
+  return false;
+}
+
+function pickSandboxTreePositions(
+  count: number,
+  site: SiteId,
+  rand: () => number
+): { x: number; z: number }[] {
+  const hazards = sandboxHazardsForSite(site);
+  const playRadius = site === 'coastal_town' ? 16.5 : 17;
+  const sepFloor = count <= 1 ? 0 : count === 2 ? 14 : count === 3 ? 12 : 10;
+  const placed: { x: number; z: number }[] = [];
+
+  const hardClear = (x: number, z: number) => {
+    if (Math.hypot(x, z) > playRadius) return false;
+    if (sandboxGroundBlocked(site, x, z)) return false;
+    if (hazards.some((h) => Math.hypot(x - h.x, z - h.z) < h.radius + 4.5)) return false;
+    return true;
+  };
+
+  const nearestDist = (x: number, z: number) =>
+    placed.reduce((best, p) => Math.min(best, Math.hypot(x - p.x, z - p.z)), Infinity);
+
+  for (let t = 0; t < count; t++) {
+    let best: { x: number; z: number } | null = null;
+    let bestSpread = -1;
+    let loose: { x: number; z: number } | null = null;
+    let looseSpread = -1;
+    for (let attempt = 0; attempt < 220; attempt++) {
+      const ang = rand() * Math.PI * 2;
+      const rad = playRadius * Math.sqrt(0.28 + rand() * 0.72);
+      const x = Math.cos(ang) * rad;
+      const z = Math.sin(ang) * rad;
+      if (!hardClear(x, z)) continue;
+      const spread = placed.length === 0 ? playRadius - rad * 0.2 : nearestDist(x, z);
+      if (spread > looseSpread) {
+        looseSpread = spread;
+        loose = { x, z };
+      }
+      if (placed.length > 0 && spread < sepFloor) continue;
+      if (spread > bestSpread) {
+        bestSpread = spread;
+        best = { x, z };
+      }
+    }
+    const spot = best ?? loose ?? { x: Math.cos(t * 2.4) * 12, z: Math.sin(t * 2.4) * 12 };
+    placed.push({
+      x: Math.round(spot.x * 10) / 10,
+      z: Math.round(spot.z * 10) / 10,
+    });
+  }
+  return placed;
+}
+
+/** World point inside a drop-zone rectangle. Long axis follows `angle`, matching the landing mat. */
+function dropZoneLocalToWorld(
+  zone: Pick<DropZoneSpec, 'x' | 'z' | 'angle'>,
+  lx: number,
+  lz: number
+): { x: number; z: number } {
+  const cos = Math.cos(zone.angle);
+  const sin = Math.sin(zone.angle);
+  return {
+    x: zone.x + lx * cos - lz * sin,
+    z: zone.z + lx * sin + lz * cos,
+  };
+}
+
+/** How many samples of the landing mat sit in open water. 0 means the strip is dry. */
+function dropZoneWaterHits(site: SiteId, zone: DropZoneSpec, margin = 0.55): number {
+  const stepsL = Math.max(6, Math.ceil(zone.length / 0.85));
+  const stepsW = Math.max(3, Math.ceil(zone.width / 0.7));
+  let hits = 0;
+  for (let i = 0; i <= stepsL; i++) {
+    const lx = -zone.length / 2 + (i / stepsL) * zone.length;
+    for (let j = 0; j <= stepsW; j++) {
+      const lz = -zone.width / 2 + (j / stepsW) * zone.width;
+      const p = dropZoneLocalToWorld(zone, lx, lz);
+      if (isInWatercourse(site, p.x, p.z, margin)) hits++;
+    }
+  }
+  return hits;
+}
+
+/** True when the fall midpoint still sits inside the strip, using the same local frame as scoring. */
+function dropZoneCoversFall(zone: DropZoneSpec, treeX: number, treeZ: number, height: number): boolean {
+  const midX = treeX + Math.cos(zone.angle) * height * 0.52;
+  const midZ = treeZ + Math.sin(zone.angle) * height * 0.52;
+  const relX = midX - zone.x;
+  const relZ = midZ - zone.z;
+  const cosA = Math.cos(-zone.angle);
+  const sinA = Math.sin(-zone.angle);
+  const localX = relX * cosA - relZ * sinA;
+  const localZ = relX * sinA + relZ * cosA;
+  return Math.abs(localX) < zone.length * 0.42 && Math.abs(localZ) < zone.width * 0.42;
+}
+
+/**
+ * Slide a landing strip off the creek or pond. The strip stays in front of the tree
+ * so a correct fell still lands on it. Dry strips are left exactly as authored.
+ */
+export function settleDropZoneOffWater(
+  site: SiteId,
+  treeX: number,
+  treeZ: number,
+  height: number,
+  zone: DropZoneSpec
+): void {
+  if (dropZoneWaterHits(site, zone) === 0) return;
+
+  const lengths = [zone.length, Math.max(10, zone.length * 0.85)];
+  const widths = [zone.width, Math.max(4.4, zone.width - 1.4)];
+  let best: DropZoneSpec | null = null;
+  let bestHits = Infinity;
+
+  for (const length of lengths) {
+    for (const width of widths) {
+      for (let step = 0; step <= 24; step++) {
+        const signs = step === 0 ? [1] : [1, -1];
+        for (const sign of signs) {
+          const angle = zone.angle + sign * step * (Math.PI / 24);
+          const cos = Math.cos(angle);
+          const sin = Math.sin(angle);
+          const px = -sin;
+          const pz = cos;
+          for (const near of [0.6, 1.6, 2.8, 4.2]) {
+            for (const side of [0, 1.2, -1.2, 2.15, -2.15]) {
+              if (Math.abs(side) > width * 0.4) continue;
+              const d = near + length / 2;
+              const candidate: DropZoneSpec = {
+                ...zone,
+                x: treeX + cos * d + px * side,
+                z: treeZ + sin * d + pz * side,
+                angle,
+                length,
+                width,
+              };
+              if (!dropZoneCoversFall(candidate, treeX, treeZ, height)) continue;
+              const wet = dropZoneWaterHits(site, candidate);
+              if (wet === 0) {
+                zone.x = Math.round(candidate.x * 10) / 10;
+                zone.z = Math.round(candidate.z * 10) / 10;
+                zone.angle = angle;
+                zone.length = length;
+                zone.width = width;
+                return;
+              }
+              if (wet < bestHits) {
+                bestHits = wet;
+                best = candidate;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (best) {
+    zone.x = Math.round(best.x * 10) / 10;
+    zone.z = Math.round(best.z * 10) / 10;
+    zone.angle = best.angle;
+    zone.length = best.length;
+    zone.width = best.width;
+  }
+}
 
 const CAMPAIGN_CONTRACTS_UNSORTED: ContractSpec[] = [
   {
@@ -513,6 +772,64 @@ const CAMPAIGN_CONTRACTS_UNSORTED: ContractSpec[] = [
         dropZone: { x: 2.1, z: -0.2, angle: 2.28, length: 11.6, width: 5.4, label: 'Center Garden Lawn' },
         requireBucking: true,
         seed: 952,
+      },
+    ],
+  },
+
+  {
+    id: 'c9c-coastal-birches',
+    index: 10,
+    title: 'Autumn Birch Avenue',
+    subtitle: 'Coastal Town · Golden Weeping Birch Care & Yard Fell',
+    site: 'coastal_town',
+    weather: 'sunny_morning',
+    difficulty: 2,
+    windSpeed: 0.18,
+    windAngle: 0.65,
+    unlockedTools: ['prune', 'fell', 'wedge', 'buck'],
+    briefing:
+      'Crisp October sun illuminates two stately Cutleaf Weeping Birches (Betula pendula \'Dalecarlica\') in full butter-gold autumn plumage on a coastal town lawn. Clear overhanging weeping limbs from the prized front-yard birch near the picket fence, then rebalance and drop the taller leaning backyard birch cleanly onto the center lawn.',
+    tips: [
+      'Prune only the 4 flagged drooping branches on the front-yard autumn birch—leave its luminous white trunk standing!',
+      'Clear the overhanging boughs on the taller backyard birch before felling it away from the greenhouse into the open lawn.',
+    ],
+    basePayout: 1550,
+    hazards: [
+      { id: 'h-house', label: 'Craftsman House', type: 'house', x: -12.5, z: -3.5, radius: 5.5, rotation: 0.14 },
+      { id: 'h-greenhouse', label: 'Glass Greenhouse', type: 'greenhouse', x: 11.5, z: -6.5, radius: 3.4, rotation: -0.18 },
+      { id: 'h-fence', label: 'White Picket Fence', type: 'picket_fence', x: -2.0, z: 11.2, radius: 2.2, width: 9.0, rotation: 0 },
+      { id: 'h-car', label: 'Station Wagon', type: 'car', x: 9.5, z: 10.8, radius: 2.5, rotation: 0.05 },
+    ],
+    trees: [
+      {
+        id: 't9c-birch-prune',
+        species: 'weeping_birch',
+        x: -3.6,
+        z: 5.2,
+        height: 15.2,
+        leanAngle: 1.5,
+        leanStrength: 0.12,
+        task: 'prune_only',
+        hazardBranches: 4,
+        hazardBranchAngle: 1.5,
+        autumnFoliage: true,
+        seed: 961,
+      },
+      {
+        id: 't9c-birch-fell',
+        species: 'weeping_birch',
+        x: 5.4,
+        z: -4.0,
+        height: 17.6,
+        leanAngle: -0.32,
+        leanStrength: 0.3,
+        task: 'prune_and_fell',
+        hazardBranches: 4,
+        hazardBranchAngle: -0.32,
+        dropZone: { x: 1.2, z: 0.6, angle: 2.24, length: 19.0, width: 5.8, label: 'Center Garden Lawn' },
+        requireBucking: true,
+        autumnFoliage: true,
+        seed: 962,
       },
     ],
   },
@@ -1250,10 +1567,39 @@ export function getLevelGateJob(difficulty: number): ContractSpec | undefined {
   return id ? CAMPAIGN_CONTRACTS.find((c) => c.id === id) : undefined;
 }
 
-const CAMPAIGN_SPECIES = new Set<SpeciesId>(
-  CAMPAIGN_CONTRACTS.flatMap((c) => c.trees.map((t) => t.species))
-);
-const CAMPAIGN_SITES = new Set<SiteId>(CAMPAIGN_CONTRACTS.map((c) => c.site));
+/** Species & environments unlocked immediately in Free Cut Setup without requiring prior campaign progress. */
+export const ALWAYS_UNLOCKED_SPECIES: readonly SpeciesId[] = ['weeping_birch', 'california_red_oak'];
+export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland'];
+
+/**
+ * Free Cut species gate. When on, every species is selectable in Free Cut
+ * regardless of campaign progress. Saved discoveries stay unchanged.
+ * Defaults on for playtesting; a settings toggle or cheat can call the setter later.
+ */
+let sandboxUnlockAllSpecies = true;
+
+export function setSandboxUnlockAllSpecies(enabled: boolean): void {
+  sandboxUnlockAllSpecies = enabled;
+}
+
+export function isSandboxUnlockAllSpecies(): boolean {
+  return sandboxUnlockAllSpecies;
+}
+
+/** Species the Free Cut setup and randomizer may use. */
+export function sandboxAvailableSpecies(encountered: readonly SpeciesId[]): SpeciesId[] {
+  if (sandboxUnlockAllSpecies) return SPECIES_LIST.map((s) => s.id);
+  return [...encountered];
+}
+
+const CAMPAIGN_SPECIES = new Set<SpeciesId>([
+  ...CAMPAIGN_CONTRACTS.flatMap((c) => c.trees.map((t) => t.species)),
+  ...ALWAYS_UNLOCKED_SPECIES,
+]);
+const CAMPAIGN_SITES = new Set<SiteId>([
+  ...CAMPAIGN_CONTRACTS.map((c) => c.site),
+  ...ALWAYS_UNLOCKED_SITES,
+]);
 
 /** Species and sites from campaign jobs the player has finished. */
 export function encountersFromCompleted(completed: CampaignCompletionMap): {
@@ -1300,6 +1646,8 @@ export function mergeEncounterLists(
   }
   for (const id of fromCompleted.species) pushSpecies(id);
   for (const id of fromCompleted.sites) pushSite(id);
+  for (const id of ALWAYS_UNLOCKED_SPECIES) pushSpecies(id);
+  for (const id of ALWAYS_UNLOCKED_SITES) pushSite(id);
   return { species, sites };
 }
 
@@ -1311,7 +1659,7 @@ export function isSandboxSelectionAllowed(
 ): boolean {
   return (
     species !== undefined &&
-    encounteredSpecies.includes(species) &&
+    sandboxAvailableSpecies(encounteredSpecies).includes(species) &&
     encounteredSites.includes(site)
   );
 }
@@ -1351,6 +1699,7 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
     red_alder: { site: 'misty_creek', weather: 'misty_fog', windSpeed: 0.12 },
     western_hemlock: { site: 'timber_ridge', weather: 'golden_hour', windSpeed: 0.22 },
     weeping_willow: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.16 },
+    weeping_birch: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.18 },
     japanese_maple: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.16 },
     lilac: { site: 'coastal_town', weather: 'golden_hour', windSpeed: 0.24 },
     smoke_tree: { site: 'coastal_town', weather: 'golden_hour', windSpeed: 0.24 },
@@ -1358,6 +1707,7 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
     windmill_palm: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.2 },
     arbutus: { site: 'pacific_headland', weather: 'sunny_morning', windSpeed: 0.2 },
     garry_oak: { site: 'pacific_headland', weather: 'sunny_morning', windSpeed: 0.2 },
+    california_red_oak: { site: 'pacific_headland', weather: 'sunny_morning', windSpeed: 0.22 },
     rhododendron: { site: 'pacific_headland', weather: 'misty_fog', windSpeed: 0.28 },
     california_redwood: { site: 'pacific_headland', weather: 'misty_fog', windSpeed: 0.28 },
     giant_sequoia: { site: 'timber_ridge', weather: 'golden_hour', windSpeed: 0.22 },
@@ -1372,80 +1722,81 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
   return defaults[species];
 }
 
+export function createRandomSandboxContract(opts: {
+  encounteredSpecies: readonly SpeciesId[];
+  encounteredSites: readonly SiteId[];
+}): ContractSpec | null {
+  const speciesPool = sandboxAvailableSpecies(opts.encounteredSpecies);
+  if (speciesPool.length === 0 || opts.encounteredSites.length === 0) return null;
+  const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)]!;
+  const treeCount = 1 + Math.floor(Math.random() * 3);
+  const treeSpecies = Array.from({ length: treeCount }, () => pick(speciesPool));
+  const site = pick(opts.encounteredSites);
+  const weather = pick(SANDBOX_WEATHER_OPTIONS);
+  const windSpeed = Math.floor(Math.random() * 17) * 0.05;
+  return createSandboxContract({ treeSpecies, site, weather, windSpeed });
+}
+
 export function createSandboxContract(opts: {
-  species: SpeciesId;
+  species?: SpeciesId;
+  treeSpecies?: SpeciesId[];
   site: SiteId;
   weather: WeatherId;
   windSpeed: number;
   seed?: number;
+  autumnFoliage?: boolean;
 }): ContractSpec {
   const seed = opts.seed ?? Math.floor(Math.random() * 90000) + 1000;
-  const heightBySpecies: Record<SpeciesId, number> = {
-    douglas_fir: 26,
-    western_red_cedar: 22,
-    yellow_cedar: 23.5,
-    sitka_spruce: 23,
-    bigleaf_maple: 18,
-    red_alder: 16,
-    western_hemlock: 22,
-    weeping_willow: 16.5,
-    japanese_maple: 8.5,
-    lilac: 7.5,
-    smoke_tree: 8.5,
-    white_poplar: 20,
-    arbutus: 14.5,
-    garry_oak: 15.5,
-    california_redwood: 28,
-    giant_sequoia: 35,
-    rhododendron: 7.2,
-    eucalyptus: 23,
-    ponderosa_pine: 24,
-    western_larch: 25,
-    blue_spruce: 19,
-    western_white_pine: 26,
-    chokecherry: 7.5,
-    trembling_aspen: 17.5,
-    windmill_palm: 9.2,
-  };
-  const h = heightBySpecies[opts.species];
-  const treeCount = 1 + Math.floor(Math.random() * 3);
-  const treeSlots = [
-    { x: 0, z: 0 },
-    { x: -3.8, z: -1.8 },
-    { x: 4.2, z: 1.2 },
-  ];
-  const trees = Array.from({ length: treeCount }, (_, i) => {
-    const { x, z } = treeSlots[i]!;
-    const leanAngle = -2.2 + (Math.random() - 0.5) * 1.2;
+  const rand = sandboxRng(seed);
+  const speciesList: SpeciesId[] =
+    opts.treeSpecies && opts.treeSpecies.length > 0
+      ? opts.treeSpecies
+      : Array.from(
+          { length: 1 + Math.floor(Math.random() * 3) },
+          () => opts.species ?? 'douglas_fir'
+        );
+  const treeCount = speciesList.length;
+  const positions = pickSandboxTreePositions(treeCount, opts.site, rand);
+  const trees = speciesList.map((species, i) => {
+    const { x, z } = positions[i]!;
+    const h = SANDBOX_HEIGHT_BY_SPECIES[species];
+    const leanAngle = -2.2 + (rand() - 0.5) * 1.2;
     const treeSeed = seed + i * 137;
+    const dropAngle = rand() * Math.PI * 2;
+    const dropDist = h * (0.38 + rand() * 0.22);
     return {
       id: `sb-tree-${i + 1}`,
-      species: opts.species,
+      species,
       x,
       z,
       height: h,
       leanAngle,
-      leanStrength: 0.28 + opts.windSpeed * 0.2 + (Math.random() - 0.5) * 0.08,
+      leanStrength: 0.28 + opts.windSpeed * 0.2 + (rand() - 0.5) * 0.08,
       task: 'prune_and_fell' as const,
       hazardBranches: 4,
       hazardBranchAngle: leanAngle,
-      dropZone: {
-        x: x + h * 0.45,
-        z: z + 2.0,
-        angle: 0.2 + (Math.random() - 0.5) * 0.5,
-        length: Math.max(10, h + 1.5),
-        width: 6.0,
-        label: treeCount > 1 ? `Drop Zone ${i + 1}` : 'Target Drop Zone',
-      },
+      dropZone: (() => {
+        const zone: DropZoneSpec = {
+          x: x + Math.cos(dropAngle) * dropDist,
+          z: z + Math.sin(dropAngle) * dropDist,
+          angle: dropAngle,
+          length: Math.max(10, h + 1.5),
+          width: 6.0,
+          label: treeCount > 1 ? `Drop Zone ${i + 1}` : 'Target Drop Zone',
+        };
+        settleDropZoneOffWater(opts.site, x, z, h, zone);
+        return zone;
+      })(),
       requireBucking: h >= 10,
+      autumnFoliage:
+        species === 'weeping_birch' || species === 'california_red_oak' ? opts.autumnFoliage : undefined,
       seed: treeSeed,
     };
   });
-  const isTown = opts.site === 'coastal_town';
-  const isHeadland = opts.site === 'pacific_headland';
-  const isKootenay = opts.site === 'kootenay_rockies';
+  const idKey = speciesList.length === 1 ? speciesList[0] : 'mix';
+  const hazards = sandboxHazardsForSite(opts.site);
   return {
-    id: `sandbox-${opts.species}-${seed}`,
+    id: `sandbox-${idKey}-${seed}`,
     index: 0,
     title: 'Free Cut',
     subtitle: 'Practice pruning, felling, wedges & bucking',
@@ -1463,25 +1814,7 @@ export function createSandboxContract(opts: {
     ],
     basePayout: 500,
     isSandbox: true,
-    hazards: isTown
-      ? [
-          { id: 'sb-house', label: 'Craftsman House', type: 'house', x: -12.5, z: 3.5, radius: 5.5, rotation: 0.1 },
-          { id: 'sb-fence', label: 'White Picket Fence', type: 'picket_fence', x: 1.5, z: 11.2, radius: 2.2, width: 8.5, rotation: 0 },
-        ]
-      : isHeadland
-        ? [
-            { id: 'sb-gazebo', label: 'Headland Gazebo', type: 'gazebo', x: -11.5, z: -7.5, radius: 4.2, width: 6, depth: 6 },
-            { id: 'sb-fence', label: 'Headland Trail Rail', type: 'fence', x: -5.5, z: 11.0, radius: 2.4, width: 8.5, depth: 1.2, rotation: 0.15 },
-          ]
-        : isKootenay
-          ? [
-              { id: 'sb-aframe', label: 'Kootenay A-Frame', type: 'aframe', x: -11.5, z: -7.5, radius: 5.2, rotation: 0.35 },
-              { id: 'sb-fence', label: 'Split-Rail Fence', type: 'fence', x: -6.0, z: 11.0, radius: 2.4, width: 8.5, depth: 1.2, rotation: 0.12 },
-            ]
-          : [
-            { id: 'sb-shed', label: 'Woodshed', type: 'shed', x: -11.5, z: -7.5, radius: 3.5, width: 4.6, depth: 3.6, rotation: 0.2 },
-            { id: 'sb-sap', label: 'Protected Sapling', type: 'sapling', species: 'western_red_cedar', x: -6.5, z: 11.0, radius: 2.4 },
-          ],
+    hazards,
     trees,
   };
 }

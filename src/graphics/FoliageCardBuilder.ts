@@ -6,6 +6,8 @@ export type BotanicalSprigId =
   | 'japanese_maple'
   | 'douglas_fir'
   | 'weeping_willow'
+  | 'weeping_birch'
+  | 'weeping_birch_autumn'
   | 'deadwood'
   | 'deadwood_conifer'
   // Group 1 — Coastal Conifers
@@ -24,6 +26,8 @@ export type BotanicalSprigId =
   | 'bigleaf_maple'
   | 'red_alder'
   | 'garry_oak'
+  | 'california_red_oak'
+  | 'california_red_oak_autumn'
   | 'arbutus'
   // Group 4 — Tall Broadleafs & Poplars
   | 'white_poplar'
@@ -454,6 +458,52 @@ const SPRIG_CONFIGS: Record<BotanicalSprigId, SprigAssetConfig> = {
       tierSpread: 0.24,
     },
   },
+  california_red_oak: {
+    id: 'california_red_oak',
+    anchor: 'bottom',
+    roughness: 0.72,
+    normalScale: 0.66,
+    sssStrength: 0.14,
+    flutterScale: 0.48,
+    alphaTest: 0.38,
+    twigColor: '#6a645c',
+    // Deep glossy coast-live-oak green. A light tint blows the leaf highlights out to silver.
+    tintPalette: ['#6a9444', '#5c8638', '#769e4e', '#4e7630', '#628c3c'],
+    broadleafHabit: {
+      horizCountHigh: 14,
+      topCountHigh: 8,
+      pitchMin: -0.16,
+      pitchMax: 0.18,
+      topPitchMin: -0.78,
+      topPitchMax: -0.36,
+      cardScale: 0.9,
+      archDroop: 0.1,
+      tierSpread: 0.18,
+    },
+  },
+  california_red_oak_autumn: {
+    id: 'california_red_oak_autumn',
+    anchor: 'bottom',
+    roughness: 0.62,
+    normalScale: 0.68,
+    sssStrength: 0.28,
+    flutterScale: 0.5,
+    alphaTest: 0.38,
+    twigColor: '#6e5844',
+    // Russet, bronze, and dull gold on the same stiff live-oak leaves
+    tintPalette: ['#e2b56a', '#d49248', '#c46a32', '#edd6a0', '#a85a28'],
+    broadleafHabit: {
+      horizCountHigh: 14,
+      topCountHigh: 8,
+      pitchMin: -0.16,
+      pitchMax: 0.18,
+      topPitchMin: -0.78,
+      topPitchMax: -0.36,
+      cardScale: 0.9,
+      archDroop: 0.1,
+      tierSpread: 0.18,
+    },
+  },
   arbutus: {
     id: 'arbutus',
     anchor: 'bottom',
@@ -728,6 +778,30 @@ const SPRIG_CONFIGS: Record<BotanicalSprigId, SprigAssetConfig> = {
     // Rich natural willow-olive & sunlit chartreuse-sage (avoids washed-out neon look)
     tintPalette: ['#e6eed0', '#dce8c2', '#edf2d6', '#d1e1b6', '#f2f3d4'],
   },
+  weeping_birch: {
+    id: 'weeping_birch',
+    anchor: 'top',
+    roughness: 0.66,
+    normalScale: 0.48,
+    sssStrength: 0.36,
+    flutterScale: 1.55,
+    alphaTest: 0.34,
+    twigColor: '#dedcd3',
+    // Vibrant luminous spring-summer cutleaf birch emerald & sunlit chartreuse
+    tintPalette: ['#8ec65a', '#7eb84c', '#9cd164', '#72ab42', '#94cc5e'],
+  },
+  weeping_birch_autumn: {
+    id: 'weeping_birch_autumn',
+    anchor: 'top',
+    roughness: 0.64,
+    normalScale: 0.48,
+    sssStrength: 0.46,
+    flutterScale: 1.58,
+    alphaTest: 0.34,
+    twigColor: '#e2e0d7',
+    // Rich butter-gold & sunlit amber autumn weeping birch curtains
+    tintPalette: ['#ffe89a', '#f7d56e', '#ffdf82', '#ecc454', '#fae08c'],
+  },
   deadwood: {
     id: 'deadwood',
     anchor: 'bottom',
@@ -795,7 +869,7 @@ export interface FoliageParticleSprite {
 export function getFoliageParticleSprite(
   speciesId: SpeciesId,
   quality: GraphicsQuality,
-  opts: { deadwood?: boolean; category?: 'conifer' | 'deciduous' } = {}
+  opts: { deadwood?: boolean; category?: 'conifer' | 'deciduous'; autumnFoliage?: boolean } = {}
 ): FoliageParticleSprite | null {
   let id: BotanicalSprigId;
   if (opts.deadwood) {
@@ -805,6 +879,10 @@ export function getFoliageParticleSprite(
         : opts.category === 'conifer'
           ? 'deadwood_conifer'
           : 'deadwood';
+  } else if (speciesId === 'weeping_birch' && opts.autumnFoliage) {
+    id = 'weeping_birch_autumn';
+  } else if (speciesId === 'california_red_oak' && opts.autumnFoliage) {
+    id = 'california_red_oak_autumn';
   } else if (isBotanicalPrototypeSpecies(speciesId)) {
     id = LEAF_PARTICLE_SPRIG[speciesId] ?? (speciesId as BotanicalSprigId);
   } else {
@@ -869,6 +947,7 @@ function getSprigTextures(
 
 export interface TreeBotanicalContext {
   speciesId: SpeciesId;
+  liveSprigId: BotanicalSprigId;
   category: 'conifer' | 'deciduous';
   quality: GraphicsQuality;
   liveMat: THREE.MeshStandardMaterial;
@@ -951,11 +1030,17 @@ export function createTreeBotanicalContext(
   category: 'conifer' | 'deciduous',
   quality: GraphicsQuality,
   barkMat: THREE.Material,
-  windUniforms?: FoliageWindUniforms
+  windUniforms?: FoliageWindUniforms,
+  autumnFoliage = false
 ): TreeBotanicalContext | null {
   if (!isBotanicalPrototypeSpecies(speciesId)) return null;
 
-  const liveId = speciesId as BotanicalSprigId;
+  const liveId: BotanicalSprigId =
+    speciesId === 'weeping_birch' && autumnFoliage
+      ? 'weeping_birch_autumn'
+      : speciesId === 'california_red_oak' && autumnFoliage
+        ? 'california_red_oak_autumn'
+        : (speciesId as BotanicalSprigId);
   const deadId: BotanicalSprigId =
     speciesId === 'windmill_palm'
       ? 'windmill_palm_dead'
@@ -982,6 +1067,7 @@ export function createTreeBotanicalContext(
 
   return {
     speciesId,
+    liveSprigId: liveId,
     category,
     quality,
     liveMat: live.mat,
@@ -1223,7 +1309,7 @@ export function buildBotanicalFoliageCluster(
     ? ctx.category === 'conifer'
       ? 'deadwood_conifer'
       : 'deadwood'
-    : (ctx.speciesId as BotanicalSprigId);
+    : ctx.liveSprigId;
   const cfg = SPRIG_CONFIGS[sprigId];
   const isHigh = ctx.quality === 'high';
   const hFrac = THREE.MathUtils.clamp(crownHeightFrac, 0, 1);
@@ -1569,15 +1655,102 @@ export function buildBotanicalFoliageCluster(
         normalTransferWeight: 0.74,
       });
     }
+  } else if (ctx.speciesId === 'weeping_birch') {
+    // Cutleaf Weeping Birch (Betula pendula 'Dalecarlica'):
+    // Slender ascending chalk-white forked twigs draped in airy, staggered vertical weeping streamers
+    // (no heavy rounded umbrella caps — delicate feathery curtains with white limbs gleaming through!)
+    const archCount = 5;
+    const dropAnchors: Array<{ pos: THREE.Vector3; yaw: number; heightFrac: number }> = [];
+    for (let k = 0; k < archCount; k++) {
+      const a = baseYaw + (k / archCount) * Math.PI * 2 + (rand() - 0.5) * 0.52;
+      const len = scale * (0.64 + rand() * 0.46);
+      const lift = scale * (0.28 + rand() * 0.34);
+      const mid = new THREE.Vector3(Math.sin(a) * len * 0.52, lift * 0.78, Math.cos(a) * len * 0.52);
+      const tip = new THREE.Vector3(Math.sin(a) * len, lift * 0.42 - scale * 0.06, Math.cos(a) * len);
+      appendSubTwig(twigBuf, new THREE.Vector3(0, -scale * 0.1, 0), mid, scale * 0.038, scale * 0.02);
+      appendSubTwig(twigBuf, mid, tip, scale * 0.02, scale * 0.008);
+      dropAnchors.push({ pos: tip, yaw: a, heightFrac: 0.35 });
+      dropAnchors.push({ pos: mid, yaw: a + 0.42, heightFrac: 0.78 });
+      // Add a slender rising upper fork shoot for natural birch spire feathering
+      const forkA = a + (k % 2 === 0 ? 0.48 : -0.48);
+      const forkTip = mid
+        .clone()
+        .add(new THREE.Vector3(Math.sin(forkA) * len * 0.42, scale * (0.26 + rand() * 0.24), Math.cos(forkA) * len * 0.42));
+      appendSubTwig(twigBuf, mid, forkTip, scale * 0.016, scale * 0.007);
+      dropAnchors.push({ pos: forkTip, yaw: forkA, heightFrac: 1.0 });
+    }
+
+    const birchAoCenter = new THREE.Vector3(0, -scale * 0.55, 0);
+
+    // Layer 1: Light, airy outward-feathering upper shoots (varied heights & gentle droop — zero mop-domes!)
+    const sprayCount = isHigh ? 5 : 3;
+    for (let i = 0; i < sprayCount; i++) {
+      const anchorObj = dropAnchors[(i * 3 + 2) % dropAnchors.length];
+      const a = anchorObj.yaw + (rand() - 0.5) * 0.55;
+      const origin = anchorObj.pos
+        .clone()
+        .add(new THREE.Vector3((rand() - 0.5) * scale * 0.14, scale * (0.04 + rand() * 0.14), (rand() - 0.5) * scale * 0.14));
+      appendCurvedSprigCard(cardBuf, {
+        origin,
+        yaw: a,
+        pitch: 0.38 + rand() * 0.48,
+        roll: (rand() - 0.5) * 0.34,
+        width: scale * (0.76 + rand() * 0.3),
+        length: scale * (1.38 + rand() * 0.46),
+        archDroop: scale * (0.34 + rand() * 0.2),
+        cupDepth: scale * 0.14,
+        flipU: rand() < 0.5,
+        anchor: 'top',
+        aoCenter: birchAoCenter,
+        aoRadius: scale * 2.4,
+        aoMin: 0.62,
+        aoMax: 1.06,
+        tint: pickTint(),
+        normalTransferWeight: 0.72,
+      });
+    }
+
+    // Layer 2: Long, delicate staggered pendulous cutleaf birch ribbons hanging straight off the white twigs!
+    const curtainCount = isHigh ? 13 : 8;
+    for (let i = 0; i < curtainCount; i++) {
+      const anchorObj = dropAnchors[i % dropAnchors.length];
+      const radialYaw = anchorObj.yaw + (rand() - 0.5) * 0.58;
+      const planeYaw = i % 2 === 0 ? radialYaw : radialYaw + Math.PI * 0.5;
+      const jitterR = scale * 0.22;
+      const origin = new THREE.Vector3(
+        anchorObj.pos.x + (rand() - 0.5) * jitterR,
+        anchorObj.pos.y + scale * (0.08 - rand() * 0.24),
+        anchorObj.pos.z + (rand() - 0.5) * jitterR
+      );
+      const pitch = Math.PI * 0.47 + (rand() - 0.5) * 0.14;
+      appendCurvedSprigCard(cardBuf, {
+        origin,
+        yaw: planeYaw,
+        pitch,
+        roll: (rand() - 0.5) * 0.2,
+        width: scale * (0.76 + rand() * 0.34),
+        length: scale * (1.88 + rand() * 1.12),
+        archDroop: scale * (0.08 + rand() * 0.1),
+        cupDepth: scale * 0.12,
+        flipU: rand() < 0.5,
+        anchor: 'top',
+        aoCenter: birchAoCenter,
+        aoRadius: scale * 2.5,
+        aoMin: 0.54,
+        aoMax: 1.05,
+        tint: pickTint(),
+        normalTransferWeight: 0.72,
+      });
+    }
   } else if (cfg.broadleafHabit) {
     // Species-tuned deciduous hardwood & ornamental broadleaf crown builder
     const habit = cfg.broadleafHabit;
     const cs = habit.cardScale;
     const twigCount = 5;
     const twigRadMul =
-      ctx.speciesId === 'arbutus' ? 0.52 : ctx.speciesId === 'garry_oak' ? 0.62 : 1.0;
+      ctx.speciesId === 'arbutus' ? 0.52 : ctx.speciesId === 'garry_oak' || ctx.speciesId === 'california_red_oak' ? 0.62 : 1.0;
     const twigBaseY =
-      ctx.speciesId === 'arbutus' || ctx.speciesId === 'garry_oak' ? -scale * 0.02 : -scale * 0.08;
+      ctx.speciesId === 'arbutus' || ctx.speciesId === 'garry_oak' || ctx.speciesId === 'california_red_oak' ? -scale * 0.02 : -scale * 0.08;
     const twigAnchors: Array<{ pos: THREE.Vector3; yaw: number }> = [];
     for (let t = 0; t < twigCount; t++) {
       const a = baseYaw + (t / twigCount) * Math.PI * 2 + (rand() - 0.5) * 0.45;

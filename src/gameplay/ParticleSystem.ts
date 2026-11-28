@@ -77,6 +77,8 @@ export interface FoliageBurstSpecies {
   category: 'conifer' | 'deciduous';
   /** Brown deadwood sprig instead of the living leaf. */
   deadwood?: boolean;
+  /** Optional autumn golden leaf sprite (e.g. Cutleaf Weeping Birch). */
+  autumnFoliage?: boolean;
 }
 
 export class ParticleSystem {
@@ -711,12 +713,13 @@ export class ParticleSystem {
   }
 
   private leafMaterialFor(species: FoliageBurstSpecies): THREE.MeshStandardMaterial | null {
-    const key = `${species.id}|${species.category}|${species.deadwood ? 'dead' : 'live'}|${this.quality}`;
+    const key = `${species.id}|${species.category}|${species.deadwood ? 'dead' : species.autumnFoliage ? 'autumn' : 'live'}|${this.quality}`;
     const cached = this.leafSpriteMats.get(key);
     if (cached) return cached;
     const sprite = getFoliageParticleSprite(species.id, this.quality, {
       deadwood: species.deadwood,
       category: species.category,
+      autumnFoliage: species.autumnFoliage,
     });
     if (!sprite) return null;
     const mat = new THREE.MeshStandardMaterial({

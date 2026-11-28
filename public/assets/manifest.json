@@ -126,6 +126,20 @@
       "arm": "assets/textures/yellow_cedar_bark/arm.webp",
       "source": "Generated + Delighted PBR Extractor"
     },
+    "weeping_birch_bark": {
+      "diff": "assets/textures/weeping_birch_bark/diff.webp",
+      "diff1k": "assets/textures/weeping_birch_bark/diff_1k.webp",
+      "nor": "assets/textures/weeping_birch_bark/nor.webp",
+      "arm": "assets/textures/weeping_birch_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
+    "california_red_oak_bark": {
+      "diff": "assets/textures/california_red_oak_bark/diff.webp",
+      "diff1k": "assets/textures/california_red_oak_bark/diff_1k.webp",
+      "nor": "assets/textures/california_red_oak_bark/nor.webp",
+      "arm": "assets/textures/california_red_oak_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
     "sawn_end_grain": {
       "diff": "assets/textures/sawn_end_grain/diff.webp",
       "diff1k": "assets/textures/sawn_end_grain/diff_1k.webp",

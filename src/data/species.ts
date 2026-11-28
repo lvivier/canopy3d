@@ -164,6 +164,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     crownShape: 'graceful_feathery',
   },
 
+  weeping_birch: {
+    id: 'weeping_birch',
+    name: 'Cutleaf Weeping Birch',
+    latinName: "Betula pendula 'Dalecarlica'",
+    category: 'deciduous',
+    description:
+      'Graceful weeping ornamental beloved in coastal town gardens and parklands, prized for chalk-white papery bark marked with dark lenticels, deeply incised cutleaf foliage, and airy curtains that turn luminous butter-gold in autumn.',
+    arboristTip:
+      'Slender pendulous shoots tangle easily around roofs and wires. Clear flagged branches cleanly at the collar and watch for narrow upper forks when felling.',
+    barkPrimary: '#ebe9e1',
+    barkSecondary: '#2d2b28',
+    barkStyle: 'birch_peeling_white',
+    heartwoodColor: '#dcc7a0',
+    sapwoodColor: '#f5ecd8',
+    foliageColors: ['#5b8e30', '#77aa3c', '#e6b82c', '#f3d14e'],
+    woodDensity: 0.96,
+    timberValuePerMeter: 46,
+    heightRange: [13, 21],
+    radiusRatio: 0.025,
+    buttressFlare: 1.24,
+    crownShape: 'weeping_birch_cascade',
+  },
+
   weeping_willow: {
     id: 'weeping_willow',
     name: 'Weeping Willow',
@@ -323,6 +346,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     radiusRatio: 0.04,
     buttressFlare: 1.45,
     crownShape: 'spreading_oak',
+  },
+
+  california_red_oak: {
+    id: 'california_red_oak',
+    name: 'California Red Oak',
+    latinName: 'Quercus agrifolia',
+    category: 'deciduous',
+    description:
+      'Coast live oak of California headlands and oak woodland, with a short dark furrowed trunk and a broad evergreen dome of glossy, spiny, holly-toothed leaves. Older leaves bronze and russet while the crown stays dense.',
+    arboristTip:
+      'Extremely dense live-oak wood saws slowly, and the wide low crown carries heavy lateral limbs. Clear only deadwood and roof-crowding boughs, then fell away from the bluff edge.',
+    barkPrimary: '#3a342e',
+    barkSecondary: '#1c1916',
+    barkStyle: 'live_oak_furrowed',
+    heartwoodColor: '#a67c4e',
+    sapwoodColor: '#e4d2b4',
+    foliageColors: ['#1f4a28', '#2c5c34', '#8a4e28', '#c47a3a'],
+    woodDensity: 1.46,
+    timberValuePerMeter: 60,
+    heightRange: [12, 20],
+    radiusRatio: 0.042,
+    buttressFlare: 1.48,
+    crownShape: 'live_oak_dome',
   },
 
   california_redwood: {

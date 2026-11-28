@@ -12,6 +12,8 @@ export type PbrTextureId =
   | 'arbutus_bark'
   | 'ponderosa_pine_bark'
   | 'aspen_bark'
+  | 'weeping_birch_bark'
+  | 'california_red_oak_bark'
   | 'windmill_palm_bark'
   | 'giant_sequoia_bark'
   | 'yellow_cedar_bark'
@@ -164,6 +166,16 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     mossAffinity: 0.18,
     wetSheen: 0.75,
   },
+  weeping_birch: {
+    textureId: 'weeping_birch_bark',
+    tint: '#ffffff',
+    normalScale: 0.96,
+    roughness: 0.84,
+    aoIntensity: 0.58,
+    metersPerTileV: 1.55,
+    mossAffinity: 0.06,
+    wetSheen: 0.76,
+  },
   arbutus: {
     textureId: 'arbutus_bark',
     tint: '#e6d8cc',
@@ -173,6 +185,16 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     metersPerTileV: 3.8,
     mossAffinity: 0.08,
     wetSheen: 0.94,
+  },
+  california_red_oak: {
+    textureId: 'california_red_oak_bark',
+    tint: '#f2efe8',
+    normalScale: 1.32,
+    roughness: 0.93,
+    aoIntensity: 0.74,
+    metersPerTileV: 1.65,
+    mossAffinity: 0.16,
+    wetSheen: 0.48,
   },
   garry_oak: {
     textureId: 'tree_bark_03',

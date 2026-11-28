@@ -1,10 +1,12 @@
 import {
   CAMPAIGN_CONTRACTS,
+  createRandomSandboxContract,
   createSandboxContract,
   findNextUnlockedJob,
   getLevelGateJob,
   getSandboxEnvForSpecies,
   isCampaignJobUnlocked,
+  sandboxAvailableSpecies,
 } from '../data/contracts';
 import { SPECIES_LIST } from '../data/species';
 import { GameEngine } from '../gameplay/GameEngine';
@@ -71,6 +73,7 @@ export class UIManager {
   private sbSite: SiteId = getSandboxEnvForSpecies('douglas_fir').site;
   private sbWeather: WeatherId = getSandboxEnvForSpecies('douglas_fir').weather;
   private sbWind = getSandboxEnvForSpecies('douglas_fir').windSpeed;
+  private sbAutumnFoliage = false;
 
   // Cached playing DOM refs so HUD updates smoothly without rebuilding DOM nodes or breaking clicks
   private playingContainer: HTMLDivElement | null = null;
@@ -327,7 +330,7 @@ export class UIManager {
   }
 
   private clampSandboxSelection(state: GameHUDState): void {
-    const species = state.encounteredSpecies;
+    const species = sandboxAvailableSpecies(state.encounteredSpecies);
     const sites = state.encounteredSites;
     if (species.length === 0 || sites.length === 0) return;
 
@@ -346,7 +349,8 @@ export class UIManager {
 
   private renderSandboxScreen(state: GameHUDState): void {
     this.clampSandboxSelection(state);
-    const speciesChoices = SPECIES_LIST.filter((s) => state.encounteredSpecies.includes(s.id));
+    const availableSpecies = sandboxAvailableSpecies(state.encounteredSpecies);
+    const speciesChoices = SPECIES_LIST.filter((s) => availableSpecies.includes(s.id));
     const siteChoices = (Object.keys(SITE_NAMES) as SiteId[]).filter((id) =>
       state.encounteredSites.includes(id)
     );
@@ -382,6 +386,14 @@ export class UIManager {
             `
               )
               .join('')}
+          </div>
+        </div>
+
+        <div class="sandbox-section" id="sb-foliage-section" ${this.sbSpecies === 'weeping_birch' || this.sbSpecies === 'california_red_oak' ? '' : 'hidden'}>
+          <label>Foliage season</label>
+          <div class="choice-grid compact">
+            <button class="choice-btn ${!this.sbAutumnFoliage ? 'active' : ''}" data-foliage="summer">Summer Green</button>
+            <button class="choice-btn ${this.sbAutumnFoliage ? 'active' : ''}" data-foliage="autumn">${this.sbSpecies === 'california_red_oak' ? 'Autumn Russet' : 'Autumn Gold'}</button>
           </div>
         </div>
 
@@ -422,6 +434,7 @@ export class UIManager {
         ${
           ready
             ? `<div class="sandbox-toolbar">
+          <button class="btn btn-secondary btn-lg" id="btn-randomize-sandbox">Randomize</button>
           <button class="btn btn-primary btn-lg" id="btn-launch-sandbox">Start Free Cut →</button>
         </div>`
             : ''
@@ -434,7 +447,7 @@ export class UIManager {
     wrap.querySelectorAll('[data-species]').forEach((el) => {
       el.addEventListener('click', () => {
         const next = (el as HTMLElement).dataset.species as SpeciesId;
-        if (!state.encounteredSpecies.includes(next)) return;
+        if (!sandboxAvailableSpecies(state.encounteredSpecies).includes(next)) return;
         this.sbSpecies = next;
         const env = getSandboxEnvForSpecies(this.sbSpecies);
         this.sbWeather = env.weather;
@@ -457,6 +470,12 @@ export class UIManager {
         this.updateSandboxChoiceStates();
       });
     });
+    wrap.querySelectorAll('[data-foliage]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.sbAutumnFoliage = (el as HTMLElement).dataset.foliage === 'autumn';
+        this.updateSandboxChoiceStates();
+      });
+    });
     const slider = wrap.querySelector('#sb-wind-slider') as HTMLInputElement;
     const valEl = wrap.querySelector('#sb-wind-val') as HTMLElement;
     slider?.addEventListener('input', () => {
@@ -465,7 +484,7 @@ export class UIManager {
     });
     wrap.querySelector('#btn-launch-sandbox')?.addEventListener('click', () => {
       if (
-        !state.encounteredSpecies.includes(this.sbSpecies) ||
+        !sandboxAvailableSpecies(state.encounteredSpecies).includes(this.sbSpecies) ||
         !state.encounteredSites.includes(this.sbSite)
       ) {
         return;
@@ -475,8 +494,19 @@ export class UIManager {
         site: this.sbSite,
         weather: this.sbWeather,
         windSpeed: this.sbWind,
+        autumnFoliage:
+          this.sbSpecies === 'weeping_birch' || this.sbSpecies === 'california_red_oak'
+            ? this.sbAutumnFoliage
+            : undefined,
       });
       this.engine.startContract(c);
+    });
+    wrap.querySelector('#btn-randomize-sandbox')?.addEventListener('click', () => {
+      const c = createRandomSandboxContract({
+        encounteredSpecies: state.encounteredSpecies,
+        encounteredSites: state.encounteredSites,
+      });
+      if (c) this.engine.startContract(c);
     });
   }
 
@@ -493,6 +523,19 @@ export class UIManager {
     });
     wrap.querySelectorAll<HTMLElement>('[data-weather]').forEach((el) => {
       el.classList.toggle('active', el.dataset.weather === this.sbWeather);
+    });
+    const foliageSec = wrap.querySelector('#sb-foliage-section') as HTMLElement | null;
+    if (foliageSec) {
+      const seasonal = this.sbSpecies === 'weeping_birch' || this.sbSpecies === 'california_red_oak';
+      foliageSec.hidden = !seasonal;
+      const autumnBtn = foliageSec.querySelector('[data-foliage="autumn"]');
+      if (autumnBtn) autumnBtn.textContent = this.sbSpecies === 'california_red_oak' ? 'Autumn Russet' : 'Autumn Gold';
+    }
+    wrap.querySelectorAll<HTMLElement>('[data-foliage]').forEach((el) => {
+      el.classList.toggle(
+        'active',
+        (el.dataset.foliage === 'autumn') === this.sbAutumnFoliage
+      );
     });
 
     const slider = wrap.querySelector('#sb-wind-slider') as HTMLInputElement | null;
@@ -1005,12 +1048,28 @@ export class UIManager {
 
     const wrap = document.createElement('div');
     wrap.className = 'overlay-screen debrief-screen';
+    const failed = d.failed === true;
+    const heading = failed
+      ? state.contract.isSandbox
+        ? 'Free Cut Failed'
+        : 'Job Failed'
+      : d.stars === 3
+        ? 'Master Arborist Work!'
+        : d.stars === 2
+          ? 'Job Complete!'
+          : 'Job Logged — Review Safety';
+    const failNote = state.contract.isSandbox
+      ? 'Protected property was struck, so this cut ends now.'
+      : 'Protected property was struck, so this job ends now. Nothing is paid out.';
     wrap.innerHTML = `
-      <div class="debrief-card">
+      <div class="debrief-card${failed ? ' failed' : ''}">
         <div class="eyebrow">${state.contract.title}</div>
-        <h2>${d.stars === 3 ? 'Master Arborist Work!' : d.stars === 2 ? 'Job Complete!' : 'Job Logged — Review Safety'}</h2>
-        <div class="debrief-stars">${'★'.repeat(d.stars)}<span>${'☆'.repeat(3 - d.stars)}</span></div>
-
+        <h2>${heading}</h2>
+        ${
+          failed
+            ? `<p class="debrief-fail-lead">${d.failureSummary ?? 'A felled tree struck protected property.'}</p>
+               <p class="debrief-fail-note">${failNote}</p>`
+            : `<div class="debrief-stars">${'★'.repeat(d.stars)}<span>${'☆'.repeat(3 - d.stars)}</span></div>
         <div class="debrief-stats">
           <div class="stat-box">
             <label>Accuracy</label>
@@ -1028,22 +1087,23 @@ export class UIManager {
             <label>Total Earned</label>
             <strong>$${d.totalEarned}</strong>
           </div>
-        </div>
+        </div>`
+        }
 
         ${
-          d.highlights.length > 0
+          !failed && d.highlights.length > 0
             ? `<div class="debrief-list good">${d.highlights.map((h) => `<div>✓ ${h}</div>`).join('')}</div>`
             : ''
         }
         ${
-          d.penalties.length > 0
+          d.penalties.length > (failed ? 1 : 0)
             ? `<div class="debrief-list warn">${d.penalties.map((p) => `<div>! ${p}</div>`).join('')}</div>`
             : ''
         }
 
         <div class="debrief-actions">
-          ${d.hasNextContract ? `<button class="btn btn-primary btn-lg" id="btn-next-contract">Next Job →</button>` : ''}
-          <button class="btn btn-secondary" id="btn-replay">Try Again</button>
+          ${!failed && d.hasNextContract ? `<button class="btn btn-primary btn-lg" id="btn-next-contract">Next Job →</button>` : ''}
+          <button class="btn ${failed ? 'btn-primary btn-lg' : 'btn-secondary'}" id="btn-replay">Try Again</button>
           ${
             state.contract.isSandbox
               ? `<button class="btn btn-ghost" id="btn-free-cut">Another Free Cut</button>`

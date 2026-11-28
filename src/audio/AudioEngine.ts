@@ -1098,9 +1098,11 @@ export class AudioEngine {
       id === 'trembling_aspen' ||
       id === 'white_poplar' ||
       id === 'red_alder' ||
-      id === 'weeping_willow';
+      id === 'weeping_willow' ||
+      id === 'weeping_birch';
     const isDenseHardwood =
       id === 'garry_oak' ||
+      id === 'california_red_oak' ||
       id === 'bigleaf_maple' ||
       id === 'arbutus' ||
       id === 'japanese_maple' ||
@@ -1143,7 +1145,10 @@ export class AudioEngine {
     // Foliage air-rush character: trembling aspen / poplar / willow shimmer high & papery;
     // bigleaf maple / oak rush full-bodied; conifers sizzle with airy pine-needle whoosh.
     const foliageBrightness =
-      id === 'trembling_aspen' || id === 'white_poplar' || id === 'weeping_willow'
+      id === 'trembling_aspen' ||
+      id === 'white_poplar' ||
+      id === 'weeping_willow' ||
+      id === 'weeping_birch'
         ? 1.35
         : id === 'windmill_palm'
           ? 1.24
@@ -1154,7 +1159,7 @@ export class AudioEngine {
               : 1.08;
 
     const leafFlutter =
-      id === 'trembling_aspen' || id === 'white_poplar'
+      id === 'trembling_aspen' || id === 'white_poplar' || id === 'weeping_birch'
         ? 1.0
         : id === 'windmill_palm'
           ? 0.88

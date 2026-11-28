@@ -330,6 +330,8 @@ body,
   flex-shrink: 0;
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
   padding: 16px 32px 24px;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(12, 22, 16, 0.35);
@@ -1510,6 +1512,34 @@ body,
   font-family: var(--font-display);
   font-size: 1.9rem;
   margin-bottom: 10px;
+}
+
+.debrief-card.failed {
+  border-color: rgba(248, 113, 113, 0.5);
+  box-shadow: 0 28px 70px rgba(48, 8, 8, 0.5);
+}
+
+.debrief-card.failed .eyebrow {
+  color: var(--accent-danger);
+}
+
+.debrief-card.failed h2 {
+  color: #fecaca;
+}
+
+.debrief-fail-lead {
+  font-size: 1.05rem;
+  line-height: 1.45;
+  margin: 4px auto 8px;
+  max-width: 40ch;
+}
+
+.debrief-fail-note {
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+  margin: 0 auto 18px;
+  max-width: 42ch;
 }
 
 .debrief-stars {
