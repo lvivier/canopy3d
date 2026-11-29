@@ -1,0 +1,16 @@
+---
+description: Push this repo with HTTP/1.1 and a larger post buffer
+alwaysApply: true
+---
+
+# Git push
+
+Foliage and bark assets make the pack large enough that a default HTTPS push can fail with `HTTP 400` and `send-pack: unexpected disconnect while reading sideband packet`.
+
+Do not change git config. Pass the transport settings only for that command:
+
+```bash
+git -c http.version=HTTP/1.1 -c http.postBuffer=524288000 push origin HEAD
+```
+
+`http.postBuffer=524288000` is 500 MiB. Use it whenever pushing this repo, including a retry after that 400.
