@@ -492,7 +492,7 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     latinName: 'Larix occidentalis',
     category: 'conifer',
     description:
-      'Iconic deciduous conifer of the East Kootenay and inland Rockies—towering straight russet trunks crowned with luminous autumn-gold needle tiers.',
+      'Iconic deciduous conifer of the East Kootenay and inland Rockies—towering straight russet trunks with fresh green needles that turn luminous gold in autumn.',
     arboristTip:
       'One of the heaviest, toughest western conifers. Take your time on the face notch and drive wedges early if a larch leans back.',
     barkPrimary: '#7d4732',
@@ -500,7 +500,7 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     barkStyle: 'larch_flaky',
     heartwoodColor: '#b96942',
     sapwoodColor: '#ebd4b0',
-    foliageColors: ['#d9a520', '#e8ba32', '#c28b18', '#b5a82e'],
+    foliageColors: ['#7ea84a', '#8fb85a', '#6a943c', '#d9a520'],
     woodDensity: 1.16,
     timberValuePerMeter: 66,
     heightRange: [20, 32],
@@ -584,7 +584,7 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     latinName: 'Populus tremuloides',
     category: 'deciduous',
     description:
-      'Wide-ranging icon of the Rockies and boreal foothills, instantly recognizable by its chalk-white eye-scarred bark and shimmering golden-yellow canopy.',
+      'Wide-ranging icon of the Rockies and boreal foothills, instantly recognizable by its chalk-white eye-scarred bark and a shimmering canopy that turns golden-yellow in autumn.',
     arboristTip:
       'Very soft, lightweight wood cuts rapidly and can snap a thin hinge—stop cleanly around 80% on the back cut.',
     barkPrimary: '#e3e4dc',
@@ -592,13 +592,36 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     barkStyle: 'aspen_eye',
     heartwoodColor: '#d8c9a8',
     sapwoodColor: '#f5efe0',
-    foliageColors: ['#e5be2e', '#f2cf46', '#c8b332', '#9ab338'],
+    foliageColors: ['#8fb85a', '#a4cc6a', '#6a943c', '#e5be2e'],
     woodDensity: 0.68,
     timberValuePerMeter: 34,
     heightRange: [13, 21],
     radiusRatio: 0.021,
     buttressFlare: 1.12,
     crownShape: 'aspen_shimmer',
+  },
+
+  swedish_columnar_aspen: {
+    id: 'swedish_columnar_aspen',
+    name: 'Swedish Columnar Aspen',
+    latinName: "Populus tremula 'Erecta'",
+    category: 'deciduous',
+    description:
+      'Narrow street column of European aspen, planted as a town screen. Smooth pale gray-green bark is marked with dark diamond lenticels, and small round toothed leaves tremble on flattened stalks before turning clear yellow in autumn.',
+    arboristTip:
+      'Soft wood and a tight column hide narrow forks. The hinge snaps if the back cut runs long, so fell along the street and clear only the limbs that crowd roofs, wires, or the sidewalk.',
+    barkPrimary: '#e4e6dc',
+    barkSecondary: '#2c2d28',
+    barkStyle: 'aspen_eye',
+    heartwoodColor: '#d4c4a0',
+    sapwoodColor: '#f3eee2',
+    foliageColors: ['#7eae48', '#96c45c', '#6a9838', '#e6c43a'],
+    woodDensity: 0.7,
+    timberValuePerMeter: 32,
+    heightRange: [11, 16],
+    radiusRatio: 0.02,
+    buttressFlare: 1.1,
+    crownShape: 'columnar_aspen',
   },
 
   windmill_palm: {

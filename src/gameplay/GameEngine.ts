@@ -21,6 +21,7 @@ import {
   findNextUnlockedJob,
   isCampaignJobUnlocked,
   isSandboxSelectionAllowed,
+  resolveContractFoliage,
   settleDropZoneOffWater,
   LEVEL_GATE_CONTRACT_IDS,
   mergeEncounterLists,
@@ -526,7 +527,7 @@ export class GameEngine {
 
   private loadDioramaScene(): void {
     this.clearCurrentScene();
-    const previewContract = CAMPAIGN_CONTRACTS[2]; // Golden Hour Coastal Homestead with Cedar!
+    const previewContract = resolveContractFoliage(CAMPAIGN_CONTRACTS[2]); // Golden Hour Coastal Homestead with Cedar!
     this.env = buildEnvironment(this.scene, previewContract, this.graphicsQuality);
     this.applyEnvironmentLighting(previewContract, this.env);
     this.particles.setWeather(previewContract.weather);
@@ -641,6 +642,7 @@ export class GameEngine {
   }
 
   public startContract(contract: ContractSpec): void {
+    contract = resolveContractFoliage(contract);
     if (contract.isSandbox) {
       const allowed = contract.trees.every((tree) =>
         isSandboxSelectionAllowed(

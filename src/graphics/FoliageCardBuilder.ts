@@ -4,8 +4,10 @@ import { applyFoliageCardShader, FoliageWindUniforms } from './MaterialShaders';
 
 export type BotanicalSprigId =
   | 'japanese_maple'
+  | 'japanese_maple_autumn'
   | 'douglas_fir'
   | 'weeping_willow'
+  | 'weeping_willow_autumn'
   | 'weeping_birch'
   | 'weeping_birch_autumn'
   | 'deadwood'
@@ -20,26 +22,37 @@ export type BotanicalSprigId =
   // Group 2 — Interior & Alpine Conifers
   | 'ponderosa_pine'
   | 'western_larch'
+  | 'western_larch_autumn'
   | 'blue_spruce'
   | 'western_white_pine'
   // Group 3 — PNW Native Hardwoods
   | 'bigleaf_maple'
+  | 'bigleaf_maple_autumn'
   | 'red_alder'
+  | 'red_alder_autumn'
   | 'garry_oak'
+  | 'garry_oak_autumn'
   | 'california_red_oak'
   | 'california_red_oak_autumn'
   | 'arbutus'
   // Group 4 — Tall Broadleafs & Poplars
   | 'white_poplar'
+  | 'white_poplar_autumn'
   | 'trembling_aspen'
+  | 'trembling_aspen_autumn'
+  | 'swedish_columnar_aspen'
+  | 'swedish_columnar_aspen_autumn'
   | 'eucalyptus'
   | 'chokecherry'
   | 'chokecherry_leaves'
+  | 'chokecherry_autumn'
   // Group 5 — Ornamental & Flowering Trees
   | 'lilac'
   | 'lilac_leaves'
+  | 'lilac_autumn'
   | 'smoke_tree'
   | 'smoke_tree_leaves'
+  | 'smoke_tree_autumn'
   | 'rhododendron'
   | 'rhododendron_leaves'
   // Group 6 — Coastal Town Ornamental Palms
@@ -115,7 +128,7 @@ interface SprigAssetConfig {
   broadleafHabit?: BroadleafHabitProfile;
 }
 
-const SPRIG_CONFIGS: Record<BotanicalSprigId, SprigAssetConfig> = {
+const SPRIG_BASE: Record<string, SprigAssetConfig> = {
   japanese_maple: {
     id: 'japanese_maple',
     anchor: 'bottom',
@@ -328,8 +341,8 @@ const SPRIG_CONFIGS: Record<BotanicalSprigId, SprigAssetConfig> = {
     flutterScale: 0.95,
     alphaTest: 0.36,
     twigColor: '#5a4332',
-    // Luminous golden-amber & honey-ochre autumn larch needles (rich without blowing out!)
-    tintPalette: ['#e6c47e', '#f0cf88', '#d8b46e', '#f5d896', '#cca660'],
+    // Fresh summer green larch needles. Autumn gold lives on western_larch_autumn.
+    tintPalette: ['#c8e09a', '#b6d484', '#d4e8a8', '#a8c878', '#c2dc96'],
     coniferHabit: {
       // Airy feathery golden larch spire tiers
       pitchLow: 0.08,
@@ -560,8 +573,8 @@ const SPRIG_CONFIGS: Record<BotanicalSprigId, SprigAssetConfig> = {
     flutterScale: 1.65,
     alphaTest: 0.35,
     twigColor: '#b5b0a2',
-    // Glowing autumn golden-yellow & warm sunlit amber quaking aspen coins
-    tintPalette: ['#f0d68c', '#e6c87a', '#f6df98', '#dab96b', '#ecd084'],
+    // Fresh summer green aspen coins. Autumn gold lives on trembling_aspen_autumn.
+    tintPalette: ['#d4e8c4', '#c6deb4', '#e0f0d0', '#b8d4a8', '#cfe6bc'],
     broadleafHabit: {
       horizCountHigh: 14,
       topCountHigh: 9,
@@ -572,6 +585,29 @@ const SPRIG_CONFIGS: Record<BotanicalSprigId, SprigAssetConfig> = {
       cardScale: 1.18,
       archDroop: 0.14,
       tierSpread: 0.32,
+    },
+  },
+  swedish_columnar_aspen: {
+    id: 'swedish_columnar_aspen',
+    anchor: 'bottom',
+    roughness: 0.66,
+    normalScale: 0.48,
+    sssStrength: 0.34,
+    flutterScale: 1.45,
+    alphaTest: 0.36,
+    twigColor: '#b7b3a4',
+    // Small round European-aspen coins. Autumn yellow lives on swedish_columnar_aspen_autumn.
+    tintPalette: ['#b7d48a', '#a6c878', '#c4e09a', '#98bc6c', '#b0d080'],
+    broadleafHabit: {
+      horizCountHigh: 12,
+      topCountHigh: 7,
+      pitchMin: -0.55,
+      pitchMax: 0.08,
+      topPitchMin: -1.1,
+      topPitchMax: -0.6,
+      cardScale: 0.96,
+      archDroop: 0.08,
+      tierSpread: 0.22,
     },
   },
   eucalyptus: {
@@ -848,6 +884,86 @@ const SPRIG_CONFIGS: Record<BotanicalSprigId, SprigAssetConfig> = {
   },
 };
 
+function autumnFrom(
+  base: SprigAssetConfig,
+  id: BotanicalSprigId,
+  tintPalette: string[]
+): SprigAssetConfig {
+  const broadleafHabit = base.broadleafHabit ? { ...base.broadleafHabit } : undefined;
+  if (broadleafHabit) {
+    delete broadleafHabit.bloomDistribution;
+    delete broadleafHabit.volumetricPuff;
+  }
+  return {
+    id,
+    anchor: base.anchor,
+    roughness: base.roughness,
+    normalScale: base.normalScale,
+    sssStrength: Math.min(0.55, base.sssStrength + 0.06),
+    flutterScale: base.flutterScale,
+    alphaTest: base.alphaTest,
+    twigColor: base.twigColor,
+    tintPalette,
+    broadleafHabit,
+    coniferHabit: base.coniferHabit ? { ...base.coniferHabit } : undefined,
+  };
+}
+
+export const SPRIG_CONFIGS: Record<BotanicalSprigId, SprigAssetConfig> = {
+  ...(SPRIG_BASE as Record<BotanicalSprigId, SprigAssetConfig>),
+  bigleaf_maple_autumn: autumnFrom(SPRIG_BASE.bigleaf_maple, 'bigleaf_maple_autumn', ['#f0b15a', '#e07a32', '#f6c84a', '#d4532a', '#f2d06a']),
+  red_alder_autumn: autumnFrom(SPRIG_BASE.red_alder, 'red_alder_autumn', ['#f3dc78', '#e8cc62', '#f8e48a', '#d8b84e', '#f0d470']),
+  weeping_willow_autumn: autumnFrom(SPRIG_BASE.weeping_willow, 'weeping_willow_autumn', ['#f0d56a', '#e4c454', '#f6e078', '#d4b246', '#ecd060']),
+  japanese_maple_autumn: autumnFrom(SPRIG_BASE.japanese_maple, 'japanese_maple_autumn', ['#ff6a3c', '#f04828', '#ff8a48', '#e03020', '#ffb05a']),
+  lilac_autumn: autumnFrom(SPRIG_BASE.lilac, 'lilac_autumn', ['#f0d15a', '#e4c044', '#f6de72', '#d4ae38', '#ecd060']),
+  smoke_tree_autumn: autumnFrom(
+    {
+      ...SPRIG_BASE.smoke_tree_leaves,
+      anchor: SPRIG_BASE.smoke_tree.anchor,
+      broadleafHabit: SPRIG_BASE.smoke_tree.broadleafHabit,
+    },
+    'smoke_tree_autumn',
+    ['#e25a28', '#a83238', '#f07830', '#8a2830', '#d04820']
+  ),
+  white_poplar_autumn: autumnFrom(SPRIG_BASE.white_poplar, 'white_poplar_autumn', ['#f4e4a4', '#efe8dc', '#f8d878', '#e6e0d4', '#f2d060']),
+  garry_oak_autumn: autumnFrom(SPRIG_BASE.garry_oak, 'garry_oak_autumn', ['#c4843c', '#a86830', '#d4a050', '#8a5428', '#e0b868']),
+  chokecherry_autumn: autumnFrom(SPRIG_BASE.chokecherry, 'chokecherry_autumn', ['#e25828', '#d43c22', '#f07838', '#c03018', '#e88840']),
+  trembling_aspen_autumn: autumnFrom(SPRIG_BASE.trembling_aspen, 'trembling_aspen_autumn', ['#f0d68c', '#e6c87a', '#f6df98', '#dab96b', '#ecd084']),
+  swedish_columnar_aspen_autumn: autumnFrom(SPRIG_BASE.swedish_columnar_aspen, 'swedish_columnar_aspen_autumn', ['#f2dc6a', '#e8cc4e', '#f8e880', '#d8b83c', '#f0d45c']),
+  western_larch_autumn: autumnFrom(SPRIG_BASE.western_larch, 'western_larch_autumn', ['#e6c47e', '#f0cf88', '#d8b46e', '#f5d896', '#cca660']),
+  weeping_birch_autumn: SPRIG_BASE.weeping_birch_autumn,
+  california_red_oak_autumn: SPRIG_BASE.california_red_oak_autumn,
+};
+
+const AUTUMN_SPRIG: Partial<Record<SpeciesId, BotanicalSprigId>> = {
+  bigleaf_maple: 'bigleaf_maple_autumn',
+  red_alder: 'red_alder_autumn',
+  weeping_willow: 'weeping_willow_autumn',
+  weeping_birch: 'weeping_birch_autumn',
+  japanese_maple: 'japanese_maple_autumn',
+  lilac: 'lilac_autumn',
+  smoke_tree: 'smoke_tree_autumn',
+  white_poplar: 'white_poplar_autumn',
+  garry_oak: 'garry_oak_autumn',
+  california_red_oak: 'california_red_oak_autumn',
+  chokecherry: 'chokecherry_autumn',
+  trembling_aspen: 'trembling_aspen_autumn',
+  swedish_columnar_aspen: 'swedish_columnar_aspen_autumn',
+  western_larch: 'western_larch_autumn',
+};
+
+export function speciesTurnsInAutumn(speciesId: SpeciesId): boolean {
+  return AUTUMN_SPRIG[speciesId] !== undefined;
+}
+
+export function resolveLiveSprig(speciesId: SpeciesId, autumnFoliage: boolean): BotanicalSprigId {
+  if (autumnFoliage) {
+    const autumn = AUTUMN_SPRIG[speciesId];
+    if (autumn) return autumn;
+  }
+  return speciesId as BotanicalSprigId;
+}
+
 export function isBotanicalPrototypeSpecies(speciesId: SpeciesId): boolean {
   return speciesId in SPRIG_CONFIGS;
 }
@@ -879,10 +995,8 @@ export function getFoliageParticleSprite(
         : opts.category === 'conifer'
           ? 'deadwood_conifer'
           : 'deadwood';
-  } else if (speciesId === 'weeping_birch' && opts.autumnFoliage) {
-    id = 'weeping_birch_autumn';
-  } else if (speciesId === 'california_red_oak' && opts.autumnFoliage) {
-    id = 'california_red_oak_autumn';
+  } else if (opts.autumnFoliage && speciesTurnsInAutumn(speciesId)) {
+    id = resolveLiveSprig(speciesId, true);
   } else if (isBotanicalPrototypeSpecies(speciesId)) {
     id = LEAF_PARTICLE_SPRIG[speciesId] ?? (speciesId as BotanicalSprigId);
   } else {
@@ -1035,12 +1149,7 @@ export function createTreeBotanicalContext(
 ): TreeBotanicalContext | null {
   if (!isBotanicalPrototypeSpecies(speciesId)) return null;
 
-  const liveId: BotanicalSprigId =
-    speciesId === 'weeping_birch' && autumnFoliage
-      ? 'weeping_birch_autumn'
-      : speciesId === 'california_red_oak' && autumnFoliage
-        ? 'california_red_oak_autumn'
-        : (speciesId as BotanicalSprigId);
+  const liveId = resolveLiveSprig(speciesId, autumnFoliage);
   const deadId: BotanicalSprigId =
     speciesId === 'windmill_palm'
       ? 'windmill_palm_dead'

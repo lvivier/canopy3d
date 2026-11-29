@@ -294,7 +294,7 @@ export class UIManager {
                   <span class="contract-diff" title="Difficulty ${c.difficulty}/5">${diffStr}</span>
                 </div>
                 <h3>${c.title}</h3>
-                <div class="contract-meta">${SITE_NAMES[c.site]} · ${WEATHER_NAMES[c.weather]}</div>
+                <div class="contract-meta">${SITE_NAMES[c.site]} · ${WEATHER_NAMES[c.weather]}${c.season === 'autumn' ? ' · Autumn' : ''}</div>
                 <p class="contract-brief">${c.briefing}</p>
                 <div class="contract-tags">
                   <span class="tag">${speciesNames}</span>
@@ -389,11 +389,11 @@ export class UIManager {
           </div>
         </div>
 
-        <div class="sandbox-section" id="sb-foliage-section" ${this.sbSpecies === 'weeping_birch' || this.sbSpecies === 'california_red_oak' ? '' : 'hidden'}>
-          <label>Foliage season</label>
+        <div class="sandbox-section" id="sb-foliage-section">
+          <label>Season</label>
           <div class="choice-grid compact">
-            <button class="choice-btn ${!this.sbAutumnFoliage ? 'active' : ''}" data-foliage="summer">Summer Green</button>
-            <button class="choice-btn ${this.sbAutumnFoliage ? 'active' : ''}" data-foliage="autumn">${this.sbSpecies === 'california_red_oak' ? 'Autumn Russet' : 'Autumn Gold'}</button>
+            <button class="choice-btn ${!this.sbAutumnFoliage ? 'active' : ''}" data-foliage="summer">Summer</button>
+            <button class="choice-btn ${this.sbAutumnFoliage ? 'active' : ''}" data-foliage="autumn">Autumn</button>
           </div>
         </div>
 
@@ -494,10 +494,7 @@ export class UIManager {
         site: this.sbSite,
         weather: this.sbWeather,
         windSpeed: this.sbWind,
-        autumnFoliage:
-          this.sbSpecies === 'weeping_birch' || this.sbSpecies === 'california_red_oak'
-            ? this.sbAutumnFoliage
-            : undefined,
+        season: this.sbAutumnFoliage ? 'autumn' : 'summer',
       });
       this.engine.startContract(c);
     });
@@ -524,13 +521,6 @@ export class UIManager {
     wrap.querySelectorAll<HTMLElement>('[data-weather]').forEach((el) => {
       el.classList.toggle('active', el.dataset.weather === this.sbWeather);
     });
-    const foliageSec = wrap.querySelector('#sb-foliage-section') as HTMLElement | null;
-    if (foliageSec) {
-      const seasonal = this.sbSpecies === 'weeping_birch' || this.sbSpecies === 'california_red_oak';
-      foliageSec.hidden = !seasonal;
-      const autumnBtn = foliageSec.querySelector('[data-foliage="autumn"]');
-      if (autumnBtn) autumnBtn.textContent = this.sbSpecies === 'california_red_oak' ? 'Autumn Russet' : 'Autumn Gold';
-    }
     wrap.querySelectorAll<HTMLElement>('[data-foliage]').forEach((el) => {
       el.classList.toggle(
         'active',

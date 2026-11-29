@@ -800,6 +800,31 @@ function createFoliageCluster(
       mesh.receiveShadow = true;
       group.add(mesh);
     }
+  } else if (spec.crownShape === 'columnar_aspen') {
+    // Swedish Columnar Aspen: a tight upright sheaf of small round leaves, not a wide shimmering crown
+    const puffCount = isDeadwood ? 2 : 4 + Math.floor(rand() * 2);
+    for (let i = 0; i < puffCount; i++) {
+      const r = scale * (0.28 + rand() * 0.14);
+      const geo = new THREE.IcosahedronGeometry(r, 1);
+      geo.scale(0.62, 1.35, 0.62);
+      const mesh = new THREE.Mesh(
+        geo,
+        new THREE.MeshStandardMaterial({
+          color: pickColor(),
+          roughness: 0.64,
+          metalness: 0.04,
+          flatShading: true,
+        })
+      );
+      mesh.position.set(
+        (rand() - 0.5) * scale * 0.28,
+        (rand() - 0.15) * scale * 0.85,
+        (rand() - 0.5) * scale * 0.28
+      );
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
   } else {
     // Deciduous: Bigleaf Maple / Red Alder / White Poplar (shimmering silver-backed) lush sunlit leaf canopies
     const puffCount = isDeadwood ? 2 : spec.crownShape === 'silver_poplar' ? 5 + Math.floor(rand() * 3) : 4 + Math.floor(rand() * 3);
@@ -965,10 +990,7 @@ export function buildTreeRuntime(
       : null;
 
   // Per-tree botanical sprig context for realistic species foliage (with conifer vs broadleaf deadwood)
-  const useAutumnFoliage =
-    (spec.species === 'weeping_birch' &&
-      (spec.autumnFoliage ?? (weather === 'golden_hour' || site === 'kootenay_rockies'))) ||
-    (spec.species === 'california_red_oak' && spec.autumnFoliage === true);
+  const useAutumnFoliage = spec.autumnFoliage === true;
   const botanicalCtx = createTreeBotanicalContext(
     spec.species,
     speciesSpec.category,
@@ -1518,6 +1540,8 @@ export function buildTreeRuntime(
           spec.species === 'rhododendron' ||
           spec.species === 'chokecherry'
         ? Math.max(8, spec.hazardBranches + 4)
+        : spec.species === 'swedish_columnar_aspen'
+          ? Math.max(16, spec.hazardBranches + 10)
         : spec.species === 'red_alder' ||
             spec.species === 'white_poplar' ||
             spec.species === 'eucalyptus' ||
@@ -1565,6 +1589,9 @@ export function buildTreeRuntime(
     } else if (isWindmillPalm) {
       // Windmill Palm has NO side branches on the stem — all prunable fronds ring the upper crown skirt!
       heightFrac = (isTarget ? 0.85 : 0.90) + (i / Math.max(1, totalInteractiveBranches)) * 0.06 + (rand() - 0.5) * 0.02;
+    } else if (spec.species === 'swedish_columnar_aspen') {
+      // Fastigiate street column: short limbs leave the bole along most of its height
+      heightFrac = 0.18 + (i / Math.max(1, totalInteractiveBranches)) * 0.56 + (rand() - 0.5) * 0.03;
     } else if (isGiantSequoia) {
       // Ancient Giant Sequoias self-prune their soaring lower cathedral column before thick upper boughs emerge
       heightFrac = 0.34 + (i / Math.max(1, totalInteractiveBranches)) * 0.36 + (rand() - 0.5) * 0.03;
@@ -1623,6 +1650,8 @@ export function buildTreeRuntime(
                   ? 3.9
                   : spec.species === 'trembling_aspen'
                     ? 3.1
+                    : spec.species === 'swedish_columnar_aspen'
+                      ? 2.15
                     : speciesSpec.category === 'deciduous'
                       ? 3.8
                       : spec.species === 'giant_sequoia'
@@ -1690,6 +1719,7 @@ export function buildTreeRuntime(
     else if (spec.species === 'rhododendron') pitch = 0.36 + rand() * 0.22;
     else if (spec.species === 'chokecherry') pitch = 0.4 + rand() * 0.2;
     else if (spec.species === 'trembling_aspen') pitch = 0.46 + rand() * 0.2;
+    else if (spec.species === 'swedish_columnar_aspen') pitch = 1.02 + rand() * 0.18;
     else if (spec.species === 'eucalyptus') pitch = 0.38 + rand() * 0.22;
     else if (spec.species === 'california_redwood') pitch = -0.1;
     else if (spec.species === 'giant_sequoia') pitch = -0.06 + rand() * 0.14;
@@ -1716,7 +1746,10 @@ export function buildTreeRuntime(
       : barkMat;
 
     const isDeadwoodVisual = isTarget && (i % 2 === 0 || spec.task === 'prune_only');
-    const folScale = (speciesSpec.category === 'deciduous' ? 1.55 : 1.25) * (bLength / 3.2);
+    const folScale =
+      (speciesSpec.category === 'deciduous' ? 1.55 : 1.25) *
+      (bLength / 3.2) *
+      (spec.species === 'swedish_columnar_aspen' ? 2.15 : 1);
     const branchOutHint = new THREE.Vector3(1, 0, 0);
     const branchHFrac = THREE.MathUtils.clamp((attachY / Math.max(1, upperHeight) - 0.15) / 0.8, 0, 0.72);
 
@@ -1966,6 +1999,8 @@ export function buildTreeRuntime(
               ? pitch - 0.55
               : spec.species === 'california_red_oak'
                 ? pitch - 0.22
+              : spec.species === 'swedish_columnar_aspen'
+                ? pitch - 0.04
               : spec.species === 'weeping_birch'
                 ? pitch - 0.56
               : spec.species === 'japanese_maple'
@@ -3031,7 +3066,9 @@ export function buildTreeRuntime(
             : 0.86)
     );
     const clusterCount =
-      spec.species === 'bigleaf_maple' ||
+      spec.species === 'swedish_columnar_aspen'
+        ? 18
+        : spec.species === 'bigleaf_maple' ||
       spec.species === 'weeping_willow' ||
       spec.species === 'garry_oak' || spec.species === 'california_red_oak'
         ? 16
@@ -3064,6 +3101,8 @@ export function buildTreeRuntime(
                     ? spec.height * 0.22
                     : spec.species === 'trembling_aspen'
                       ? spec.height * 0.2
+                      : spec.species === 'swedish_columnar_aspen'
+                        ? spec.height * 0.13
                       : spec.height * 0.19;
     const folScale =
       spec.species === 'california_red_oak'
@@ -3078,6 +3117,8 @@ export function buildTreeRuntime(
             ? 1.56
           : spec.species === 'white_poplar' || spec.species === 'trembling_aspen'
             ? 1.38
+            : spec.species === 'swedish_columnar_aspen'
+              ? 1.2
             : spec.species === 'japanese_maple' ||
                 spec.species === 'lilac' ||
                 spec.species === 'smoke_tree' ||
@@ -3091,7 +3132,11 @@ export function buildTreeRuntime(
       const r = domeRadius * (0.62 + rand() * 0.42);
       // Cutleaf Weeping Birch tapers gracefully into a feathery narrow upper spire (like photos #2/#3)
       const horizTaper =
-        spec.species === 'weeping_birch' ? Math.pow(Math.max(0.18, Math.sin(phi)), 1.32) : Math.sin(phi);
+        spec.species === 'weeping_birch'
+          ? Math.pow(Math.max(0.18, Math.sin(phi)), 1.32)
+          : spec.species === 'swedish_columnar_aspen'
+            ? 0.38 + 0.22 * Math.sin(phi)
+            : Math.sin(phi);
       const px = domeCenter.x + horizTaper * Math.cos(theta) * r;
       const py =
         domeCenter.y +
@@ -3109,6 +3154,8 @@ export function buildTreeRuntime(
                   spec.species === 'eucalyptus' ||
                   spec.species === 'trembling_aspen'
                 ? 0.94
+                : spec.species === 'swedish_columnar_aspen'
+                  ? 1.85
                 : 0.72);
       const pz = domeCenter.z + horizTaper * Math.sin(theta) * r;
       const outDir = new THREE.Vector3(px - domeCenter.x, 0, pz - domeCenter.z).normalize();

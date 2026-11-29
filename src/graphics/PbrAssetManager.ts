@@ -12,6 +12,7 @@ export type PbrTextureId =
   | 'arbutus_bark'
   | 'ponderosa_pine_bark'
   | 'aspen_bark'
+  | 'swedish_columnar_aspen_bark'
   | 'weeping_birch_bark'
   | 'california_red_oak_bark'
   | 'windmill_palm_bark'
@@ -305,6 +306,16 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     metersPerTileV: 1.6,
     mossAffinity: 0.05,
     wetSheen: 0.78,
+  },
+  swedish_columnar_aspen: {
+    textureId: 'swedish_columnar_aspen_bark',
+    tint: '#f7f8f4',
+    normalScale: 0.92,
+    roughness: 0.84,
+    aoIntensity: 0.58,
+    metersPerTileV: 1.5,
+    mossAffinity: 0.08,
+    wetSheen: 0.72,
   },
   windmill_palm: {
     textureId: 'windmill_palm_bark',

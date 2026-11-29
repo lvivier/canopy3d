@@ -1096,6 +1096,7 @@ export class AudioEngine {
       id === 'windmill_palm';
     const isBrittlePop =
       id === 'trembling_aspen' ||
+      id === 'swedish_columnar_aspen' ||
       id === 'white_poplar' ||
       id === 'red_alder' ||
       id === 'weeping_willow' ||
@@ -1146,6 +1147,7 @@ export class AudioEngine {
     // bigleaf maple / oak rush full-bodied; conifers sizzle with airy pine-needle whoosh.
     const foliageBrightness =
       id === 'trembling_aspen' ||
+      id === 'swedish_columnar_aspen' ||
       id === 'white_poplar' ||
       id === 'weeping_willow' ||
       id === 'weeping_birch'
@@ -1159,7 +1161,10 @@ export class AudioEngine {
               : 1.08;
 
     const leafFlutter =
-      id === 'trembling_aspen' || id === 'white_poplar' || id === 'weeping_birch'
+      id === 'trembling_aspen' ||
+      id === 'swedish_columnar_aspen' ||
+      id === 'white_poplar' ||
+      id === 'weeping_birch'
         ? 1.0
         : id === 'windmill_palm'
           ? 0.88

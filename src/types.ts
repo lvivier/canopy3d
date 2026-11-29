@@ -27,6 +27,7 @@ export type SpeciesId =
   | 'western_white_pine'
   | 'chokecherry'
   | 'trembling_aspen'
+  | 'swedish_columnar_aspen'
   | 'windmill_palm';
 
 export type SiteId =
@@ -120,6 +121,7 @@ export interface SpeciesSpec {
     | 'white_pine_tiered'
     | 'chokecherry_thicket'
     | 'aspen_shimmer'
+    | 'columnar_aspen'
     | 'palm_rosette';
 }
 
@@ -181,7 +183,7 @@ export interface TreePlacementSpec {
   dropZone?: DropZoneSpec;
   /** Require bucking into mill logs after felling */
   requireBucking?: boolean;
-  /** Optional autumn golden foliage variant (e.g. Cutleaf Weeping Birch) */
+  /** Optional autumn foliage. Set from the contract season for species that turn. */
   autumnFoliage?: boolean;
   /** Optional standing top-down piecing cuts (descending total heights in meters, e.g. [21, 15]) */
   standingTopCutHeights?: number[];
@@ -206,6 +208,8 @@ export interface ContractSpec {
   hazards: HazardSpec[];
   basePayout: number;
   isSandbox?: boolean;
+  /** Omitted means summer. Autumn recolors only species that turn. */
+  season?: 'summer' | 'autumn';
 }
 
 export interface BranchData {

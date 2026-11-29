@@ -105,6 +105,13 @@
       "arm": "assets/textures/aspen_bark/arm.webp",
       "source": "Generated + Delighted PBR Extractor"
     },
+    "swedish_columnar_aspen_bark": {
+      "diff": "assets/textures/swedish_columnar_aspen_bark/diff.webp",
+      "diff1k": "assets/textures/swedish_columnar_aspen_bark/diff_1k.webp",
+      "nor": "assets/textures/swedish_columnar_aspen_bark/nor.webp",
+      "arm": "assets/textures/swedish_columnar_aspen_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
     "windmill_palm_bark": {
       "diff": "assets/textures/windmill_palm_bark/diff.webp",
       "diff1k": "assets/textures/windmill_palm_bark/diff_1k.webp",

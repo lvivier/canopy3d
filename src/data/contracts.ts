@@ -1,5 +1,6 @@
-import { ContractSpec, DropZoneSpec, HazardSpec, SiteId, SpeciesId, WeatherId } from '../types';
+import { ContractSpec, DropZoneSpec, HazardSpec, SiteId, SpeciesId, TreePlacementSpec, WeatherId } from '../types';
 import { SPECIES_LIST } from './species';
+import { speciesTurnsInAutumn } from '../graphics/FoliageCardBuilder';
 import { isInWatercourse } from '../graphics/EnvironmentBuilder';
 
 const SANDBOX_WEATHER_OPTIONS: WeatherId[] = [
@@ -37,6 +38,7 @@ const SANDBOX_HEIGHT_BY_SPECIES: Record<SpeciesId, number> = {
   western_white_pine: 26,
   chokecherry: 7.5,
   trembling_aspen: 17.5,
+  swedish_columnar_aspen: 14,
   windmill_palm: 9.2,
 };
 
@@ -779,8 +781,8 @@ const CAMPAIGN_CONTRACTS_UNSORTED: ContractSpec[] = [
   {
     id: 'c9c-coastal-birches',
     index: 10,
-    title: 'Autumn Birch Avenue',
-    subtitle: 'Coastal Town · Golden Weeping Birch Care & Yard Fell',
+    title: 'Coastal Birch Avenue',
+    subtitle: 'Coastal Town · Weeping Birch Care & Yard Fell',
     site: 'coastal_town',
     weather: 'sunny_morning',
     difficulty: 2,
@@ -788,9 +790,9 @@ const CAMPAIGN_CONTRACTS_UNSORTED: ContractSpec[] = [
     windAngle: 0.65,
     unlockedTools: ['prune', 'fell', 'wedge', 'buck'],
     briefing:
-      'Crisp October sun illuminates two stately Cutleaf Weeping Birches (Betula pendula \'Dalecarlica\') in full butter-gold autumn plumage on a coastal town lawn. Clear overhanging weeping limbs from the prized front-yard birch near the picket fence, then rebalance and drop the taller leaning backyard birch cleanly onto the center lawn.',
+      'Summer light falls on two stately Cutleaf Weeping Birches (Betula pendula \'Dalecarlica\') in full green plumage on a coastal town lawn. Clear overhanging weeping limbs from the prized front-yard birch near the picket fence, then rebalance and drop the taller leaning backyard birch cleanly onto the center lawn.',
     tips: [
-      'Prune only the 4 flagged drooping branches on the front-yard autumn birch—leave its luminous white trunk standing!',
+      'Prune only the 4 flagged drooping branches on the front-yard birch—leave its luminous white trunk standing!',
       'Clear the overhanging boughs on the taller backyard birch before felling it away from the greenhouse into the open lawn.',
     ],
     basePayout: 1550,
@@ -812,7 +814,6 @@ const CAMPAIGN_CONTRACTS_UNSORTED: ContractSpec[] = [
         task: 'prune_only',
         hazardBranches: 4,
         hazardBranchAngle: 1.5,
-        autumnFoliage: true,
         seed: 961,
       },
       {
@@ -828,7 +829,6 @@ const CAMPAIGN_CONTRACTS_UNSORTED: ContractSpec[] = [
         hazardBranchAngle: -0.32,
         dropZone: { x: 1.2, z: 0.6, angle: 2.24, length: 19.0, width: 5.8, label: 'Center Garden Lawn' },
         requireBucking: true,
-        autumnFoliage: true,
         seed: 962,
       },
     ],
@@ -1255,7 +1255,7 @@ const CAMPAIGN_CONTRACTS_UNSORTED: ContractSpec[] = [
   {
     id: 'c16-larch-aspen-cabin',
     index: 16,
-    title: 'Golden Larch & Aspen Bench',
+    title: 'Larch & Aspen Bench',
     subtitle: 'East Kootenay Rockies · Western Larch, Trembling Aspen & Interior Fir',
     site: 'kootenay_rockies',
     weather: 'golden_hour',
@@ -1264,7 +1264,7 @@ const CAMPAIGN_CONTRACTS_UNSORTED: ContractSpec[] = [
     windAngle: -2.35,
     unlockedTools: ['prune', 'fell', 'wedge', 'buck'],
     briefing:
-      'Crisp autumn gold lights up an East Kootenay log cabin clearing. Rebalance and wedge a heavy, back-leaning golden Western Larch away from the log cabin roof, drop a slender chalk-barked Trembling Aspen clear of the woodshed, and clear dry deadwood from the standing interior Douglas Fir.',
+      'Summer green covers an East Kootenay log cabin clearing. Rebalance and wedge a heavy, back-leaning Western Larch away from the log cabin roof, drop a slender chalk-barked Trembling Aspen clear of the woodshed, and clear dry deadwood from the standing interior Douglas Fir.',
     tips: [
       'Western Larch is dense, heavy timber—trim cabin-side limbs and tap wedges into the back cut to lift it cleanly over center!',
       'Trembling Aspen saws very quickly—ease off the back cut around 80% so the hinge guides it cleanly into the dry grass hollow.',
@@ -1333,7 +1333,7 @@ const CAMPAIGN_CONTRACTS_UNSORTED: ContractSpec[] = [
     windAngle: 0.35,
     unlockedTools: ['prune', 'fell', 'wedge', 'buck'],
     briefing:
-      'High above the Rocky Mountain Trench, a 26.5m Western White Pine towers between an alpine A-frame and a parked truck—too tall to drop in one piece. Piece the top down to fit the Foothill Bench Pocket, wedge and fell a wind-pushed Ponderosa Pine away from the guest log cabin, and prune a golden Trembling Aspen beside the trail.',
+      'High above the Rocky Mountain Trench, a 26.5m Western White Pine towers between an alpine A-frame and a parked truck—too tall to drop in one piece. Piece the top down to fit the Foothill Bench Pocket, wedge and fell a wind-pushed Ponderosa Pine away from the guest log cabin, and prune a Trembling Aspen beside the trail.',
     tips: [
       'The 26.5m Western White Pine will reach the Forestry Truck if felled whole—hold cut on the golden ring up the trunk to top it down to 16.5m first!',
       'Keep wedges ready for the back-leaning Ponderosa Pine beside the guest log cabin.',
@@ -1523,6 +1523,223 @@ const CAMPAIGN_CONTRACTS_UNSORTED: ContractSpec[] = [
       },
     ],
   },
+
+  {
+    id: 'c20-kootenay-gold',
+    index: 20,
+    title: 'Kootenay Gold Circuit',
+    subtitle: 'East Kootenay Rockies · Master Fall Timber',
+    site: 'kootenay_rockies',
+    weather: 'golden_hour',
+    difficulty: 5,
+    windSpeed: 0.5,
+    windAngle: -1.4,
+    unlockedTools: ['prune', 'fell', 'wedge', 'buck'],
+    season: 'autumn',
+    briefing:
+      'The first job of the fall circuit. A 27m Western Larch in full gold is too tall for the meadow bench, a trembling aspen leans toward the firewood shed, and a blue spruce sentinel stays green beside the pasture fence. Piece the larch, wedge it off the cabin, and drop the aspen clear.',
+    tips: [
+      'The gold larch reaches the cabin if felled whole—hold the golden ring up the trunk and piece it down to 18m before the face notch.',
+      'The blue spruce does not turn. Prune only its flagged limbs and leave it standing.',
+    ],
+    basePayout: 2680,
+    hazards: [
+      { id: 'h-aframe', label: 'Alpine A-Frame', type: 'aframe', x: -12.5, z: -7.0, radius: 5.2, rotation: 0.35 },
+      { id: 'h-shed', label: 'Firewood Shed', type: 'shed', x: 12.0, z: -6.5, radius: 3.5, width: 4.6, depth: 3.6, rotation: -0.2 },
+      { id: 'h-fence', label: 'Pasture Fence', type: 'fence', x: -8.5, z: 11.0, radius: 2.4, width: 8.5, depth: 1.2, rotation: 0.2 },
+      { id: 'h-sap', label: 'Young Larch Sapling', type: 'sapling', species: 'western_larch', x: 10.5, z: 9.0, radius: 2.4 },
+    ],
+    trees: [
+      {
+        id: 't20-larch',
+        species: 'western_larch',
+        x: -2.2,
+        z: -1.2,
+        height: 27,
+        leanAngle: -2.4,
+        leanStrength: 0.42,
+        task: 'prune_and_fell',
+        hazardBranches: 4,
+        hazardBranchAngle: -2.4,
+        dropZone: { x: 1.2, z: 8.4, angle: 1.2, length: 19.2, width: 5.6, label: 'Meadow Bench' },
+        standingTopCutHeights: [18],
+        requireBucking: true,
+        seed: 2001,
+      },
+      {
+        id: 't20-aspen',
+        species: 'trembling_aspen',
+        x: 5.8,
+        z: 1.4,
+        height: 18,
+        leanAngle: 0.35,
+        leanStrength: 0.32,
+        task: 'prune_and_fell',
+        hazardBranches: 3,
+        hazardBranchAngle: 0.35,
+        dropZone: { x: 5.2, z: -8.6, angle: -1.7, length: 19.2, width: 5.4, label: 'North Grass Gap' },
+        requireBucking: true,
+        seed: 2002,
+      },
+      {
+        id: 't20-spruce',
+        species: 'blue_spruce',
+        x: -6.4,
+        z: 7.6,
+        height: 16,
+        leanAngle: 1.1,
+        leanStrength: 0.16,
+        task: 'prune_only',
+        hazardBranches: 3,
+        hazardBranchAngle: 1.1,
+        seed: 2003,
+      },
+    ],
+  },
+
+  {
+    id: 'c21-scarlet-town',
+    index: 21,
+    title: 'Scarlet Town Lots',
+    subtitle: 'Coastal Town · Fall Yard Master',
+    site: 'coastal_town',
+    weather: 'sunny_morning',
+    difficulty: 5,
+    windSpeed: 0.42,
+    windAngle: 1.15,
+    unlockedTools: ['prune', 'fell', 'wedge', 'buck'],
+    season: 'autumn',
+    briefing:
+      'October color fills a tight coastal lot. Shape the scarlet Japanese maple by the greenhouse, clear yellow lilac limbs off the picket fence, and piece a gold bigleaf maple down until it fits the center lawn without the house or the station wagon.',
+    tips: [
+      'The Japanese maple and the lilac stay standing—prune only the flagged limbs.',
+      'The maple is too tall for Center Lawn—piece the top down at the golden ring to 14m, then wedge the back cut against the wind.',
+    ],
+    basePayout: 2860,
+    hazards: [
+      { id: 'h-house', label: 'Craftsman House', type: 'house', x: -12.2, z: 3.8, radius: 5.5, rotation: 0.12 },
+      { id: 'h-greenhouse', label: 'Glass Greenhouse', type: 'greenhouse', x: 11.2, z: -7.2, radius: 3.4, rotation: -0.2 },
+      { id: 'h-fence', label: 'White Picket Fence', type: 'picket_fence', x: 1.6, z: 11.2, radius: 2.2, width: 9, rotation: 0 },
+      { id: 'h-car', label: 'Station Wagon', type: 'car', x: 8.8, z: 9.6, radius: 2.5, rotation: 0.08 },
+    ],
+    trees: [
+      {
+        id: 't21-maple',
+        species: 'bigleaf_maple',
+        x: -1.4,
+        z: -1.6,
+        height: 21,
+        leanAngle: 2.2,
+        leanStrength: 0.38,
+        task: 'prune_and_fell',
+        hazardBranches: 4,
+        hazardBranchAngle: 2.2,
+        dropZone: { x: 2.4, z: 4.8, angle: 0.85, length: 15.2, width: 5.4, label: 'Center Lawn' },
+        standingTopCutHeights: [14],
+        requireBucking: true,
+        seed: 2101,
+      },
+      {
+        id: 't21-jmaple',
+        species: 'japanese_maple',
+        x: 7.2,
+        z: -4.8,
+        height: 8.4,
+        leanAngle: -0.55,
+        leanStrength: 0.14,
+        task: 'prune_only',
+        hazardBranches: 4,
+        hazardBranchAngle: -0.55,
+        seed: 2102,
+      },
+      {
+        id: 't21-lilac',
+        species: 'lilac',
+        x: -4.6,
+        z: 6.8,
+        height: 7.2,
+        leanAngle: 1.35,
+        leanStrength: 0.18,
+        task: 'prune_only',
+        hazardBranches: 3,
+        hazardBranchAngle: 1.35,
+        seed: 2103,
+      },
+    ],
+  },
+
+  {
+    id: 'c22-valley-color',
+    index: 22,
+    title: 'Valley Color Cut',
+    subtitle: 'Misty Valley Creek · Fall Master',
+    site: 'misty_creek',
+    weather: 'golden_hour',
+    difficulty: 5,
+    windSpeed: 0.4,
+    windAngle: 0.85,
+    unlockedTools: ['prune', 'fell', 'wedge', 'buck'],
+    season: 'autumn',
+    briefing:
+      'The last fall-circuit job. Yellow alder, gold willow curtains, and a russet Garry oak crowd a valley barn and the pasture fence. Piece the oak so its spar clears the barn, wedge the willow off the fence, and drop the alder into the meadow.',
+    tips: [
+      'The Garry oak is too tall for Orchard Lane—piece it down to 16m before felling, or the barn takes the top.',
+      'Willow wood cuts fast. Trim the fence-side curtains, then stop the back cut while the hinge still holds.',
+    ],
+    basePayout: 3040,
+    hazards: [
+      { id: 'h-barn', label: 'Valley Barn', type: 'barn', x: -14.5, z: -6.5, radius: 6.2, width: 10, depth: 7, rotation: 0.22 },
+      { id: 'h-fence', label: 'Pasture Fence', type: 'fence', x: 8.5, z: 11.2, radius: 2.6, width: 9, depth: 1.2, rotation: -0.15 },
+      { id: 'h-shed', label: 'Orchard Shed', type: 'shed', x: 12.5, z: -6.0, radius: 3.4, width: 4.6, depth: 3.6, rotation: -0.3 },
+    ],
+    trees: [
+      {
+        id: 't22-oak',
+        species: 'garry_oak',
+        x: -3.2,
+        z: -1.4,
+        height: 18.5,
+        leanAngle: -2.15,
+        leanStrength: 0.36,
+        task: 'prune_and_fell',
+        hazardBranches: 4,
+        hazardBranchAngle: -2.15,
+        dropZone: { x: 4.6, z: 6.2, angle: 0.7, length: 17.2, width: 5.6, label: 'Orchard Lane' },
+        standingTopCutHeights: [16],
+        requireBucking: true,
+        seed: 2201,
+      },
+      {
+        id: 't22-willow',
+        species: 'weeping_willow',
+        x: 4.8,
+        z: 3.6,
+        height: 16.5,
+        leanAngle: 1.15,
+        leanStrength: 0.34,
+        task: 'prune_and_fell',
+        hazardBranches: 4,
+        hazardBranchAngle: 1.15,
+        dropZone: { x: -2.4, z: -8.2, angle: -2.1, length: 18, width: 5.6, label: 'South Pasture' },
+        requireBucking: true,
+        seed: 2202,
+      },
+      {
+        id: 't22-alder',
+        species: 'red_alder',
+        x: 2.2,
+        z: -6.4,
+        height: 16,
+        leanAngle: 0.4,
+        leanStrength: 0.22,
+        task: 'fell',
+        hazardBranches: 0,
+        dropZone: { x: 10.4, z: -2.2, angle: 0.45, length: 17.2, width: 5.8, label: 'East Meadow' },
+        requireBucking: true,
+        seed: 2203,
+      },
+    ],
+  },
 ];
 
 /** Campaign order: ascending difficulty, then base payout. `index` is renumbered 1–N. */
@@ -1568,7 +1785,11 @@ export function getLevelGateJob(difficulty: number): ContractSpec | undefined {
 }
 
 /** Species & environments unlocked immediately in Free Cut Setup without requiring prior campaign progress. */
-export const ALWAYS_UNLOCKED_SPECIES: readonly SpeciesId[] = ['weeping_birch', 'california_red_oak'];
+export const ALWAYS_UNLOCKED_SPECIES: readonly SpeciesId[] = [
+  'weeping_birch',
+  'california_red_oak',
+  'swedish_columnar_aspen',
+];
 export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland'];
 
 /**
@@ -1651,6 +1872,20 @@ export function mergeEncounterLists(
   return { species, sites };
 }
 
+/** Apply the contract season to every tree that changes color. Evergreens stay green. */
+export function resolveContractFoliage(contract: ContractSpec): ContractSpec {
+  let changed = false;
+  const trees = contract.trees.map((tree) => {
+    const autumn = speciesTurnsInAutumn(tree.species) && (tree.autumnFoliage === true || contract.season === 'autumn');
+    const nextFlag = autumn ? true : undefined;
+    if (tree.autumnFoliage === nextFlag) return tree;
+    changed = true;
+    const next: TreePlacementSpec = { ...tree, autumnFoliage: nextFlag };
+    return next;
+  });
+  return changed ? { ...contract, trees } : contract;
+}
+
 export function isSandboxSelectionAllowed(
   species: SpeciesId | undefined,
   site: SiteId,
@@ -1718,6 +1953,7 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
     western_white_pine: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.36 },
     chokecherry: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.16 },
     trembling_aspen: { site: 'kootenay_rockies', weather: 'golden_hour', windSpeed: 0.28 },
+    swedish_columnar_aspen: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.18 },
   };
   return defaults[species];
 }
@@ -1734,7 +1970,8 @@ export function createRandomSandboxContract(opts: {
   const site = pick(opts.encounteredSites);
   const weather = pick(SANDBOX_WEATHER_OPTIONS);
   const windSpeed = Math.floor(Math.random() * 17) * 0.05;
-  return createSandboxContract({ treeSpecies, site, weather, windSpeed });
+  const season = Math.random() < 0.5 ? 'autumn' : 'summer';
+  return createSandboxContract({ treeSpecies, site, weather, windSpeed, season });
 }
 
 export function createSandboxContract(opts: {
@@ -1744,9 +1981,10 @@ export function createSandboxContract(opts: {
   weather: WeatherId;
   windSpeed: number;
   seed?: number;
-  autumnFoliage?: boolean;
+  season?: 'summer' | 'autumn';
 }): ContractSpec {
   const seed = opts.seed ?? Math.floor(Math.random() * 90000) + 1000;
+  const season = opts.season ?? 'summer';
   const rand = sandboxRng(seed);
   const speciesList: SpeciesId[] =
     opts.treeSpecies && opts.treeSpecies.length > 0
@@ -1788,8 +2026,7 @@ export function createSandboxContract(opts: {
         return zone;
       })(),
       requireBucking: h >= 10,
-      autumnFoliage:
-        species === 'weeping_birch' || species === 'california_red_oak' ? opts.autumnFoliage : undefined,
+      autumnFoliage: season === 'autumn' && speciesTurnsInAutumn(species) ? true : undefined,
       seed: treeSeed,
     };
   });
@@ -1814,6 +2051,7 @@ export function createSandboxContract(opts: {
     ],
     basePayout: 500,
     isSandbox: true,
+    season,
     hazards,
     trees,
   };
