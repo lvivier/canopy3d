@@ -65,6 +65,8 @@ export class CameraController {
 
   private keyboardEnabled = false;
   private heldKeys = new Set<'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown' | 'ZoomIn' | 'ZoomOut'>();
+  /** World height of the ground at a point. Keeps the lens above hillsides. */
+  private groundHeight: ((x: number, z: number) => number) | null = null;
 
   constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
     this.camera = camera;
@@ -420,6 +422,29 @@ export class CameraController {
     return this.target;
   }
 
+  /** Sample the active site's terrain so orbit and zoom cannot pass through a slope. */
+  public setGroundHeight(sample: ((x: number, z: number) => number) | null): void {
+    this.groundHeight = sample;
+  }
+
+  /** Lowest lens height that stays clear of the slope under and just in front of the camera. */
+  private minCameraY(x: number, z: number): number {
+    const sample = this.groundHeight;
+    if (!sample) return 1.2;
+    const clearance = 1.55;
+    const reach = 1.8;
+    let top = sample(x, z);
+    top = Math.max(top, sample(x + reach, z), sample(x - reach, z), sample(x, z + reach), sample(x, z - reach));
+    const dx = this.target.x - x;
+    const dz = this.target.z - z;
+    const span = Math.hypot(dx, dz);
+    if (span > 0.2) {
+      const ahead = Math.min(2.4, span * 0.35);
+      top = Math.max(top, sample(x + (dx / span) * ahead, z + (dz / span) * ahead));
+    }
+    return top + clearance;
+  }
+
   public applyImmediate(): void {
     this.target.copy(this.desiredTarget);
     this.azimuth = this.desiredAzimuth;
@@ -540,14 +565,17 @@ export class CameraController {
     const cosP = Math.cos(this.polar);
 
     const camX = this.target.x + this.distance * sinP * Math.cos(this.azimuth);
-    const camY = Math.max(1.2, this.target.y + this.distance * cosP);
+    const camY = this.target.y + this.distance * cosP;
     const camZ = this.target.z + this.distance * sinP * Math.sin(this.azimuth);
 
     const sx = (Math.random() - 0.5) * this.shakeMagnitude;
     const sy = (Math.random() - 0.5) * this.shakeMagnitude;
     const sz = (Math.random() - 0.5) * this.shakeMagnitude;
 
-    this.camera.position.set(camX + sx, camY + sy, camZ + sz);
+    const x = camX + sx;
+    const z = camZ + sz;
+    const y = Math.max(camY + sy, this.minCameraY(x, z));
+    this.camera.position.set(x, y, z);
     this.camera.lookAt(this.target.x, this.target.y, this.target.z);
   }
 }

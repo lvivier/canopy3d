@@ -591,6 +591,7 @@ export class GameEngine {
     this.particles.setWeather(mounted.contract.weather);
     this.audio.setEnvironment(mounted.contract.site, mounted.contract.weather);
     this.audio.setWindLevel(mounted.contract.windSpeed);
+    this.cameraCtrl.setGroundHeight((x, z) => getTerrainHeight(x, z, mounted.contract.site));
     this.cameraCtrl.focusOn(new THREE.Vector3(0, 7.2, 0), 30, 1.23, 0.62);
     this.cameraCtrl.applyImmediate();
     this.cameraCtrl.setAutoRotate(0.08);
@@ -720,6 +721,7 @@ export class GameEngine {
     this.clearCurrentScene();
 
     this.currentContract = contract;
+    this.cameraCtrl.setGroundHeight((x, z) => getTerrainHeight(x, z, contract.site));
     this.screen = 'playing';
     this.contractFinished = false;
     this.jobFailed = false;
