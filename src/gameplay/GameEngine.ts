@@ -4286,10 +4286,12 @@ export class GameEngine {
     }
 
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
-    let floatDistance = 5.6;
+    // Sit the carried saw on the ground under the cursor. A near-camera cap
+    // kept it glued to the lens; the far cap only stops a horizon ray.
+    let floatDistance = 16;
     if (this.raycaster.ray.intersectPlane(this.groundPlane, this._sawPoint)) {
       const groundDist = this.camera.position.distanceTo(this._sawPoint);
-      if (groundDist > 1.6) floatDistance = Math.min(floatDistance, groundDist - 0.4);
+      if (groundDist > 1.6) floatDistance = Math.min(90, groundDist - 0.35);
     }
     let rest: { id: string; point: THREE.Vector3; dir: THREE.Vector3 } | null = null;
     let target: SawCursorTarget | null = null;

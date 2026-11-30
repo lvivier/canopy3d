@@ -29,6 +29,25 @@ const PRUNE_TIP = new THREE.Vector3(0.64, 0.01, 0);
 const CHAIN_TIP = new THREE.Vector3(0.525, 0.04, 0);
 const CARRY_ELEVATION = Math.PI / 4;
 
+/**
+ * Physical size of the saw, matching the chainsaw laid beside the bole.
+ * Working views keep this size so the tool sits on the wood. It used to
+ * grow with camera distance and stay a constant size on screen.
+ */
+const WORLD_SCALE = 0.95;
+/**
+ * Apparent-size floor (scale per meter from the camera). It passes WORLD_SCALE
+ * only past ~32m, so ordinary framing stays true to the scene and a hard
+ * zoom-out (the orbit runs to 76m) cannot shrink the saw to a speck.
+ */
+const MIN_APPARENT_PER_METER = 0.03;
+/** Teeth hover this fraction of the saw's scale off the bark, toward the camera. */
+const SURFACE_LIFT = 0.21;
+
+function sawScaleForDistance(distance: number): number {
+  return Math.max(WORLD_SCALE, distance * MIN_APPARENT_PER_METER);
+}
+
 function basisQuat(xDir: THREE.Vector3, yHint: THREE.Vector3, out: THREE.Quaternion): void {
   _x.copy(xDir).normalize();
   _y.copy(yHint);
@@ -51,9 +70,11 @@ function cameraBasis(camera: THREE.Camera): void {
 
 /**
  * Ghostly golden saw that rides the cursor. The tip is the pointer.
- * While carried, the blade sits about 45° up and yaws so the tip keeps
- * aiming at the tree as the cursor crosses the view. On a limb or the trunk
- * it swings so the teeth meet the wood and the handle stays in the chosen hand.
+ * The saw keeps a real size in the scene, so it shrinks with the tree as the
+ * camera pulls back and only grows on an extreme zoom-out. While carried, the
+ * blade sits about 45° up and yaws so the tip keeps aiming at the tree as the
+ * cursor crosses the view. On a limb or the trunk it swings so the teeth meet
+ * the wood and the handle stays in the chosen hand.
  */
 export class SawCursor {
   readonly group: THREE.Group;
@@ -168,29 +189,19 @@ export class SawCursor {
       basisQuat(_x, _fwd, _quat);
     } else if (target) {
       id = `${kind}:${target.id}`;
-      const dist = Math.max(1.4, camera.position.distanceTo(target.point));
-      const lift = dist * 0.105 * 0.22;
+      const reach = Math.max(1.4, camera.position.distanceTo(target.point));
+      const lift = sawScaleForDistance(reach) * SURFACE_LIFT;
       _pos.copy(target.point);
       _outward.copy(camera.position).sub(target.point);
       if (_outward.lengthSq() < 1e-4) _outward.copy(_camForward);
       _outward.normalize();
       _pos.addScaledVector(_outward, lift);
 
-      const grain = target.grain;
-      if (target.across) {
-        this.poseAcrossGrain(camera, grain, tipSign);
-      } else {
-        // Tip crosses the grain toward the free side, so the handle stays in the chosen hand.
-        _x.copy(_camRight).multiplyScalar(tipSign);
-        _x.addScaledVector(grain, -_x.dot(grain));
-        if (_x.lengthSq() < 0.06) _x.copy(_camRight).multiplyScalar(tipSign);
-        _x.normalize();
-        if (_x.dot(_camRight) * tipSign < 0) _x.negate();
-        _y.copy(_camUp).addScaledVector(_outward, 0.5);
-        basisQuat(_x, _y, _quat);
-      }
+      // Blade flat lies in the kerf: its normal runs with the grain, so the
+      // teeth cut across the wood instead of the bar facing the camera.
+      this.poseAcrossGrain(camera, target.grain, tipSign);
     } else {
-      const dist = THREE.MathUtils.clamp(opts.floatDistance, 2.1, 9);
+      const dist = THREE.MathUtils.clamp(opts.floatDistance, 2.1, 90);
       _pos.copy(ray.origin).addScaledVector(ray.direction, dist);
       // Tip up at 45°, yawed so it keeps pointing at the tree as the cursor slides sideways.
       _fwd.copy(_camForward);
@@ -222,14 +233,13 @@ export class SawCursor {
 
     if (kind === 'chainsaw' && cutting) this.plunge = Math.min(1, this.plunge + dt * 0.9);
     else this.plunge = Math.max(0, this.plunge - dt * 3.2);
+    const dist = Math.max(0.5, _pos.distanceTo(camera.position));
+    const scale = sawScaleForDistance(dist);
     if (this.plunge > 0 && !planted) {
       // The chain pulls the bar deeper into the kerf. It never strokes back out.
       _outward.set(1, 0, 0).applyQuaternion(_quat);
-      _pos.addScaledVector(_outward, this.plunge * 0.05);
+      _pos.addScaledVector(_outward, this.plunge * 0.05 * (scale / WORLD_SCALE));
     }
-
-    const dist = Math.max(1.4, _pos.distanceTo(camera.position));
-    const scale = planted ? 0.95 : dist * 0.11;
     this.bodyMat.depthTest = planted;
     this.edgeMat.depthTest = planted;
 
@@ -280,8 +290,8 @@ export class SawCursor {
   }
 
   /**
-   * Bar in the plane of the cut ring: the tip crosses the grain and noses
-   * down into the kerf, with the powerhead on the chosen-hand side.
+   * Bar in the cut plane. The tip crosses the grain and noses down into the
+   * kerf, with the powerhead on the chosen-hand side.
    */
   private poseAcrossGrain(camera: THREE.Camera, grain: THREE.Vector3, tipSign: number): void {
     _fwd.copy(grain).normalize();
