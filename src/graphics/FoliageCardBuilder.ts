@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GraphicsQuality, SpeciesId } from '../types';
 import { applyFoliageCardShader, FoliageWindUniforms } from './MaterialShaders';
+import { speciesHabit } from '../data/speciesHabits';
 
 export type BotanicalSprigId =
   | 'japanese_maple'
@@ -945,20 +946,18 @@ const AUTUMN_SPRIG: Partial<Record<SpeciesId, BotanicalSprigId>> = {
   smoke_tree: 'smoke_tree_autumn',
   white_poplar: 'white_poplar_autumn',
   garry_oak: 'garry_oak_autumn',
-  california_red_oak: 'california_red_oak_autumn',
   chokecherry: 'chokecherry_autumn',
   trembling_aspen: 'trembling_aspen_autumn',
-  swedish_columnar_aspen: 'swedish_columnar_aspen_autumn',
   western_larch: 'western_larch_autumn',
 };
 
 export function speciesTurnsInAutumn(speciesId: SpeciesId): boolean {
-  return AUTUMN_SPRIG[speciesId] !== undefined;
+  return AUTUMN_SPRIG[speciesId] !== undefined || speciesHabit(speciesId)?.autumnSprigId !== undefined;
 }
 
 export function resolveLiveSprig(speciesId: SpeciesId, autumnFoliage: boolean): BotanicalSprigId {
   if (autumnFoliage) {
-    const autumn = AUTUMN_SPRIG[speciesId];
+    const autumn = speciesHabit(speciesId)?.autumnSprigId ?? AUTUMN_SPRIG[speciesId];
     if (autumn) return autumn;
   }
   return speciesId as BotanicalSprigId;
@@ -1057,6 +1056,14 @@ function getSprigTextures(
   const entry: CachedSprigTextures = { map, normalMap, depthMaterial };
   sprigTextureCache.set(key, entry);
   return entry;
+}
+
+/** Depth materials in the sprig cache are shared across trees and must survive a scene clear. */
+export function isSharedSprigDepthMaterial(mat: THREE.Material): boolean {
+  for (const entry of sprigTextureCache.values()) {
+    if (entry.depthMaterial === mat) return true;
+  }
+  return false;
 }
 
 export interface TreeBotanicalContext {
@@ -2041,11 +2048,11 @@ export function buildBotanicalFoliageCluster(
     const cardGeo = finalizeBufferGeometry(cardBuf, true);
     const cardMat = isDeadwood ? ctx.deadMat : ctx.liveMat;
     const cardMesh = new THREE.Mesh(cardGeo, cardMat);
-    cardMesh.castShadow = true;
     cardMesh.receiveShadow = true;
-    // Alpha-tested leaf-dappled shadow casting!
+    // High keeps alpha-tested leaf dapple. Standard skips this shadow draw.
     cardMesh.customDepthMaterial = isDeadwood ? ctx.deadDepthMat : ctx.liveDepthMat;
-    cardMesh.userData = { isBotanicalSprig: true };
+    cardMesh.castShadow = isHigh;
+    cardMesh.userData = { isBotanicalSprig: true, leafShadowCard: true };
     group.add(cardMesh);
 
     // Optional Pass-2 gossamer feather veil mesh (silky translucent outer smoke plumes!)
@@ -2063,10 +2070,10 @@ export function buildBotanicalFoliageCluster(
   if (!isDeadwood && leafCardBuf.indices.length > 0 && ctx.leafOnlyMat && ctx.leafOnlyDepthMat) {
     const leafGeo = finalizeBufferGeometry(leafCardBuf, true);
     const leafMesh = new THREE.Mesh(leafGeo, ctx.leafOnlyMat);
-    leafMesh.castShadow = true;
     leafMesh.receiveShadow = true;
     leafMesh.customDepthMaterial = ctx.leafOnlyDepthMat;
-    leafMesh.userData = { isBotanicalSprig: true };
+    leafMesh.castShadow = isHigh;
+    leafMesh.userData = { isBotanicalSprig: true, leafShadowCard: true };
     group.add(leafMesh);
   }
 
@@ -2563,18 +2570,18 @@ export function buildPalmCrownRosette(
   if (liveBuf.vertOffset > 0) {
     const liveMesh = new THREE.Mesh(finalizeBufferGeometry(liveBuf, true), ctx.liveMat);
     liveMesh.customDepthMaterial = ctx.liveDepthMat;
-    liveMesh.castShadow = true;
+    liveMesh.castShadow = isHigh;
     liveMesh.receiveShadow = true;
-    liveMesh.userData = { isBotanicalFoliage: true };
+    liveMesh.userData = { isBotanicalFoliage: true, leafShadowCard: true };
     group.add(liveMesh);
   }
 
   if (deadBuf.vertOffset > 0) {
     const deadMesh = new THREE.Mesh(finalizeBufferGeometry(deadBuf, true), ctx.deadMat);
     deadMesh.customDepthMaterial = ctx.deadDepthMat;
-    deadMesh.castShadow = true;
+    deadMesh.castShadow = isHigh;
     deadMesh.receiveShadow = true;
-    deadMesh.userData = { isBotanicalFoliage: true };
+    deadMesh.userData = { isBotanicalFoliage: true, leafShadowCard: true };
     group.add(deadMesh);
   }
 
@@ -2632,9 +2639,9 @@ export function buildSinglePalmFrond(
   const depthMat = isDeadSkirt ? ctx.deadDepthMat : ctx.liveDepthMat;
   const mesh = new THREE.Mesh(finalizeBufferGeometry(buf, true), mat);
   mesh.customDepthMaterial = depthMat;
-  mesh.castShadow = true;
+  mesh.castShadow = ctx.quality === 'high';
   mesh.receiveShadow = true;
-  mesh.userData = { isBotanicalFoliage: true };
+  mesh.userData = { isBotanicalFoliage: true, leafShadowCard: true };
   group.add(mesh);
 
   // Tapered 3D petiole spine along +X from base to hastula so frond reads solid edge-on

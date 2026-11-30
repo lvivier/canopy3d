@@ -5,8 +5,12 @@ import { textureCache } from './ProceduralTextures';
 import { ensureAoUv, pbrAssets, SITE_TERRAIN_PROFILES } from './PbrAssetManager';
 import { createWaterShaderMaterial } from './WaterShader';
 import { applyGroundCoverShader, applyGroundedRockShader, applyTerrainDetailShader, FoliageWindUniforms } from './MaterialShaders';
-import { buildBackdropConiferCrownAssets, buildBotanicalFoliageCluster, createTreeBotanicalContext } from './FoliageCardBuilder';
-import { attachPropModel } from './PropModelLoader';
+import {
+  buildBackdropConiferCrownAssets,
+  buildBotanicalFoliageCluster,
+  createTreeBotanicalContext,
+  isSharedSprigDepthMaterial,
+} from './FoliageCardBuilder';
 
 export interface SceneOccluder {
   rootGroup: THREE.Object3D;
@@ -272,6 +276,23 @@ export function getTerrainHeight(x: number, z: number, site: SiteId): number {
     return smooth * (0.28 + 0.72 * laneGrade) * (5.2 + ridgeNoise * 0.72);
   }
   return smooth * (5.2 + ridgeNoise * 0.72);
+}
+
+/** Flat ocean sheets. Backdrop forest must stay on ground that rises above these. */
+const OCEAN_SHEETS: Partial<
+  Record<SiteId, { x: number; z: number; width: number; depth: number; y: number }>
+> = {
+  storm_bluff: { x: 60, z: 65, width: 240, depth: 120, y: -4.5 },
+  pacific_headland: { x: 55, z: 68, width: 260, depth: 150, y: -4.2 },
+};
+
+/** True when a trunk planted here would stand in the cove. Dry bluffs above the sheet are land. */
+export function isStandingInOcean(site: SiteId, x: number, z: number): boolean {
+  const sheet = OCEAN_SHEETS[site];
+  if (!sheet) return false;
+  if (Math.abs(x - sheet.x) > sheet.width / 2 || Math.abs(z - sheet.z) > sheet.depth / 2) return false;
+  // Backdrop trunks are sunk half a meter into the terrain, so the bank stays above the surface.
+  return getTerrainHeight(x, z, site) < sheet.y + 1.15;
 }
 
 function createSkyDome(
@@ -915,7 +936,9 @@ function buildPickupTruck(quality: GraphicsQuality): THREE.Group {
   }
 
   // Upgrade seamlessly to photorealistic CC0 crew-cab pickup GLB (procedural mesh acts as instant fallback)
-  attachPropModel(g, 'truck', quality);
+  void import('./PropModelLoader').then(({ attachPropModel }) => {
+    attachPropModel(g, 'truck', quality);
+  });
   return g;
 }
 
@@ -1655,10 +1678,341 @@ function buildWildflowerClumpGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
+export interface EnvironmentBuildOptions {
+  /** Title preview keeps a 2048 map so the menu does not allocate a 4096 shadow. */
+  shadowMapSize?: number;
+}
+
+/**
+ * Drop geometries, unique materials, and shadow maps for a removed scene graph.
+ * Shared sprig depth materials and PBR textures stay in their caches.
+ */
+export function disposeSceneResources(root: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (
+      mesh.isMesh ||
+      (obj as THREE.InstancedMesh).isInstancedMesh ||
+      (obj as THREE.Line).isLine ||
+      (obj as THREE.Points).isPoints
+    ) {
+      if (mesh.geometry) geometries.add(mesh.geometry);
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mat of list) {
+        if (mat && !isSharedSprigDepthMaterial(mat)) materials.add(mat);
+      }
+      const depth = mesh.customDepthMaterial;
+      if (depth && !isSharedSprigDepthMaterial(depth)) materials.add(depth);
+    }
+    const light = obj as THREE.DirectionalLight;
+    if (light.isDirectionalLight && light.shadow.map) {
+      light.shadow.map.dispose();
+      light.shadow.map = null;
+    }
+  });
+  for (const geo of geometries) geo.dispose();
+  for (const mat of materials) mat.dispose();
+}
+
+interface HeadlandTrail {
+  isOnTrail: (x: number, z: number, margin?: number) => boolean;
+}
+
+/**
+ * Sandy overlook footpath. A feathered gravel tread with a cobble border, in the
+ * same family as the homestead lane, running from the west meadow down to the cove bank.
+ */
+function buildPacificHeadlandTrail(
+  group: THREE.Group,
+  contract: ContractSpec,
+  quality: GraphicsQuality,
+  rand: () => number,
+  isWetWeather: boolean
+): HeadlandTrail {
+  const controls: Array<[number, number]> = [
+    [-26, 13.6],
+    [-12, 16.2],
+    [2, 14.6],
+    [12, 11.2],
+    [20, 8.8],
+    [27, 12.4],
+    [32, 19.5],
+    [35.5, 27],
+    [36.8, 32.2],
+  ];
+  const pointAt = (t: number): [number, number] => {
+    const n = controls.length - 1;
+    const u = Math.min(Math.max(t, 0), 1) * n;
+    const i = Math.min(n - 1, Math.floor(u));
+    const f = u - i;
+    const p = (k: number) => controls[Math.max(0, Math.min(n, k))]!;
+    const a = p(i - 1);
+    const b = p(i);
+    const c = p(i + 1);
+    const d = p(i + 2);
+    const f2 = f * f;
+    const f3 = f2 * f;
+    return [
+      0.5 * (2 * b[0] + (-a[0] + c[0]) * f + (2 * a[0] - 5 * b[0] + 4 * c[0] - d[0]) * f2 + (-a[0] + 3 * b[0] - 3 * c[0] + d[0]) * f3),
+      0.5 * (2 * b[1] + (-a[1] + c[1]) * f + (2 * a[1] - 5 * b[1] + 4 * c[1] - d[1]) * f2 + (-a[1] + 3 * b[1] - 3 * c[1] + d[1]) * f3),
+    ];
+  };
+
+  const profile: Array<{ wMult: number; yLift: number; alpha: number; col: [number, number, number] }> = [
+    { wMult: -1.5, yLift: 0.012, alpha: 0, col: [0.56, 0.54, 0.4] },
+    { wMult: -1.08, yLift: 0.022, alpha: 0.8, col: [0.74, 0.66, 0.48] },
+    { wMult: -0.55, yLift: 0.034, alpha: 1, col: [0.86, 0.76, 0.56] },
+    { wMult: 0, yLift: 0.044, alpha: 1, col: [0.93, 0.84, 0.64] },
+    { wMult: 0.55, yLift: 0.034, alpha: 1, col: [0.86, 0.76, 0.56] },
+    { wMult: 1.08, yLift: 0.022, alpha: 0.8, col: [0.74, 0.66, 0.48] },
+    { wMult: 1.5, yLift: 0.012, alpha: 0, col: [0.56, 0.54, 0.4] },
+  ];
+  const cols = profile.length;
+  const sliceCount = quality === 'high' ? 108 : 72;
+  const centers: Array<{ x: number; z: number; hw: number }> = [];
+
+  for (let i = 0; i <= sliceCount; i++) {
+    const [x, z] = pointAt(i / sliceCount);
+    const y = getTerrainHeight(x, z, contract.site);
+    // Stop on the bank, above the cove, so the tread leads to the water without entering it.
+    if (i > sliceCount * 0.55 && y < -2.45) break;
+    const endPad = THREE.MathUtils.smoothstep(i / sliceCount, 0.84, 0.98);
+    centers.push({ x, z, hw: 1.05 + endPad * 0.62 });
+  }
+
+  const pos: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const alphas: number[] = [];
+  const indices: number[] = [];
+  let arc = 0;
+
+  for (let i = 0; i < centers.length; i++) {
+    const curr = centers[i]!;
+    const prev = centers[Math.max(0, i - 1)]!;
+    const next = centers[Math.min(centers.length - 1, i + 1)]!;
+    if (i > 0) arc += Math.hypot(curr.x - prev.x, curr.z - prev.z);
+    let tx = next.x - prev.x;
+    let tz = next.z - prev.z;
+    const tLen = Math.hypot(tx, tz) || 1;
+    tx /= tLen;
+    tz /= tLen;
+    const nx = -tz;
+    const nz = tx;
+    const endFade = Math.min(
+      THREE.MathUtils.smoothstep(i, 0, 3),
+      THREE.MathUtils.smoothstep(centers.length - 1 - i, 0, 4)
+    );
+
+    for (let j = 0; j < cols; j++) {
+      const dp = profile[j]!;
+      const off = dp.wMult * curr.hw;
+      const px = curr.x + nx * off;
+      const pz = curr.z + nz * off;
+      const groundY = getTerrainHeight(px, pz, contract.site);
+      pos.push(px, groundY + dp.yLift, pz);
+      uvs.push(dp.wMult * 0.5 + 0.5, arc * 0.42);
+      colors.push(dp.col[0], dp.col[1], dp.col[2]);
+      alphas.push(dp.alpha * endFade);
+    }
+
+    if (i < centers.length - 1) {
+      const r0 = i * cols;
+      const r1 = (i + 1) * cols;
+      for (let j = 0; j < cols - 1; j++) {
+        // Across the tread, then along the path, so the normal points up.
+        indices.push(r0 + j, r0 + j + 1, r1 + j);
+        indices.push(r0 + j + 1, r1 + j + 1, r1 + j);
+      }
+    }
+  }
+
+  const trailGeo = new THREE.BufferGeometry();
+  trailGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  trailGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  trailGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  trailGeo.setAttribute('aVergeAlpha', new THREE.Float32BufferAttribute(alphas, 1));
+  trailGeo.setIndex(indices);
+  trailGeo.computeVertexNormals();
+  ensureAoUv(trailGeo);
+
+  const gravelPbr = pbrAssets.getPbrSet('gravel_road', quality, { repeatX: 1, repeatY: 1 });
+  const trailMat = new THREE.MeshStandardMaterial({
+    map: gravelPbr.map,
+    normalMap: gravelPbr.normalMap,
+    normalScale: new THREE.Vector2(quality === 'high' ? 0.7 : 0.55, quality === 'high' ? 0.7 : 0.55),
+    roughnessMap: quality === 'high' ? gravelPbr.armMap : null,
+    color: new THREE.Color(isWetWeather ? '#b1a58e' : '#d7c7a4'),
+    vertexColors: true,
+    roughness: isWetWeather ? 0.76 : 0.94,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  trailMat.customProgramCacheKey = () => 'headland-trail-verge-v1';
+  trailMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aVergeAlpha;
+        varying float vVergeAlpha;
+        varying vec3 vTrailWorldPos;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vVergeAlpha = aVergeAlpha;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vTrailWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying float vVergeAlpha;
+        varying vec3 vTrailWorldPos;
+        float tHash(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 19.19);
+          return fract(p.x * p.y);
+        }
+        float tNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(tHash(i), tHash(i + vec2(1.0, 0.0)), u.x),
+            mix(tHash(i + vec2(0.0, 1.0)), tHash(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float edgeN = tNoise(vTrailWorldPos.xz * 2.6) * 0.55 + tNoise(vTrailWorldPos.xz * 7.2) * 0.45;
+        float feathered = smoothstep(0.08, 0.7, vVergeAlpha + (edgeN - 0.5) * 0.32);
+        diffuseColor.a *= feathered;
+        if (diffuseColor.a < 0.02) discard;`
+      );
+  };
+
+  const trail = new THREE.Mesh(trailGeo, trailMat);
+  trail.receiveShadow = true;
+  group.add(trail);
+
+  const curbGeo = buildSculptedBoulderGeometry(0.28, quality === 'high' ? 2 : 1, 2);
+  const curbMat = createGroundedRockMat('#b7b1a2', quality, contract.site, contract.weather, 1, 1);
+  const maxCurbs = quality === 'high' ? 210 : 90;
+  const curbInst = new THREE.InstancedMesh(curbGeo, curbMat, maxCurbs);
+  curbInst.receiveShadow = true;
+  const curbDummy = new THREE.Object3D();
+  let curbIdx = 0;
+  for (let i = 2; i < centers.length - 2 && curbIdx < maxCurbs; i += quality === 'high' ? 1 : 2) {
+    const curr = centers[i]!;
+    const prev = centers[i - 1]!;
+    const next = centers[i + 1]!;
+    let tx = next.x - prev.x;
+    let tz = next.z - prev.z;
+    const tLen = Math.hypot(tx, tz) || 1;
+    tx /= tLen;
+    tz /= tLen;
+    const nx = -tz;
+    const nz = tx;
+    for (const side of [-1, 1]) {
+      if (curbIdx >= maxCurbs || rand() < 0.12) continue;
+      const off = side * curr.hw * (1.02 + rand() * 0.1);
+      const sx = curr.x + nx * off + (rand() - 0.5) * 0.12;
+      const sz = curr.z + nz * off + (rand() - 0.5) * 0.12;
+      if (isStandingInOcean(contract.site, sx, sz)) continue;
+      if (contract.hazards.some((h) => Math.hypot(h.x - sx, h.z - sz) < h.radius + 0.55)) continue;
+      if (contract.trees.some((t) => Math.hypot(t.x - sx, t.z - sz) < 1.7)) continue;
+      const sy = getTerrainHeight(sx, sz, contract.site);
+      const rx = 0.5 + rand() * 0.46;
+      const ry = 0.24 + rand() * 0.2;
+      const rz = 0.42 + rand() * 0.4;
+      curbDummy.position.set(sx, sy + ry * 0.2, sz);
+      curbDummy.rotation.set((rand() - 0.5) * 0.3, rand() * Math.PI * 2, (rand() - 0.5) * 0.3);
+      curbDummy.scale.set(rx, ry, rz);
+      curbDummy.updateMatrix();
+      curbInst.setMatrixAt(curbIdx++, curbDummy.matrix);
+    }
+  }
+  curbInst.count = curbIdx;
+  curbInst.instanceMatrix.needsUpdate = true;
+  group.add(curbInst);
+
+  const postMat = createWoodPbrMat('#8d7358', quality, 1, 2, 0.92);
+  const capMat = new THREE.MeshStandardMaterial({ color: '#d2b48a', roughness: 0.62 });
+  const postGeo = new THREE.CylinderGeometry(0.065, 0.078, 0.58, 7);
+  const capGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.06, 7);
+  for (const frac of [0.04, 0.46, 0.78, 0.96]) {
+    const index = Math.min(centers.length - 3, Math.max(2, Math.round(frac * (centers.length - 1))));
+    const curr = centers[index]!;
+    const prev = centers[index - 1]!;
+    const next = centers[index + 1]!;
+    let tx = next.x - prev.x;
+    let tz = next.z - prev.z;
+    const tLen = Math.hypot(tx, tz) || 1;
+    tx /= tLen;
+    tz /= tLen;
+    const nx = -tz;
+    const nz = tx;
+    for (const side of [-1, 1]) {
+      const off = side * (curr.hw + 0.42);
+      const px = curr.x + nx * off;
+      const pz = curr.z + nz * off;
+      if (isStandingInOcean(contract.site, px, pz)) continue;
+      if (contract.hazards.some((h) => Math.hypot(h.x - px, h.z - pz) < h.radius + 0.8)) continue;
+      if (contract.trees.some((t) => Math.hypot(t.x - px, t.z - pz) < 2)) continue;
+      const py = getTerrainHeight(px, pz, contract.site);
+      const postGroup = new THREE.Group();
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.y = 0.28;
+      post.castShadow = true;
+      post.receiveShadow = true;
+      postGroup.add(post);
+      const band = new THREE.Mesh(capGeo, capMat);
+      band.position.y = 0.52;
+      postGroup.add(band);
+      postGroup.position.set(px, py, pz);
+      postGroup.rotation.set((rand() - 0.5) * 0.04, rand() * 0.4, (rand() - 0.5) * 0.04);
+      group.add(postGroup);
+    }
+  }
+
+  return {
+    isOnTrail: (x: number, z: number, margin = 0) => {
+      for (let i = 0; i < centers.length - 1; i++) {
+        const a = centers[i]!;
+        const b = centers[i + 1]!;
+        const abx = b.x - a.x;
+        const abz = b.z - a.z;
+        const ab2 = abx * abx + abz * abz;
+        const t = ab2 < 1e-6 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / ab2));
+        const dx = a.x + abx * t - x;
+        const dz = a.z + abz * t - z;
+        const limit = Math.max(a.hw, b.hw) * 1.45 + margin;
+        if (dx * dx + dz * dz < limit * limit) return true;
+      }
+      return false;
+    },
+  };
+}
+
 export function buildEnvironment(
   scene: THREE.Scene,
   contract: ContractSpec,
-  quality: GraphicsQuality = 'high'
+  quality: GraphicsQuality = 'high',
+  options: EnvironmentBuildOptions = {}
 ): BuiltEnvironment {
   const group = new THREE.Group();
   const rand = makeRng(contract.index * 7919 + 1337);
@@ -1704,7 +2058,7 @@ export function buildEnvironment(
   sunLight.layers.enable(1);
   sunLight.position.copy(sunDir).multiplyScalar(68);
   sunLight.castShadow = true;
-  const shadowRes = quality === 'high' ? 4096 : 2048;
+  const shadowRes = options.shadowMapSize ?? (quality === 'high' ? 4096 : 2048);
   sunLight.shadow.mapSize.width = shadowRes;
   sunLight.shadow.mapSize.height = shadowRes;
   sunLight.shadow.camera.near = 10;
@@ -1716,7 +2070,8 @@ export function buildEnvironment(
   sunLight.shadow.camera.bottom = -shadowExtent;
   sunLight.shadow.bias = quality === 'high' ? -0.00035 : -0.0005;
   sunLight.shadow.normalBias = quality === 'high' ? 0.032 : 0.015;
-  group.add(sunLight);
+  sunLight.target.position.set(0, 0, 0);
+  group.add(sunLight, sunLight.target);
 
   // Soft opposite rim/fill light so shaded bark & evergreen needles stay rich and readable
   const fillLight = new THREE.DirectionalLight(
@@ -1772,6 +2127,7 @@ export function buildEnvironment(
   // 4. Site-Specific Landmarks (Driveway, Creek, Nurse Logs, Distant Inlet)
   const homesteadDriveway =
     contract.site === 'coastal_homestead' ? createHomesteadDrivewayCurve(contract) : null;
+  let headlandTrail: HeadlandTrail | null = null;
   let waterMesh: THREE.Mesh | undefined;
   const makeWaterMat = (fallbackHex: string, opacity: number, roughness: number) => {
     if (quality === 'high') {
@@ -2302,19 +2658,21 @@ export function buildEnvironment(
     group.add(deckGroup);
   } else if (contract.site === 'storm_bluff') {
     // Pacific coastal water swells beyond the storm bluff
+    const sheet = OCEAN_SHEETS.storm_bluff!;
     const oceanMat = makeWaterMat('#2c5368', 1.0, 0.24);
-    const oceanGeo = new THREE.PlaneGeometry(240, 120, quality === 'high' ? 72 : 1, quality === 'high' ? 40 : 1);
+    const oceanGeo = new THREE.PlaneGeometry(sheet.width, sheet.depth, quality === 'high' ? 72 : 1, quality === 'high' ? 40 : 1);
     waterMesh = new THREE.Mesh(oceanGeo, oceanMat);
     waterMesh.rotation.x = -Math.PI / 2;
-    waterMesh.position.set(60, -4.5, 65);
+    waterMesh.position.set(sheet.x, sheet.y, sheet.z);
     group.add(waterMesh);
   } else if (contract.site === 'pacific_headland') {
     // 1) Shimmering Pacific Cove stretching out below the headland bluffs
+    const sheet = OCEAN_SHEETS.pacific_headland!;
     const oceanMat = makeWaterMat('#225e74', 1.0, 0.2);
-    const oceanGeo = new THREE.PlaneGeometry(260, 150, quality === 'high' ? 80 : 1, quality === 'high' ? 48 : 1);
+    const oceanGeo = new THREE.PlaneGeometry(sheet.width, sheet.depth, quality === 'high' ? 80 : 1, quality === 'high' ? 48 : 1);
     waterMesh = new THREE.Mesh(oceanGeo, oceanMat);
     waterMesh.rotation.x = -Math.PI / 2;
-    waterMesh.position.set(55, -4.2, 68);
+    waterMesh.position.set(sheet.x, sheet.y, sheet.z);
     group.add(waterMesh);
 
     // 2) Sun-bleached coastal granite outcrops lining the headland bluff rim
@@ -2344,35 +2702,10 @@ export function buildEnvironment(
       group.add(rock);
     }
 
-    // 3) Sandy coastal overlook trail ribbon curving around the seaward meadow edge
-    const trailPbr = pbrAssets.getPbrSet('gravel_road', quality, { repeatX: 5, repeatY: 1 });
-    const trailMat = new THREE.MeshStandardMaterial({
-      map: trailPbr.map,
-      normalMap: quality === 'high' ? trailPbr.normalMap : null,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      color: new THREE.Color('#c8ba98'),
-      roughness: 0.96,
-    });
-    const trailPts = [
-      new THREE.Vector2(-24, 18),
-      new THREE.Vector2(-8, 19.5),
-      new THREE.Vector2(8, 18.2),
-      new THREE.Vector2(19.5, 11.5),
-      new THREE.Vector2(22.5, -6),
-    ];
-    for (let i = 0; i < trailPts.length - 1; i++) {
-      const a = trailPts[i];
-      const b = trailPts[i + 1];
-      const len = a.distanceTo(b);
-      const seg = new THREE.Mesh(new THREE.PlaneGeometry(len + 0.8, 2.4), trailMat);
-      seg.rotation.x = -Math.PI / 2;
-      seg.rotation.z = -Math.atan2(b.y - a.y, b.x - a.x);
-      seg.position.set((a.x + b.x) * 0.5, 0.03, (a.y + b.y) * 0.5);
-      seg.receiveShadow = true;
-      group.add(seg);
-    }
+    // 3) Sandy footpath with a feathered gravel verge and cobble border, down to the cove bank
+    headlandTrail = buildPacificHeadlandTrail(group, contract, quality, rand, isWetWeather);
 
-    // Weathered driftwood-cedar overlook bench facing the Pacific cove
+    // Weathered driftwood-cedar overlook bench beside the path, facing the cove
     const bench = new THREE.Group();
     const benchWood = createWoodPbrMat('#9d8a74', quality, 2, 1, 0.9);
     const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, 0.65), benchWood);
@@ -2385,8 +2718,8 @@ export function buildEnvironment(
       leg.castShadow = true;
       bench.add(leg);
     }
-    bench.position.set(17.5, 0, 15.5);
-    bench.rotation.y = -0.68;
+    bench.position.set(17.2, getTerrainHeight(17.2, 12.6, contract.site), 12.6);
+    bench.rotation.y = 0.82;
     group.add(bench);
   } else if (contract.site === 'kootenay_rockies') {
     // 1) Distant Rocky Mountain Panorama: serrated limestone/granite peaks with snow-dusted ridges!
@@ -2668,11 +3001,13 @@ export function buildEnvironment(
   const isGroundCoverBlocked = (fx: number, fz: number, allowTownLawn = false): boolean => {
     const onDriveway = Boolean(homesteadDriveway && homesteadDriveway.isOnDriveway(fx, fz, 0.75));
     const inCreek = contract.site === 'misty_creek' && isInMistyCreek(fx, fz, 0.95);
+    const onHeadlandTrail = Boolean(headlandTrail?.isOnTrail(fx, fz, 0.85));
     const onTownRoad = contract.site === 'coastal_town' && fz > 11.2 && fz < 22.0;
     const inTownPond = contract.site === 'coastal_town' && Math.hypot((fx + 11.5) / 5.2, (fz + 9.5) / 4.2) < 1.05;
     const inTownCentralLawn = !allowTownLawn && contract.site === 'coastal_town' && Math.hypot(fx, fz) < 11.5;
     return (
       onDriveway ||
+      onHeadlandTrail ||
       inCreek ||
       onTownRoad ||
       inTownPond ||
@@ -2873,6 +3208,7 @@ export function buildEnvironment(
     const rz = Math.sin(a) * d;
     if (contract.site === 'coastal_town' && rz > 10.5 && rz < 23.0) continue;
     if (homesteadDriveway && homesteadDriveway.isOnDriveway(rx, rz, 1.75)) continue;
+    if (headlandTrail && headlandTrail.isOnTrail(rx, rz, 0.4)) continue;
     if (contract.site === 'misty_creek' && isInMistyCreek(rx, rz, 1.8)) continue;
     if (contract.trees.some((t) => Math.hypot(t.x - rx, t.z - rz) < 3.0)) continue;
     if (contract.hazards.some((h) => Math.hypot(h.x - rx, h.z - rz) < h.radius + 2.2)) continue;
@@ -3110,6 +3446,8 @@ export function buildEnvironment(
     if (contract.site === 'coastal_town' && tz > 10.0 && tz < 24.0) continue;
     if (homesteadDriveway && homesteadDriveway.isOnDriveway(tx, tz, 2.8)) continue;
     if (contract.site === 'misty_creek' && isInMistyCreek(tx, tz, 3.0)) continue;
+    if (isStandingInOcean(contract.site, tx, tz)) continue;
+    if (headlandTrail && headlandTrail.isOnTrail(tx, tz, 1.3)) continue;
     const ty = getTerrainHeight(tx, tz, contract.site);
     const scale = 0.72 + rand() * 0.95;
     const sx = scale * (0.85 + rand() * 0.3);

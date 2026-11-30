@@ -22,16 +22,22 @@ import {
   isCampaignJobUnlocked,
   isSandboxSelectionAllowed,
   resolveContractFoliage,
+  protectedStemLabels,
   settleDropZoneOffWater,
   LEVEL_GATE_CONTRACT_IDS,
   mergeEncounterLists,
 } from '../data/contracts';
-import { AudioEngine } from '../audio/AudioEngine';
-import { buildEnvironment, BuiltEnvironment, getTerrainHeight, isInWatercourse } from '../graphics/EnvironmentBuilder';
+import type { AudioEngine } from '../audio/AudioEngine';
+import { createLazyAudio } from '../audio/lazyAudio';
+import {
+  buildEnvironment,
+  BuiltEnvironment,
+  disposeSceneResources,
+  getTerrainHeight,
+  isInWatercourse,
+} from '../graphics/EnvironmentBuilder';
 import { buildTreeRuntime, recomputeTreeLean, syncTrunkCutVisuals } from '../graphics/TreeGenerator';
 import { pbrAssets } from '../graphics/PbrAssetManager';
-import { initPropModelLoader } from '../graphics/PropModelLoader';
-import { PostPipeline } from '../graphics/PostPipeline';
 import { SawCursor, SawCursorTarget } from '../graphics/SawCursor';
 import { FoliageWindUniforms } from '../graphics/MaterialShaders';
 import { CameraController, CameraKeyframe } from './CameraController';
@@ -42,6 +48,8 @@ import {
   localizeControlCopy,
   orbitOnlyHint,
 } from '../ui/inputHints';
+import { beginFrameSample, markBoot, noteDiorama, noteJobLoad, pushFrameSample } from './bootPerf';
+import { mountTitlePreview, releaseWorld } from './sceneSession';
 
 type HUDListener = (state: GameHUDState) => void;
 
@@ -51,6 +59,14 @@ const CUT_LINGER_SECONDS = 1.8;
 const STORAGE_KEY = 'canopy3d_save_v1';
 const QUALITY_STORAGE_KEY = 'canopy3d_graphics_quality_v1';
 const SAW_HAND_STORAGE_KEY = 'canopy3d_saw_hand_v1';
+
+interface LivePostPipeline {
+  setSize(width: number, height: number, pixelRatio: number): void;
+  render(camera: THREE.Camera): void;
+  configureEnvironment(site: ContractSpec['site'], weather: ContractSpec['weather'], sunDir: THREE.Vector3): void;
+  setCutFocus(amount: number, focusDistance: number): void;
+  dispose(): void;
+}
 
 interface SavedProgress {
   completedContracts: Record<string, { stars: number; score: number; earnings: number }>;
@@ -74,7 +90,11 @@ export class GameEngine {
   private currentContract: ContractSpec | null = null;
   private graphicsQuality: GraphicsQuality = 'high';
   private sawHand: SawHand = 'right';
-  private postPipeline: PostPipeline | null = null;
+  private postPipeline: LivePostPipeline | null = null;
+  private postPipelineLoading: Promise<void> | null = null;
+  private litContract: ContractSpec | null = null;
+  private spawnToken = 0;
+  private pendingTreeCount = 0;
   private iblRequestId = 0;
   private foliageWindUniforms: FoliageWindUniforms = {
     uTime: { value: 0 },
@@ -171,6 +191,12 @@ export class GameEngine {
   private scratchBlockedRingIds = new Set<string>();
   private shadowLight: THREE.DirectionalLight | null = null;
   private shadowRefreshAccum = 1;
+  private standardShadowKey = '';
+  private shadowFitPoints = Array.from({ length: 48 }, () => new THREE.Vector3());
+  private shadowFitCenter = new THREE.Vector3();
+  private shadowFitLocal = new THREE.Vector3();
+  private shadowFitInv = new THREE.Matrix4();
+  private titleDioramaStarted = false;
 
   // 3D Diegetic Visual Guides
   private aimGuideGroup: THREE.Group;
@@ -245,16 +271,12 @@ export class GameEngine {
     this.renderer.toneMappingExposure = this.graphicsQuality === 'high' ? 1.14 : 1.24;
 
     this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color('#c4b49a');
     this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.25, 400);
     pbrAssets.configureRenderer(this.renderer, this.graphicsQuality);
-    initPropModelLoader(this.renderer);
-    if (this.graphicsQuality === 'high') {
-      this.postPipeline = new PostPipeline(this.renderer, this.scene, this.camera);
-      this.postPipeline.setSize(window.innerWidth, window.innerHeight, initDpr);
-    }
     this.cameraCtrl = new CameraController(this.camera, canvas);
     this.particles = new ParticleSystem(this.scene);
-    this.audio = new AudioEngine();
+    this.audio = createLazyAudio();
 
     // Build reusable 3D aiming & cutting guides
     this.aimGuideGroup = new THREE.Group();
@@ -336,11 +358,27 @@ export class GameEngine {
     this.scene.add(this.sawCursor.group);
 
     this.bindInputEvents();
-
-    // Load a lush PNW title diorama right away!
-    this.loadDioramaScene();
-    this.emitHUD();
     this.loop();
+  }
+
+  /**
+   * Build the title world on a frame after the title HUD has painted.
+   * The preview is one cedar and keeps a 2048 shadow map. HDRI starts only once that frame has been requested.
+   */
+  public startTitleDiorama(): void {
+    if (this.titleDioramaStarted) return;
+    if (this.currentContract && this.screen === 'playing') return;
+    this.titleDioramaStarted = true;
+    this.audio.init();
+    void import('../graphics/PropModelLoader').then(({ initPropModelLoader }) => {
+      initPropModelLoader(this.renderer);
+    });
+    this.ensurePostPipeline();
+    markBoot('canopy:diorama-start');
+    this.loadDioramaScene();
+    markBoot('canopy:diorama-end');
+    noteDiorama();
+    beginFrameSample();
   }
 
   public setCursorProgressCallback(
@@ -464,18 +502,19 @@ export class GameEngine {
     pbrAssets.configureRenderer(this.renderer, quality);
 
     if (quality === 'high') {
-      if (!this.postPipeline) {
-        this.postPipeline = new PostPipeline(this.renderer, this.scene, this.camera);
-      }
-      this.postPipeline.setSize(window.innerWidth, window.innerHeight, dpr);
+      this.ensurePostPipeline();
+      this.postPipeline?.setSize(window.innerWidth, window.innerHeight, dpr);
     }
 
+    this.applyLeafShadowPolicy();
+    this.standardShadowKey = '';
     if (!this.currentContract || this.screen === 'title') {
       // Rebuild title diorama live so the player sees trees + environment switch immediately
       this.loadDioramaScene();
     } else {
       // Live in-place environment upgrade/downgrade without losing active contract progress
       if (this.env) {
+        disposeSceneResources(this.env.group);
         this.scene.remove(this.env.group);
       }
       this.env = buildEnvironment(this.scene, this.currentContract, this.graphicsQuality);
@@ -490,7 +529,24 @@ export class GameEngine {
     this.emitHUD();
   }
 
+  private ensurePostPipeline(): void {
+    if (this.graphicsQuality !== 'high' || this.postPipeline || this.postPipelineLoading) return;
+    this.postPipelineLoading = import('../graphics/PostPipeline').then(({ PostPipeline }) => {
+      this.postPipelineLoading = null;
+      if (this.graphicsQuality !== 'high' || this.postPipeline) return;
+      const dpr = this.renderer.getPixelRatio();
+      const pipeline = new PostPipeline(this.renderer, this.scene, this.camera);
+      pipeline.setSize(window.innerWidth, window.innerHeight, dpr);
+      this.postPipeline = pipeline;
+      const contract = this.litContract;
+      if (contract && this.env) {
+        pipeline.configureEnvironment(contract.site, contract.weather, this.env.sunDir);
+      }
+    });
+  }
+
   private applyEnvironmentLighting(contract: ContractSpec, env: BuiltEnvironment): void {
+    this.litContract = contract;
     this.iblRequestId++;
     const reqId = this.iblRequestId;
     this.foliageWindUniforms.uSunDir.value.copy(env.sunDir);
@@ -527,42 +583,30 @@ export class GameEngine {
 
   private loadDioramaScene(): void {
     this.clearCurrentScene();
-    const previewContract = resolveContractFoliage(CAMPAIGN_CONTRACTS[2]); // Golden Hour Coastal Homestead with Cedar!
-    this.env = buildEnvironment(this.scene, previewContract, this.graphicsQuality);
-    this.applyEnvironmentLighting(previewContract, this.env);
-    this.particles.setWeather(previewContract.weather);
-    this.audio.setEnvironment(previewContract.site, previewContract.weather);
-    this.audio.setWindLevel(previewContract.windSpeed);
-    for (const tSpec of previewContract.trees) {
-      const t = buildTreeRuntime(tSpec, {
-        quality: this.graphicsQuality,
-        site: previewContract.site,
-        weather: previewContract.weather,
-        windUniforms: this.foliageWindUniforms,
-      });
-      t.selectionRing.visible = false;
-      this.scene.add(t.rootGroup);
-      this.trees.push(t);
-    }
+    this.titleDioramaStarted = true;
+    const mounted = mountTitlePreview(this.scene, this.graphicsQuality, this.foliageWindUniforms);
+    this.env = mounted.env;
+    this.trees = mounted.trees;
+    this.applyEnvironmentLighting(mounted.contract, this.env);
+    this.particles.setWeather(mounted.contract.weather);
+    this.audio.setEnvironment(mounted.contract.site, mounted.contract.weather);
+    this.audio.setWindLevel(mounted.contract.windSpeed);
     this.cameraCtrl.focusOn(new THREE.Vector3(0, 7.2, 0), 30, 1.23, 0.62);
     this.cameraCtrl.applyImmediate();
     this.cameraCtrl.setAutoRotate(0.08);
   }
 
   private clearCurrentScene(): void {
+    this.spawnToken++;
+    this.pendingTreeCount = 0;
     this.hazardHighlight = false;
     this.hazardHighlightBranchId = null;
     this.restoreHazardMaterials();
     this.particles.clearAll();
-    if (this.env) {
-      this.scene.remove(this.env.group);
-      this.env = null;
-    }
-    for (const t of this.trees) {
-      this.scene.remove(t.rootGroup);
-      if (t.dropZoneGroup) this.scene.remove(t.dropZoneGroup);
-    }
-    this.trees = [];
+    const released = releaseWorld(this.scene, this.env, this.trees);
+    this.env = released.env;
+    this.trees = released.trees;
+    this.standardShadowKey = '';
     this.settlingStems = [];
     this.aimGuideGroup.visible = false;
     this.leanArrowGroup.visible = false;
@@ -579,6 +623,13 @@ export class GameEngine {
     this.audio.setSawActive('none');
     this.audio.stopTreeFallSound();
     this.cameraCtrl.cancelIntro(false);
+  }
+
+  /** Paint the title HUD without starting audio or the diorama. */
+  public showTitle(): void {
+    this.screen = 'title';
+    this.cameraCtrl.setAutoRotate(0.08);
+    this.emitHUD();
   }
 
   public openScreen(screen: GameHUDState['screen']): void {
@@ -665,6 +716,7 @@ export class GameEngine {
     this.rememberCampaignEncounter(contract);
     this.audio.init();
     this.audio.playClick();
+    markBoot('canopy:job-start');
     this.clearCurrentScene();
 
     this.currentContract = contract;
@@ -682,45 +734,72 @@ export class GameEngine {
     this.audio.setEnvironment(contract.site, contract.weather);
     this.audio.setWindLevel(contract.windSpeed);
 
-    // Spawn all contract trees & drop zones
-    for (const tSpec of contract.trees) {
-      if (tSpec.dropZone) {
-        settleDropZoneOffWater(contract.site, tSpec.x, tSpec.z, tSpec.height, tSpec.dropZone);
-      }
-      const tree = buildTreeRuntime(tSpec, {
-        quality: this.graphicsQuality,
-        site: contract.site,
-        weather: contract.weather,
-        windUniforms: this.foliageWindUniforms,
-      });
-      this.scene.add(tree.rootGroup);
-      this.parkFallPathOffTheLanding(tree);
-      if (tSpec.dropZone) {
-        const ringParams = (tree.selectionRing.geometry as THREE.RingGeometry).parameters;
-        tree.dropZoneGroup = this.buildDropZoneVisual(tSpec.dropZone, contract.site, {
-          x: tSpec.x,
-          z: tSpec.z,
-          // Stay just outside the pulsing selection ring so the two highlights don't stack
-          radius: (ringParams?.outerRadius ?? 1.5) + 0.28,
-        });
-        this.scene.add(tree.dropZoneGroup);
-      }
-      this.trees.push(tree);
-    }
+    this.showToast(`Job Started: ${contract.title}`, 'info');
+    this.emitHUD();
+    this.queueContractTrees(contract);
+  }
 
-    // Select first tree & appropriate starting tool
+  /** Environment is already up. Each playable tree arrives on its own frame, starting with the intro subject. */
+  private queueContractTrees(contract: ContractSpec): void {
+    const specs = contract.trees;
+    const token = this.spawnToken;
+    this.pendingTreeCount = specs.length;
+    const spawnAt = (index: number) => {
+      if (token !== this.spawnToken || this.currentContract !== contract) return;
+      if (index >= specs.length) {
+        this.pendingTreeCount = 0;
+        markBoot('canopy:job-end');
+        noteJobLoad();
+        this.standardShadowKey = '';
+        return;
+      }
+      this.addContractTree(contract, specs[index]);
+      this.pendingTreeCount = specs.length - (index + 1);
+      if (index === 0) this.armFirstTree();
+      requestAnimationFrame(() => spawnAt(index + 1));
+    };
+    if (specs.length === 0) {
+      markBoot('canopy:job-end');
+      noteJobLoad();
+      return;
+    }
+    requestAnimationFrame(() => spawnAt(0));
+  }
+
+  private addContractTree(contract: ContractSpec, tSpec: ContractSpec['trees'][number]): void {
+    if (tSpec.dropZone && !contract.isSandbox) {
+      settleDropZoneOffWater(contract.site, tSpec.x, tSpec.z, tSpec.height, tSpec.dropZone);
+    }
+    const tree = buildTreeRuntime(tSpec, {
+      quality: this.graphicsQuality,
+      site: contract.site,
+      weather: contract.weather,
+      windUniforms: this.foliageWindUniforms,
+    });
+    this.scene.add(tree.rootGroup);
+    this.parkFallPathOffTheLanding(tree);
+    if (tSpec.dropZone) {
+      const ringParams = (tree.selectionRing.geometry as THREE.RingGeometry).parameters;
+      tree.dropZoneGroup = this.buildDropZoneVisual(tSpec.dropZone, contract.site, {
+        x: tSpec.x,
+        z: tSpec.z,
+        radius: (ringParams?.outerRadius ?? 1.5) + 0.28,
+      });
+      this.scene.add(tree.dropZoneGroup);
+    }
+    this.trees.push(tree);
+  }
+
+  private armFirstTree(): void {
     const firstTree = this.trees[0] ?? null;
     this.activeTreeId = firstTree ? firstTree.spec.id : null;
-    if (firstTree) {
-      if (firstTree.spec.task === 'prune_only' || firstTree.spec.task === 'prune_and_fell') {
-        this.activeTool = 'prune';
-      } else {
-        this.activeTool = 'fell';
-      }
-      this.playContractIntro();
+    if (!firstTree) return;
+    if (firstTree.spec.task === 'prune_only' || firstTree.spec.task === 'prune_and_fell') {
+      this.activeTool = 'prune';
+    } else {
+      this.activeTool = 'fell';
     }
-
-    this.showToast(`Job Started: ${contract.title}`, 'info');
+    this.playContractIntro();
     this.emitHUD();
   }
 
@@ -961,9 +1040,8 @@ export class GameEngine {
   }
 
   /**
-   * Sun shadow is a 4096 alpha-tested foliage pass. Standing sway is under two degrees,
-   * so redrawing it every frame mostly repeats the same map. Falling trees still update
-   * every frame because the crown is actually moving.
+   * High keeps the wide 4096 map. Standard fits the 2048 map to the active tree,
+   * its drop zone, and nearby hazards, and opens that box up for the whole fall.
    */
   private refreshShadows(dt: number): void {
     const sun = this.env?.sunLight;
@@ -973,7 +1051,10 @@ export class GameEngine {
       sun.shadow.autoUpdate = false;
       sun.shadow.needsUpdate = true;
       this.shadowRefreshAccum = 0;
-      return;
+      this.standardShadowKey = '';
+    }
+    if (this.graphicsQuality === 'standard' && this.screen === 'playing') {
+      this.updateStandardShadowFit(sun);
     }
     for (const tree of this.trees) {
       if (tree.stage === 'falling') {
@@ -986,6 +1067,152 @@ export class GameEngine {
       this.shadowRefreshAccum = 0;
       sun.shadow.needsUpdate = true;
     }
+  }
+
+  private applyLeafShadowPolicy(): void {
+    const cast = this.graphicsQuality === 'high';
+    for (const tree of this.trees) {
+      tree.rootGroup.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh || mesh.userData?.leafShadowCard !== true) return;
+        mesh.castShadow = cast;
+      });
+    }
+  }
+
+  private updateStandardShadowFit(sun: THREE.DirectionalLight): void {
+    const tree = this.getActiveTree();
+    if (!tree) return;
+    const falling = tree.stage === 'falling' || tree.stage === 'fallen' || tree.stage === 'bucked';
+    const key = [
+      tree.spec.id,
+      tree.stage,
+      Math.round(tree.currentHeight * 10),
+      falling ? Math.round(tree.actualFallDirection * 20) : 0,
+    ].join('|');
+    if (key === this.standardShadowKey) return;
+    this.standardShadowKey = key;
+    this.fitStandardShadow(sun, tree, falling);
+    sun.shadow.needsUpdate = true;
+  }
+
+  private fitStandardShadow(sun: THREE.DirectionalLight, tree: TreeRuntime, falling: boolean): void {
+    const points = this.shadowFitPoints;
+    let n = 0;
+    const push = (x: number, y: number, z: number) => {
+      if (n >= points.length) return;
+      points[n].set(x, y, z);
+      n++;
+    };
+
+    const worldBox = this.syncTreeOcclusionBox(tree);
+    if (!worldBox.isEmpty()) {
+      const { min, max } = worldBox;
+      push(min.x, min.y, min.z);
+      push(min.x, min.y, max.z);
+      push(min.x, max.y, min.z);
+      push(min.x, max.y, max.z);
+      push(max.x, min.y, min.z);
+      push(max.x, min.y, max.z);
+      push(max.x, max.y, min.z);
+      push(max.x, max.y, max.z);
+    } else {
+      const y = getTerrainHeight(tree.spec.x, tree.spec.z, this.currentContract?.site ?? 'coastal_homestead');
+      push(tree.spec.x, y, tree.spec.z);
+      push(tree.spec.x, y + tree.currentHeight, tree.spec.z);
+    }
+
+    if (falling) {
+      const dir = tree.actualFallDirection;
+      const reach = tree.currentHeight;
+      const side = Math.max(4, reach * (tree.speciesSpec.category === 'conifer' ? 0.22 : 0.4));
+      const tipX = tree.spec.x + Math.cos(dir) * reach;
+      const tipZ = tree.spec.z + Math.sin(dir) * reach;
+      const px = -Math.sin(dir);
+      const pz = Math.cos(dir);
+      const y = getTerrainHeight(tipX, tipZ, this.currentContract?.site ?? 'coastal_homestead');
+      push(tipX, y + 1.5, tipZ);
+      push(tipX + px * side, y + reach * 0.35, tipZ + pz * side);
+      push(tipX - px * side, y + 2, tipZ - pz * side);
+    }
+
+    const zone = tree.spec.dropZone;
+    if (zone) {
+      const cos = Math.cos(zone.angle);
+      const sin = Math.sin(zone.angle);
+      const px = -sin;
+      const pz = cos;
+      const y = getTerrainHeight(zone.x, zone.z, this.currentContract?.site ?? 'coastal_homestead');
+      for (const su of [-0.5, 0.5]) {
+        for (const sv of [-0.5, 0.5]) {
+          push(
+            zone.x + cos * su * zone.length + px * sv * zone.width,
+            y + 2,
+            zone.z + sin * su * zone.length + pz * sv * zone.width
+          );
+        }
+      }
+    }
+
+    const reach = tree.currentHeight + 8;
+    const reachSq = reach * reach;
+    for (const hazard of this.currentContract?.hazards ?? []) {
+      const dx = hazard.x - tree.spec.x;
+      const dz = hazard.z - tree.spec.z;
+      const nearZone = zone
+        ? Math.hypot(hazard.x - zone.x, hazard.z - zone.z) < Math.max(hazard.radius, 8) + 10
+        : false;
+      if (dx * dx + dz * dz > reachSq && !nearZone) continue;
+      const y = getTerrainHeight(hazard.x, hazard.z, this.currentContract?.site ?? 'coastal_homestead');
+      const hx = Math.max(hazard.radius, (hazard.width ?? 0) * 0.5);
+      const hz = Math.max(hazard.radius, (hazard.depth ?? 0) * 0.5);
+      push(hazard.x - hx, y + 4, hazard.z - hz);
+      push(hazard.x + hx, y + 6, hazard.z + hz);
+    }
+
+    if (n === 0) return;
+    this.shadowFitCenter.set(0, 0, 0);
+    for (let i = 0; i < n; i++) this.shadowFitCenter.add(points[i]);
+    this.shadowFitCenter.multiplyScalar(1 / n);
+
+    const sunDir = this.env?.sunDir;
+    if (!sunDir) return;
+    sun.position.copy(sunDir).multiplyScalar(72).add(this.shadowFitCenter);
+    sun.target.position.copy(this.shadowFitCenter);
+    sun.updateMatrixWorld();
+    sun.target.updateMatrixWorld();
+
+    const cam = sun.shadow.camera as THREE.OrthographicCamera;
+    cam.position.copy(sun.position);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(this.shadowFitCenter);
+    cam.updateMatrixWorld();
+    this.shadowFitInv.copy(cam.matrixWorld).invert();
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let minDist = Infinity;
+    let maxDist = -Infinity;
+    for (let i = 0; i < n; i++) {
+      this.shadowFitLocal.copy(points[i]).applyMatrix4(this.shadowFitInv);
+      minX = Math.min(minX, this.shadowFitLocal.x);
+      maxX = Math.max(maxX, this.shadowFitLocal.x);
+      minY = Math.min(minY, this.shadowFitLocal.y);
+      maxY = Math.max(maxY, this.shadowFitLocal.y);
+      const dist = -this.shadowFitLocal.z;
+      minDist = Math.min(minDist, dist);
+      maxDist = Math.max(maxDist, dist);
+    }
+    const pad = 3.5;
+    cam.left = minX - pad;
+    cam.right = maxX + pad;
+    cam.bottom = minY - pad;
+    cam.top = maxY + pad;
+    cam.near = Math.max(1, minDist - 12);
+    cam.far = maxDist + 24;
+    cam.updateProjectionMatrix();
   }
 
   /**
@@ -2759,6 +2986,18 @@ export class GameEngine {
         hitHazards.push(haz.label);
       }
     }
+    if (contract.isSandbox) {
+      for (const label of protectedStemLabels(
+        contract.site,
+        contract.hazards,
+        tree.spec.x,
+        tree.spec.z,
+        h,
+        tree.actualFallDirection
+      )) {
+        if (!hitHazards.includes(label)) hitHazards.push(label);
+      }
+    }
     tree.hitHazards = hitHazards;
 
     // 2. Check Drop Zone accuracy
@@ -2827,6 +3066,13 @@ export class GameEngine {
   private checkIfAimHitsHazard(tree: TreeRuntime, angle: number): boolean {
     const contract = this.currentContract;
     if (!contract) return false;
+    if (
+      contract.isSandbox &&
+      protectedStemLabels(contract.site, contract.hazards, tree.spec.x, tree.spec.z, tree.currentHeight, angle)
+        .length > 0
+    ) {
+      return true;
+    }
     const dx = Math.cos(angle);
     const dz = Math.sin(angle);
     const h = tree.currentHeight;
@@ -2959,7 +3205,7 @@ export class GameEngine {
   }
 
   private checkContractCompletion(): void {
-    if (!this.currentContract || this.contractFinished) return;
+    if (!this.currentContract || this.contractFinished || this.pendingTreeCount > 0) return;
 
     const allDone = this.trees.every((t) => {
       if (t.spec.task === 'prune_only') {
@@ -4959,6 +5205,7 @@ export class GameEngine {
       this.updateSceneStructureOcclusion(this.camera.position, camTarget, dt);
     }
     this.refreshShadows(dt);
+    pushFrameSample(performance.now());
 
     if (this.graphicsQuality === 'high' && this.postPipeline) {
       this.updateCutFocus(this.screen === 'playing' ? dt : frameDt);

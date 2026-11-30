@@ -12,6 +12,7 @@ import {
   WeatherId,
 } from '../types';
 import { PNW_SPECIES } from '../data/species';
+import { speciesHabit } from '../data/speciesHabits';
 import { ensureAoUv, pbrAssets, SPECIES_BARK_PROFILES } from './PbrAssetManager';
 import { applyBarkSurfaceShader, applyFoliageWindShader, FoliageWindUniforms } from './MaterialShaders';
 import {
@@ -872,15 +873,15 @@ export function buildTreeRuntime(
   const site: SiteId = options.site ?? 'coastal_homestead';
   const weather: WeatherId = options.weather ?? 'sunny_morning';
   const speciesSpec = PNW_SPECIES[spec.species];
+  const habit = speciesHabit(spec.species);
   const isArbutus = spec.species === 'arbutus';
   const isGarryOak = spec.species === 'garry_oak';
-  const isCoastLiveOak = spec.species === 'california_red_oak';
-  const isWideOak = isGarryOak || isCoastLiveOak;
+  const wideBole = isGarryOak || habit?.bole === 'wide_oak';
   const isSmokeTree = spec.species === 'smoke_tree';
   const isWindmillPalm = spec.species === 'windmill_palm';
   const isGiantSequoia = spec.species === 'giant_sequoia';
   const isYellowCedar = spec.species === 'yellow_cedar';
-  const isSculpturalHardwood = isArbutus || isWideOak;
+  const isSculpturalHardwood = isArbutus || wideBole;
   const rand = makeRng(spec.seed);
   const barkProfile = SPECIES_BARK_PROFILES[spec.species];
 
@@ -981,9 +982,9 @@ export function buildTreeRuntime(
     : null;
   // Weathered silver-gray coastal deadwood snag material for gnarled Pacific Madrone & Garry Oak elbows
   const arbutusSnagMat =
-    isArbutus || isWideOak
+    isArbutus || wideBole
       ? new THREE.MeshStandardMaterial({
-          color: isCoastLiveOak ? '#5c564e' : isGarryOak ? '#7f7b72' : '#888176',
+          color: habit?.snagColor ?? (isGarryOak ? '#7f7b72' : '#888176'),
           roughness: 0.95,
           metalness: 0.01,
         })
@@ -1029,12 +1030,12 @@ export function buildTreeRuntime(
   // 1. Stump (stays rooted in ground after felling!)
   const stumpGroup = new THREE.Group();
   const stumpGeo = buildFlutedTrunkGeometry(
-    baseRadius * (isGiantSequoia ? 1.18 : isWideOak ? 1.22 : isArbutus ? 1.16 : 1.06),
+    baseRadius * (isGiantSequoia ? 1.18 : wideBole ? 1.22 : isArbutus ? 1.16 : 1.06),
     baseRadius * 0.95,
     cutHeight,
     quality === 'high' ? 36 : 24,
     5,
-    speciesSpec.buttressFlare * (isGiantSequoia ? 1.12 : isWideOak ? 1.32 : isArbutus ? 1.24 : 1.0),
+    speciesSpec.buttressFlare * (isGiantSequoia ? 1.12 : wideBole ? 1.32 : isArbutus ? 1.24 : 1.0),
     0,
     0,
     false
@@ -1081,7 +1082,7 @@ export function buildTreeRuntime(
     ? baseRadius * 1.12
     : isGiantSequoia
       ? baseRadius * 0.34
-      : isWideOak
+      : wideBole
         ? baseRadius * 0.15
         : isArbutus
           ? baseRadius * 0.16
@@ -1095,15 +1096,15 @@ export function buildTreeRuntime(
   const madroneSin = Math.sin(madroneAxis);
   const madroneSweepMag = isArbutus
     ? spec.height * (0.175 + rand() * 0.08)
-    : isCoastLiveOak
-      ? spec.height * (0.07 + rand() * 0.04)
+    : habit?.sweep
+      ? spec.height * (habit.sweep[0] + rand() * habit.sweep[1])
       : isGarryOak
         ? spec.height * (0.115 + rand() * 0.06)
         : 0;
   const madroneTwistMag = isArbutus
     ? spec.height * (0.095 + rand() * 0.055)
-    : isCoastLiveOak
-      ? spec.height * (0.04 + rand() * 0.03)
+    : habit?.twist
+      ? spec.height * (habit.twist[0] + rand() * habit.twist[1])
       : isGarryOak
         ? spec.height * (0.072 + rand() * 0.045)
         : 0;
@@ -1132,7 +1133,7 @@ export function buildTreeRuntime(
         s;
       dx += madroneCos * alongSweep - madroneSin * crossElbow;
       dz += madroneSin * alongSweep + madroneCos * crossElbow;
-    } else if (isWideOak) {
+    } else if (wideBole) {
       // Stout coastal oak bole: clean felling collar, then a crooked shoulder. Live oak bends less than Garry oak.
       const s = THREE.MathUtils.smoothstep(localY, 1.05, upperHeight * 0.88);
       const alongBend =
@@ -1169,12 +1170,12 @@ export function buildTreeRuntime(
     let r = THREE.MathUtils.lerp(
       baseRadius * 0.95,
       trunkTopRadius,
-      isGiantSequoia ? Math.pow(t, 1.55) : isWideOak ? Math.pow(t, 1.45) : t
+      isGiantSequoia ? Math.pow(t, 1.55) : wideBole ? Math.pow(t, 1.45) : t
     );
-    if (isArbutus || isWideOak) {
+    if (isArbutus || wideBole) {
       // Organic gnarled burl & fork swell along crooked bends (above the felling collar)
       const s = THREE.MathUtils.smoothstep(localY, 1.1, upperHeight * 0.4);
-      r *= 1 + s * (isWideOak ? 0.1 : 0.08) * Math.sin(t * Math.PI * 4.5 + madronePhaseA);
+      r *= 1 + s * (wideBole ? 0.1 : 0.08) * Math.sin(t * Math.PI * 4.5 + madronePhaseA);
     }
     return r;
   };
@@ -1234,7 +1235,7 @@ export function buildTreeRuntime(
         const linR = THREE.MathUtils.lerp(rStart, rEnd, (vy + segLen * 0.5) / Math.max(0.001, segLen));
         const curR = getTrunkRadiusAt(globalY);
         const ang = Math.atan2(vz, vx);
-        const swell = (curR / Math.max(0.01, linR)) * (1 + (isWideOak ? 0.065 : 0.045) * Math.sin(ang * 3 + globalY * 1.35 + madronePhaseA));
+        const swell = (curR / Math.max(0.01, linR)) * (1 + (wideBole ? 0.065 : 0.045) * Math.sin(ang * 3 + globalY * 1.35 + madronePhaseA));
         sx *= swell;
         sz *= swell;
       } else if (isWindmillPalm && globalY > 0.95) {
@@ -1525,12 +1526,13 @@ export function buildTreeRuntime(
   // 6. Generate Realistic Branches (Interactive Prunable Lower/Mid Branches + Crown Foliage)
   const branches: BranchData[] = [];
 
-  const totalInteractiveBranches =
-    spec.species === 'windmill_palm'
+  const totalInteractiveBranches = habit
+    ? habit.branchCount(spec.hazardBranches)
+    : spec.species === 'windmill_palm'
       ? Math.max(6, spec.hazardBranches + 2)
       : spec.species === 'arbutus'
         ? Math.max(7, spec.hazardBranches + 3)
-        : spec.species === 'garry_oak' || spec.species === 'california_red_oak'
+        : spec.species === 'garry_oak'
           ? Math.max(8, spec.hazardBranches + 4)
         : spec.species === 'bigleaf_maple' || spec.species === 'weeping_willow'
           ? Math.max(10, spec.hazardBranches + 5)
@@ -1540,8 +1542,6 @@ export function buildTreeRuntime(
           spec.species === 'rhododendron' ||
           spec.species === 'chokecherry'
         ? Math.max(8, spec.hazardBranches + 4)
-        : spec.species === 'swedish_columnar_aspen'
-          ? Math.max(16, spec.hazardBranches + 10)
         : spec.species === 'red_alder' ||
             spec.species === 'white_poplar' ||
             spec.species === 'eucalyptus' ||
@@ -1570,14 +1570,12 @@ export function buildTreeRuntime(
       speciesSpec.category === 'deciduous'
         ? 0.28 + (i / totalInteractiveBranches) * 0.44 + (rand() - 0.5) * 0.04
         : 0.18 + (i / totalInteractiveBranches) * 0.46 + (rand() - 0.5) * 0.035;
-    if (isArbutus) {
+    if (habit) {
+      heightFrac = habit.attachHeight(i, totalInteractiveBranches, rand);
+    } else if (isArbutus) {
       // Irregular gnarled Pacific Madrone branching: clustered low-to-mid forks with wild height gaps
       const clusterBands = [0.22, 0.27, 0.41, 0.45, 0.56, 0.62, 0.69, 0.34, 0.52, 0.66];
       heightFrac = clusterBands[i % clusterBands.length] + (rand() - 0.5) * 0.07;
-    } else if (isCoastLiveOak) {
-      // Low, heavy coast-live-oak scaffold: limbs leave the bole early and run out almost level
-      const oakBands = [0.2, 0.26, 0.32, 0.38, 0.44, 0.5, 0.56, 0.24, 0.36, 0.46];
-      heightFrac = oakBands[i % oakBands.length] + (rand() - 0.5) * 0.04;
     } else if (isGarryOak) {
       // Stout pale-gray bole rises cleanly ~3.5m above the meadow before exploding into wide gnarled limbs
       const oakBands = [0.27, 0.32, 0.38, 0.44, 0.5, 0.56, 0.62, 0.35, 0.47, 0.59];
@@ -1589,9 +1587,6 @@ export function buildTreeRuntime(
     } else if (isWindmillPalm) {
       // Windmill Palm has NO side branches on the stem — all prunable fronds ring the upper crown skirt!
       heightFrac = (isTarget ? 0.85 : 0.90) + (i / Math.max(1, totalInteractiveBranches)) * 0.06 + (rand() - 0.5) * 0.02;
-    } else if (spec.species === 'swedish_columnar_aspen') {
-      // Fastigiate street column: short limbs leave the bole along most of its height
-      heightFrac = 0.18 + (i / Math.max(1, totalInteractiveBranches)) * 0.56 + (rand() - 0.5) * 0.03;
     } else if (isGiantSequoia) {
       // Ancient Giant Sequoias self-prune their soaring lower cathedral column before thick upper boughs emerge
       heightFrac = 0.34 + (i / Math.max(1, totalInteractiveBranches)) * 0.36 + (rand() - 0.5) * 0.03;
@@ -1617,7 +1612,7 @@ export function buildTreeRuntime(
     } else if (isArbutus) {
       // Asymmetrical wind-sculpted madrone azimuths (clustered reaching sides + open sculptural gaps)
       angle = madroneAxis + (i % 3 === 0 ? 0.35 : i % 3 === 1 ? -1.45 : 2.25) + (rand() - 0.5) * 0.95;
-    } else if (isWideOak) {
+    } else if (wideBole) {
       // Broad coastal-oak bough directions, reaching out around the bole
       angle = madroneAxis + (i / totalInteractiveBranches) * Math.PI * 2 + (rand() - 0.5) * 0.85;
     } else {
@@ -1630,9 +1625,8 @@ export function buildTreeRuntime(
     // Branch length & pitch per species
     const sizeFactor = 1.0 - (heightFrac - 0.18) * 0.62;
     const widthSpread =
-      spec.species === 'california_red_oak'
-        ? 7.1
-        : spec.species === 'garry_oak'
+      habit?.widthSpread ??
+      (spec.species === 'garry_oak'
         ? 6.3
         : spec.species === 'weeping_willow'
           ? 4.4
@@ -1650,8 +1644,6 @@ export function buildTreeRuntime(
                   ? 3.9
                   : spec.species === 'trembling_aspen'
                     ? 3.1
-                    : spec.species === 'swedish_columnar_aspen'
-                      ? 2.15
                     : speciesSpec.category === 'deciduous'
                       ? 3.8
                       : spec.species === 'giant_sequoia'
@@ -1660,7 +1652,7 @@ export function buildTreeRuntime(
                           ? 3.5
                           : spec.species === 'yellow_cedar'
                             ? 2.65
-                            : 3.2;
+                            : 3.2);
     const bLength = isWindmillPalm
       ? (isTarget ? 1.62 + rand() * 0.26 : 1.78 + rand() * 0.26) * Math.max(0.84, spec.height / 9.2)
       : widthSpread *
@@ -1673,7 +1665,7 @@ export function buildTreeRuntime(
       : Math.max(
           0.065,
           localTrunkR *
-            (isWideOak
+            (wideBole
               ? isTarget
                 ? 0.52
                 : 0.48 + rand() * 0.16
@@ -1698,7 +1690,8 @@ export function buildTreeRuntime(
     branchGroup.rotation.y = -angle;
 
     // Pitch based on species
-    let pitch = 0.05;
+    let pitch = habit ? habit.branchPitch(heightFrac, rand) : 0.05;
+    if (!habit) {
     if (spec.species === 'western_red_cedar') pitch = -0.18;
     else if (spec.species === 'yellow_cedar') pitch = -0.34 - rand() * 0.14;
     else if (spec.species === 'western_hemlock') pitch = -0.14;
@@ -1711,15 +1704,12 @@ export function buildTreeRuntime(
     else if (spec.species === 'lilac') pitch = 0.46 + rand() * 0.2;
     else if (spec.species === 'smoke_tree') pitch = 0.20 + rand() * 0.30;
     else if (spec.species === 'white_poplar') pitch = 0.44 + rand() * 0.22;
-    else if (spec.species === 'california_red_oak')
-      pitch = (heightFrac < 0.32 ? -0.08 : 0.02) + (rand() - 0.5) * 0.2;
     else if (spec.species === 'garry_oak')
       pitch = (heightFrac < 0.34 ? 0.02 : 0.14) + (rand() - 0.38) * 0.32;
     else if (spec.species === 'arbutus') pitch = (heightFrac < 0.36 ? -0.12 : 0.12) + (rand() - 0.35) * 0.45;
     else if (spec.species === 'rhododendron') pitch = 0.36 + rand() * 0.22;
     else if (spec.species === 'chokecherry') pitch = 0.4 + rand() * 0.2;
     else if (spec.species === 'trembling_aspen') pitch = 0.46 + rand() * 0.2;
-    else if (spec.species === 'swedish_columnar_aspen') pitch = 1.02 + rand() * 0.18;
     else if (spec.species === 'eucalyptus') pitch = 0.38 + rand() * 0.22;
     else if (spec.species === 'california_redwood') pitch = -0.1;
     else if (spec.species === 'giant_sequoia') pitch = -0.06 + rand() * 0.14;
@@ -1731,6 +1721,7 @@ export function buildTreeRuntime(
     else if (spec.species === 'windmill_palm')
       pitch = isTarget ? -0.98 - rand() * 0.28 : -0.18 - rand() * 0.24;
     else pitch = -0.06 + (heightFrac - 0.2) * 0.25;
+    }
 
     if (isTarget && spec.task === 'prune_only' && !isWindmillPalm) {
       pitch -= 0.14; // overhanging / drooping hazard feel
@@ -1749,7 +1740,7 @@ export function buildTreeRuntime(
     const folScale =
       (speciesSpec.category === 'deciduous' ? 1.55 : 1.25) *
       (bLength / 3.2) *
-      (spec.species === 'swedish_columnar_aspen' ? 2.15 : 1);
+      (habit?.limbFoliageMul ?? 1);
     const branchOutHint = new THREE.Vector3(1, 0, 0);
     const branchHFrac = THREE.MathUtils.clamp((attachY / Math.max(1, upperHeight) - 0.15) / 0.8, 0, 0.72);
 
@@ -1986,8 +1977,9 @@ export function buildTreeRuntime(
       const tip1Y = Math.sin(pitch) * seg1Len;
 
       // Secondary limb bend (J-curve swoop upward for Cedar & Douglas Fir, cascading droop for Weeping Willow, tiered for Japanese Maple)
-      const seg2Pitch =
-        spec.species === 'western_red_cedar'
+      const seg2Pitch = habit
+        ? pitch + habit.seg2PitchDelta
+        : spec.species === 'western_red_cedar'
           ? pitch + 0.34
           : spec.species === 'yellow_cedar'
             ? pitch - 0.24
@@ -1997,10 +1989,6 @@ export function buildTreeRuntime(
               ? pitch + 0.22
             : spec.species === 'weeping_willow'
               ? pitch - 0.55
-              : spec.species === 'california_red_oak'
-                ? pitch - 0.22
-              : spec.species === 'swedish_columnar_aspen'
-                ? pitch - 0.04
               : spec.species === 'weeping_birch'
                 ? pitch - 0.56
               : spec.species === 'japanese_maple'
@@ -3055,59 +3043,54 @@ export function buildTreeRuntime(
     // Deciduous upper dome (tuned for wild hardwoods + ornamental garden trees + coastal broadleafs)
     const domeCenter = getTrunkCenterAt(
       upperHeight *
-        (spec.species === 'japanese_maple' ||
-        spec.species === 'smoke_tree' ||
-        spec.species === 'garry_oak'
-          ? 0.78
-          : spec.species === 'california_red_oak'
-            ? 0.7
-          : spec.species === 'eucalyptus'
-            ? 0.88
-            : 0.86)
+        (habit?.domeCenterFrac ??
+          (spec.species === 'japanese_maple' ||
+          spec.species === 'smoke_tree' ||
+          spec.species === 'garry_oak'
+            ? 0.78
+            : spec.species === 'eucalyptus'
+              ? 0.88
+              : 0.86))
     );
     const clusterCount =
-      spec.species === 'swedish_columnar_aspen'
-        ? 18
-        : spec.species === 'bigleaf_maple' ||
+      habit?.domeClusters ??
+      (spec.species === 'bigleaf_maple' ||
       spec.species === 'weeping_willow' ||
-      spec.species === 'garry_oak' || spec.species === 'california_red_oak'
+      spec.species === 'garry_oak'
         ? 16
         : spec.species === 'white_poplar' ||
             spec.species === 'arbutus' ||
             spec.species === 'eucalyptus' ||
             spec.species === 'weeping_birch'
           ? 13
-          : 11;
+          : 11);
     const domeRadius =
-      spec.species === 'california_red_oak'
-        ? spec.height * 0.38
-        : spec.species === 'garry_oak'
-        ? spec.height * 0.35
-        : spec.species === 'weeping_willow' || spec.species === 'arbutus'
-          ? spec.height * 0.3
-          : spec.species === 'japanese_maple' ||
-              spec.species === 'smoke_tree' ||
-              spec.species === 'rhododendron'
-            ? spec.height * 0.33
-            : spec.species === 'lilac' || spec.species === 'chokecherry'
-              ? spec.height * 0.29
-              : spec.species === 'bigleaf_maple'
-                ? spec.height * 0.27
-                : spec.species === 'weeping_birch'
-                  ? spec.height * 0.25
-                : spec.species === 'eucalyptus'
-                  ? spec.height * 0.24
-                  : spec.species === 'white_poplar'
-                    ? spec.height * 0.22
-                    : spec.species === 'trembling_aspen'
-                      ? spec.height * 0.2
-                      : spec.species === 'swedish_columnar_aspen'
-                        ? spec.height * 0.13
-                      : spec.height * 0.19;
+      spec.height *
+      (habit?.domeRadiusFrac ??
+        (spec.species === 'garry_oak'
+          ? 0.35
+          : spec.species === 'weeping_willow' || spec.species === 'arbutus'
+            ? 0.3
+            : spec.species === 'japanese_maple' ||
+                spec.species === 'smoke_tree' ||
+                spec.species === 'rhododendron'
+              ? 0.33
+              : spec.species === 'lilac' || spec.species === 'chokecherry'
+                ? 0.29
+                : spec.species === 'bigleaf_maple'
+                  ? 0.27
+                  : spec.species === 'weeping_birch'
+                    ? 0.25
+                    : spec.species === 'eucalyptus'
+                      ? 0.24
+                      : spec.species === 'white_poplar'
+                        ? 0.22
+                        : spec.species === 'trembling_aspen'
+                          ? 0.2
+                          : 0.19));
     const folScale =
-      spec.species === 'california_red_oak'
-        ? 1.65
-        : spec.species === 'bigleaf_maple' || spec.species === 'garry_oak'
+      habit?.domeFoliageScale ??
+      (spec.species === 'bigleaf_maple' || spec.species === 'garry_oak'
         ? 2.1
         : spec.species === 'weeping_willow' ||
             spec.species === 'arbutus' ||
@@ -3115,48 +3098,42 @@ export function buildTreeRuntime(
           ? 1.65
           : spec.species === 'weeping_birch'
             ? 1.56
-          : spec.species === 'white_poplar' || spec.species === 'trembling_aspen'
-            ? 1.38
-            : spec.species === 'swedish_columnar_aspen'
-              ? 1.2
-            : spec.species === 'japanese_maple' ||
-                spec.species === 'lilac' ||
-                spec.species === 'smoke_tree' ||
-                spec.species === 'rhododendron' ||
-                spec.species === 'chokecherry'
-              ? Math.max(1.05, spec.height * 0.165)
-              : 1.55;
+            : spec.species === 'white_poplar' || spec.species === 'trembling_aspen'
+              ? 1.38
+              : spec.species === 'japanese_maple' ||
+                  spec.species === 'lilac' ||
+                  spec.species === 'smoke_tree' ||
+                  spec.species === 'rhododendron' ||
+                  spec.species === 'chokecherry'
+                ? Math.max(1.05, spec.height * 0.165)
+                : 1.55);
     for (let c = 0; c < clusterCount; c++) {
       const phi = Math.acos(1 - (c + 0.5) / clusterCount) * 0.74;
       const theta = c * 2.39996 + rand() * 0.4;
       const r = domeRadius * (0.62 + rand() * 0.42);
       // Cutleaf Weeping Birch tapers gracefully into a feathery narrow upper spire (like photos #2/#3)
-      const horizTaper =
-        spec.species === 'weeping_birch'
+      const horizTaper = habit
+        ? habit.domeHorizTaper(phi)
+        : spec.species === 'weeping_birch'
           ? Math.pow(Math.max(0.18, Math.sin(phi)), 1.32)
-          : spec.species === 'swedish_columnar_aspen'
-            ? 0.38 + 0.22 * Math.sin(phi)
-            : Math.sin(phi);
+          : Math.sin(phi);
       const px = domeCenter.x + horizTaper * Math.cos(theta) * r;
       const py =
         domeCenter.y +
         Math.cos(phi) *
           r *
-          (spec.species === 'japanese_maple'
-            ? 0.48
-            : spec.species === 'california_red_oak'
-              ? 0.4
-            : spec.species === 'garry_oak'
-              ? 0.56
-              : spec.species === 'weeping_birch'
-                ? 1.18
-              : spec.species === 'white_poplar' ||
-                  spec.species === 'eucalyptus' ||
-                  spec.species === 'trembling_aspen'
-                ? 0.94
-                : spec.species === 'swedish_columnar_aspen'
-                  ? 1.85
-                : 0.72);
+          (habit?.domeVertical ??
+            (spec.species === 'japanese_maple'
+              ? 0.48
+              : spec.species === 'garry_oak'
+                ? 0.56
+                : spec.species === 'weeping_birch'
+                  ? 1.18
+                  : spec.species === 'white_poplar' ||
+                      spec.species === 'eucalyptus' ||
+                      spec.species === 'trembling_aspen'
+                    ? 0.94
+                    : 0.72));
       const pz = domeCenter.z + horizTaper * Math.sin(theta) * r;
       const outDir = new THREE.Vector3(px - domeCenter.x, 0, pz - domeCenter.z).normalize();
       const domeHFrac = THREE.MathUtils.clamp(
