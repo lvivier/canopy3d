@@ -30,6 +30,7 @@ const POLYHAVEN_IDS = [
 
 const CUSTOM_TILES = [
   { id: 'sitka_spruce_bark', src: 'sitka-spruce-bark.jpg', mode: 'fissured_bark', seamless: true },
+  { id: 'engelmann_spruce_bark', src: 'engelmann-spruce-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'arbutus_bark', src: 'arbutus-bark.jpg', mode: 'peeling_arbutus', seamless: true },
   { id: 'ponderosa_pine_bark', src: 'ponderosa-pine-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'aspen_bark', src: 'aspen-bark.jpg', mode: 'aspen_eye', seamless: true },

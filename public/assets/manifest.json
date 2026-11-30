@@ -84,6 +84,13 @@
       "arm": "assets/textures/sitka_spruce_bark/arm.webp",
       "source": "Generated + Delighted PBR Extractor"
     },
+    "engelmann_spruce_bark": {
+      "diff": "assets/textures/engelmann_spruce_bark/diff.webp",
+      "diff1k": "assets/textures/engelmann_spruce_bark/diff_1k.webp",
+      "nor": "assets/textures/engelmann_spruce_bark/nor.webp",
+      "arm": "assets/textures/engelmann_spruce_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
     "arbutus_bark": {
       "diff": "assets/textures/arbutus_bark/diff.webp",
       "diff1k": "assets/textures/arbutus_bark/diff_1k.webp",

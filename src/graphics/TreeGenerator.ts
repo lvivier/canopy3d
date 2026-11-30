@@ -423,6 +423,10 @@ function createFoliageCluster(
         // Blue Spruce: crisp, dense stiff glacier-blue needle whorls
         geo = new THREE.ConeGeometry(scale * (0.58 + rand() * 0.22), scale * 0.42, 7);
         geo.scale(1.18, 0.65, 1.18);
+      } else if (spec.crownShape === 'engelmann_spire') {
+        // Engelmann Spruce: short narrow blue-green needle sprays on a slim spire
+        geo = new THREE.DodecahedronGeometry(scale * (0.42 + rand() * 0.18), 1);
+        geo.scale(1.16, 0.32, 1.04);
       } else if (spec.crownShape === 'white_pine_tiered') {
         // Western White Pine: soft horizontal layered blue-green needle plumes
         geo = new THREE.DodecahedronGeometry(scale * (0.52 + rand() * 0.24), 1);
@@ -1548,7 +1552,9 @@ export function buildTreeRuntime(
             spec.species === 'trembling_aspen' ||
             spec.species === 'weeping_birch'
           ? Math.max(9, spec.hazardBranches + 4)
-          : Math.max(11, spec.hazardBranches + 5);
+          : spec.species === 'engelmann_spruce'
+            ? Math.max(12, spec.hazardBranches + 6)
+            : Math.max(11, spec.hazardBranches + 5);
 
   // Decide which branch indices are target hazard/deadwood/unbalanced branches
   const targetIndices = new Set<number>();
@@ -1652,7 +1658,9 @@ export function buildTreeRuntime(
                           ? 3.5
                           : spec.species === 'yellow_cedar'
                             ? 2.65
-                            : 3.2);
+                            : spec.species === 'engelmann_spruce'
+                              ? 2.35
+                              : 3.2);
     const bLength = isWindmillPalm
       ? (isTarget ? 1.62 + rand() * 0.26 : 1.78 + rand() * 0.26) * Math.max(0.84, spec.height / 9.2)
       : widthSpread *
@@ -1716,6 +1724,7 @@ export function buildTreeRuntime(
     else if (spec.species === 'ponderosa_pine') pitch = 0.08 + rand() * 0.14;
     else if (spec.species === 'western_larch') pitch = -0.06 + rand() * 0.1;
     else if (spec.species === 'blue_spruce') pitch = -0.08;
+    else if (spec.species === 'engelmann_spruce') pitch = -0.16;
     else if (spec.species === 'western_white_pine') pitch = 0.04 + rand() * 0.08;
     else if (spec.species === 'douglas_fir') pitch = 0.04 + (heightFrac - 0.18) * 0.36;
     else if (spec.species === 'windmill_palm')
@@ -1995,7 +2004,9 @@ export function buildTreeRuntime(
                 ? pitch - 0.1
                 : spec.species === 'bigleaf_maple'
                   ? pitch - 0.12
-                  : pitch - 0.08;
+                  : spec.species === 'engelmann_spruce'
+                    ? pitch - 0.22
+                    : pitch - 0.08;
 
       const seg2Geo = new THREE.CylinderGeometry(bRadius * 0.26, bRadius * 0.64, seg2Len, 6);
       seg2Geo.rotateZ(-Math.PI / 2);
@@ -2176,7 +2187,9 @@ export function buildTreeRuntime(
           ? 0.205
           : spec.species === 'yellow_cedar'
             ? 0.168
-            : 0.24;
+            : spec.species === 'engelmann_spruce'
+              ? 0.145
+              : 0.24;
       const crownRadius = isGiantSequoia
         ? spec.height * 0.172 * (0.58 + 0.46 * Math.sin(crownT * Math.PI * 0.86 + 0.16)) + 1.15
         : (1 - (f - 0.15) / 0.88) * (spec.height * crownWidth) + 0.55;
@@ -2202,6 +2215,8 @@ export function buildTreeRuntime(
                       ? reach * THREE.MathUtils.lerp(0.08, 0.36, crownT)
                       : spec.species === 'blue_spruce'
                         ? reach * THREE.MathUtils.lerp(0.02, 0.32, crownT)
+                        : spec.species === 'engelmann_spruce'
+                          ? reach * THREE.MathUtils.lerp(-0.22, 0.12, crownT)
                         : spec.species === 'western_larch'
                           ? reach * THREE.MathUtils.lerp(-0.08, 0.2, crownT)
                           : spec.species === 'western_white_pine'

@@ -35,6 +35,7 @@ const SPRIGS = [
   { id: 'western_larch', src: 'sprig-western-larch.jpg', key: 'magenta', normalStrength: 1.45 },
   { id: 'western_larch_autumn', src: 'sprig-western-larch-autumn.jpg', key: 'cyan', normalStrength: 1.45 },
   { id: 'blue_spruce', src: 'sprig-blue-spruce.jpg', key: 'magenta', normalStrength: 1.9 },
+  { id: 'engelmann_spruce', src: 'sprig-engelmann-spruce.jpg', key: 'magenta', normalStrength: 1.85 },
   { id: 'western_white_pine', src: 'sprig-western-white-pine.jpg', key: 'magenta', normalStrength: 1.55 },
   // Group 3 — PNW Native Hardwoods
   { id: 'bigleaf_maple', src: 'sprig-bigleaf-maple.jpg', key: 'magenta', normalStrength: 1.4 },

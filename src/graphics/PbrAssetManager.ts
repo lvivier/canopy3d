@@ -9,6 +9,7 @@ export type PbrTextureId =
   | 'bark_willow'
   | 'bark_brown_01'
   | 'sitka_spruce_bark'
+  | 'engelmann_spruce_bark'
   | 'arbutus_bark'
   | 'ponderosa_pine_bark'
   | 'aspen_bark'
@@ -276,6 +277,16 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     metersPerTileV: 1.7,
     mossAffinity: 0.12,
     wetSheen: 0.6,
+  },
+  engelmann_spruce: {
+    textureId: 'engelmann_spruce_bark',
+    tint: '#ffffff',
+    normalScale: 1.25,
+    roughness: 0.92,
+    aoIntensity: 0.7,
+    metersPerTileV: 1.45,
+    mossAffinity: 0.08,
+    wetSheen: 0.48,
   },
   western_white_pine: {
     textureId: 'tree_bark_03',

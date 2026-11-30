@@ -25,6 +25,7 @@ export type BotanicalSprigId =
   | 'western_larch'
   | 'western_larch_autumn'
   | 'blue_spruce'
+  | 'engelmann_spruce'
   | 'western_white_pine'
   // Group 3 — PNW Native Hardwoods
   | 'bigleaf_maple'
@@ -377,6 +378,29 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
       twigLiftHigh: 0.32,
       cardScale: 1.28,
       crossCountHigh: 9,
+    },
+  },
+  engelmann_spruce: {
+    id: 'engelmann_spruce',
+    anchor: 'bottom',
+    roughness: 0.78,
+    normalScale: 0.7,
+    sssStrength: 0.2,
+    flutterScale: 0.4,
+    alphaTest: 0.36,
+    twigColor: '#5a4636',
+    // Short sharp blue-green Engelmann needles, kept close to the photograph
+    tintPalette: ['#7f9e86', '#6e9078', '#8aab90', '#62866c', '#769882'],
+    coniferHabit: {
+      // Narrow spire: drooping lower branchlets, shorter rising tips
+      pitchLow: 0.2,
+      pitchHigh: -0.22,
+      archLow: 0.16,
+      archHigh: -0.06,
+      twigLiftLow: -0.12,
+      twigLiftHigh: 0.08,
+      cardScale: 1.05,
+      crossCountHigh: 6,
     },
   },
   western_white_pine: {

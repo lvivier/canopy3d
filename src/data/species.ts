@@ -532,6 +532,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     crownShape: 'blue_spruce_cone',
   },
 
+  engelmann_spruce: {
+    id: 'engelmann_spruce',
+    name: 'Engelmann Spruce',
+    latinName: 'Picea engelmannii',
+    category: 'conifer',
+    description:
+      'Narrow subalpine spire of the Rockies and Columbia Mountains, with thin purplish-brown scaly bark and short sharp blue-green needles on drooping branchlets.',
+    arboristTip:
+      'Light spruce cuts fast, and the narrow crown is still a long lever. Clear the lower whorls before the back cut on a tight bench.',
+    barkPrimary: '#6b5348',
+    barkSecondary: '#4a3832',
+    barkStyle: 'scaly',
+    heartwoodColor: '#e4d0b0',
+    sapwoodColor: '#f4ead6',
+    foliageColors: ['#2d5648', '#3a6a58', '#24483c', '#4a7a66'],
+    woodDensity: 0.82,
+    timberValuePerMeter: 48,
+    heightRange: [18, 28],
+    radiusRatio: 0.024,
+    buttressFlare: 1.18,
+    crownShape: 'engelmann_spire',
+  },
+
   western_white_pine: {
     id: 'western_white_pine',
     name: 'Western White Pine',

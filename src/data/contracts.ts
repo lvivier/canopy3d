@@ -36,6 +36,7 @@ const SANDBOX_HEIGHT_BY_SPECIES: Record<SpeciesId, number> = {
   ponderosa_pine: 24,
   western_larch: 25,
   blue_spruce: 19,
+  engelmann_spruce: 22,
   western_white_pine: 26,
   chokecherry: 7.5,
   trembling_aspen: 17.5,
@@ -524,8 +525,9 @@ export const ALWAYS_UNLOCKED_SPECIES: readonly SpeciesId[] = [
   'weeping_birch',
   'california_red_oak',
   'swedish_columnar_aspen',
+  'engelmann_spruce',
 ];
-export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland'];
+export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland', 'kootenay_rockies'];
 
 /**
  * Free Cut species gate. When on, every species is selectable in Free Cut
@@ -716,6 +718,7 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
     ponderosa_pine: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.16 },
     western_larch: { site: 'kootenay_rockies', weather: 'golden_hour', windSpeed: 0.28 },
     blue_spruce: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.16 },
+    engelmann_spruce: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.2 },
     western_white_pine: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.36 },
     chokecherry: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.16 },
     trembling_aspen: { site: 'kootenay_rockies', weather: 'golden_hour', windSpeed: 0.28 },
