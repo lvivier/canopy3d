@@ -11,11 +11,13 @@ export interface WaterShaderConfig {
   fogColor: THREE.Color;
   fogDensity: number;
   windSpeed: number;
+  /** Standard ocean is a short swell. Creek and pond stay on the high shader or a flat fallback. */
+  detail?: 'high' | 'standard';
 }
 
 export interface AnimatedWaterMaterial {
   material: THREE.ShaderMaterial;
-  update: (elapsed: number) => void;
+  update: (elapsed: number, windSpeed?: number) => void;
 }
 
 /**
@@ -26,8 +28,98 @@ export interface AnimatedWaterMaterial {
  * - Schlick Fresnel sky reflection + crisp sun glint + stormy whitecap foam
  * - Full FogExp2 atmospheric integration
  */
+function oceanResponse(windSpeed: number, waveAmp: number, flowSpeed: number, foamAmount: number) {
+  const wind = Math.max(0, Math.min(1.25, windSpeed));
+  return {
+    amp: waveAmp * (0.42 + wind * 1.65),
+    flow: flowSpeed * (0.5 + wind * 1.35),
+    foam: foamAmount * (0.32 + wind * 1.9),
+  };
+}
+
+/** A short swell, one foam band, and the same shore-depth attribute as the high cove. */
+function createStandardOceanMaterial(cfg: WaterShaderConfig): AnimatedWaterMaterial {
+  const isStorm = cfg.site === 'storm_bluff' || cfg.weather === 'coastal_gale';
+  const shallowColor =
+    cfg.site === 'pacific_headland' ? new THREE.Color('#2f858d') : new THREE.Color('#2e5868');
+  const deepColor =
+    cfg.site === 'pacific_headland' ? new THREE.Color('#0c2f44') : new THREE.Color('#102330');
+  const waveAmp = isStorm ? 0.48 : 0.34;
+  const flowSpeed = isStorm ? 1.25 : 0.72;
+  const foamAmount = isStorm ? 0.58 : 0.26;
+  const tuned = oceanResponse(cfg.windSpeed, waveAmp, flowSpeed, foamAmount);
+  const uniforms = {
+    uTime: { value: 0 },
+    uWaveAmp: { value: tuned.amp },
+    uFlowSpeed: { value: tuned.flow },
+    uFoamAmount: { value: tuned.foam },
+    uShallowColor: { value: shallowColor },
+    uDeepColor: { value: deepColor },
+    uFogColor: { value: cfg.fogColor.clone() },
+    uFogDensity: { value: cfg.fogDensity },
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    depthWrite: true,
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uWaveAmp;
+      uniform float uFlowSpeed;
+      attribute float aShoreDepth;
+      varying float vWaveCrest;
+      varying float vShoreDepth;
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        float t = uTime * uFlowSpeed;
+        float w1 = sin(dot(wp.xz, vec2(0.09, 0.06)) + t * 1.3);
+        float w2 = sin(dot(wp.xz, vec2(-0.05, 0.08)) + t * 1.7);
+        float disp = (w1 * 0.6 + w2 * 0.4) * uWaveAmp * 0.35;
+        wp.y += disp;
+        vWaveCrest = clamp((w1 + w2) * 0.35 + 0.4, 0.0, 1.0);
+        vShoreDepth = aShoreDepth;
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uFoamAmount;
+      uniform vec3 uShallowColor;
+      uniform vec3 uDeepColor;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      varying float vWaveCrest;
+      varying float vShoreDepth;
+      varying vec3 vWorldPos;
+      void main() {
+        float depth = clamp(vShoreDepth, 0.15, 6.0);
+        float shore = smoothstep(1.55, 0.22, depth);
+        vec3 col = mix(uDeepColor, uShallowColor, clamp(shore * 0.85 + 0.08, 0.0, 1.0));
+        float foam = max(smoothstep(0.62, 0.92, vWaveCrest) * uFoamAmount, shore * shore * 0.62);
+        col = mix(col, vec3(0.93, 0.96, 0.97), clamp(foam, 0.0, 0.72));
+        float camDist = length(cameraPosition - vWorldPos);
+        float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * camDist * camDist);
+        col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  return {
+    material,
+    update: (elapsed: number, windSpeed?: number) => {
+      uniforms.uTime.value = elapsed;
+      if (windSpeed === undefined) return;
+      const next = oceanResponse(windSpeed, waveAmp, flowSpeed, foamAmount);
+      uniforms.uWaveAmp.value = next.amp;
+      uniforms.uFlowSpeed.value = next.flow;
+      uniforms.uFoamAmount.value = next.foam;
+    },
+  };
+}
+
 export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWaterMaterial {
   const isOcean = cfg.site === 'storm_bluff' || cfg.site === 'pacific_headland';
+  if (isOcean && cfg.detail === 'standard') return createStandardOceanMaterial(cfg);
   const isStorm = cfg.site === 'storm_bluff' || cfg.weather === 'coastal_gale';
   const isCreek = cfg.site === 'misty_creek';
   const isPond = cfg.site === 'coastal_town';
@@ -84,11 +176,11 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
     uFogColor: { value: cfg.fogColor.clone() },
     uFogDensity: { value: cfg.fogDensity },
     uWaveScale: { value: waveScale },
-    uWaveAmp: { value: waveAmp * (0.85 + cfg.windSpeed * 0.55) },
+    uWaveAmp: { value: isOcean ? oceanResponse(cfg.windSpeed, waveAmp, flowSpeed, foamAmount).amp : waveAmp },
     uFlowDir: { value: flowDir },
-    uFlowSpeed: { value: flowSpeed },
+    uFlowSpeed: { value: isOcean ? oceanResponse(cfg.windSpeed, waveAmp, flowSpeed, foamAmount).flow : flowSpeed },
     uCausticStrength: { value: causticStrength },
-    uFoamAmount: { value: foamAmount },
+    uFoamAmount: { value: isOcean ? oceanResponse(cfg.windSpeed, waveAmp, flowSpeed, foamAmount).foam : foamAmount },
     uOpacity: { value: opacity },
     uIsOcean: { value: isOcean ? 1.0 : 0.0 },
     uIsStream: { value: isCreek ? 1.0 : 0.0 },
@@ -106,10 +198,12 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
       uniform vec2 uFlowDir;
       uniform float uFlowSpeed;
       uniform float uIsOcean;
+      attribute float aShoreDepth;
 
       varying vec3 vWorldPos;
       varying vec2 vStreamUv;
       varying float vWaveCrest;
+      varying float vShoreDepth;
 
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
@@ -125,6 +219,7 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
           crest = clamp((w1 + w2) * 0.35 + 0.35, 0.0, 1.0);
         }
         vWaveCrest = crest;
+        vShoreDepth = aShoreDepth;
         vWorldPos = wp.xyz;
         vStreamUv = uv;
         gl_Position = projectionMatrix * viewMatrix * wp;
@@ -155,6 +250,7 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
       varying vec3 vWorldPos;
       varying vec2 vStreamUv;
       varying float vWaveCrest;
+      varying float vShoreDepth;
 
       float hash21(vec2 p) {
         p = fract(p * vec2(234.34, 435.345));
@@ -234,10 +330,9 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
         vec3 L = normalize(uSunDir);
 
         // Estimate optical water depth for Beer-Lambert absorption
-        float distFromCenter = length(vWorldPos.xz);
         float streamEdge = uIsStream > 0.5 ? clamp(min(vStreamUv.y, 1.0 - vStreamUv.y) * 2.0, 0.0, 1.0) : 1.0;
         float depth = uIsOcean > 0.5
-          ? clamp((distFromCenter - 26.0) * 0.14, 0.35, 9.5)
+          ? clamp(vShoreDepth, 0.18, 8.5)
           : uIsStream > 0.5
             ? clamp(mix(0.14, 1.65, smoothstep(0.0, 0.85, streamEdge)) + (hC - 0.5) * 0.28, 0.12, 2.0)
             : clamp(0.65 + hC * 0.75, 0.35, 2.4);
@@ -289,6 +384,9 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
           float lapBand = smoothstep(0.03, 0.13, eDist) * (1.0 - smoothstep(0.15, 0.36, eDist));
           float lapNoise = vnoise(vec2(vStreamUv.x * 2.4 - t * uFlowSpeed * 0.9, vStreamUv.y * 9.0));
           bankEdgeFoam = lapBand * smoothstep(0.36, 0.74, lapNoise) * 0.52;
+        } else if (uIsOcean > 0.5) {
+          float shoreBand = smoothstep(1.65, 0.22, vShoreDepth);
+          bankEdgeFoam = shoreBand * smoothstep(0.4, 0.8, foamNoise) * (0.28 + uFoamAmount);
         }
         vec3 foamColor = mix(uSkyHorizon, vec3(0.95, 0.97, 0.98), 0.65);
 
@@ -308,8 +406,13 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
 
   return {
     material,
-    update: (elapsed: number) => {
+    update: (elapsed: number, windSpeed?: number) => {
       uniforms.uTime.value = elapsed;
+      if (!isOcean || windSpeed === undefined) return;
+      const next = oceanResponse(windSpeed, waveAmp, flowSpeed, foamAmount);
+      uniforms.uWaveAmp.value = next.amp;
+      uniforms.uFlowSpeed.value = next.flow;
+      uniforms.uFoamAmount.value = next.foam;
     },
   };
 }

@@ -542,9 +542,40 @@ export function isSandboxUnlockAllSpecies(): boolean {
   return sandboxUnlockAllSpecies;
 }
 
+/**
+ * Free Cut environment gate. When on, every site is selectable in Free Cut
+ * regardless of campaign progress. Saved discoveries stay unchanged.
+ * Defaults on for playtesting, the same way the species gate does.
+ */
+let sandboxUnlockAllSites = true;
+
+export function setSandboxUnlockAllSites(enabled: boolean): void {
+  sandboxUnlockAllSites = enabled;
+}
+
+export function isSandboxUnlockAllSites(): boolean {
+  return sandboxUnlockAllSites;
+}
+
+const ALL_SANDBOX_SITES: readonly SiteId[] = [
+  'coastal_homestead',
+  'misty_creek',
+  'timber_ridge',
+  'storm_bluff',
+  'coastal_town',
+  'pacific_headland',
+  'kootenay_rockies',
+];
+
 /** Species the Free Cut setup and randomizer may use. */
 export function sandboxAvailableSpecies(encountered: readonly SpeciesId[]): SpeciesId[] {
   if (sandboxUnlockAllSpecies) return SPECIES_LIST.map((s) => s.id);
+  return [...encountered];
+}
+
+/** Environments the Free Cut setup and randomizer may use. */
+export function sandboxAvailableSites(encountered: readonly SiteId[]): SiteId[] {
+  if (sandboxUnlockAllSites) return [...ALL_SANDBOX_SITES];
   return [...encountered];
 }
 
@@ -630,7 +661,7 @@ export function isSandboxSelectionAllowed(
   return (
     species !== undefined &&
     sandboxAvailableSpecies(encounteredSpecies).includes(species) &&
-    encounteredSites.includes(site)
+    sandboxAvailableSites(encounteredSites).includes(site)
   );
 }
 
@@ -698,11 +729,12 @@ export function createRandomSandboxContract(opts: {
   encounteredSites: readonly SiteId[];
 }): ContractSpec | null {
   const speciesPool = sandboxAvailableSpecies(opts.encounteredSpecies);
-  if (speciesPool.length === 0 || opts.encounteredSites.length === 0) return null;
+  const sitePool = sandboxAvailableSites(opts.encounteredSites);
+  if (speciesPool.length === 0 || sitePool.length === 0) return null;
   const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)]!;
   const treeCount = 1 + Math.floor(Math.random() * 3);
   const treeSpecies = Array.from({ length: treeCount }, () => pick(speciesPool));
-  const site = pick(opts.encounteredSites);
+  const site = pick(sitePool);
   const weather = pick(SANDBOX_WEATHER_OPTIONS);
   const windSpeed = Math.floor(Math.random() * 17) * 0.05;
   const season = Math.random() < 0.5 ? 'autumn' : 'summer';

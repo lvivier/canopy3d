@@ -6,6 +6,7 @@ import {
   getLevelGateJob,
   getSandboxEnvForSpecies,
   isCampaignJobUnlocked,
+  sandboxAvailableSites,
   sandboxAvailableSpecies,
 } from '../data/contracts';
 import { SPECIES_LIST } from '../data/species';
@@ -331,7 +332,7 @@ export class UIManager {
 
   private clampSandboxSelection(state: GameHUDState): void {
     const species = sandboxAvailableSpecies(state.encounteredSpecies);
-    const sites = state.encounteredSites;
+    const sites = sandboxAvailableSites(state.encounteredSites);
     if (species.length === 0 || sites.length === 0) return;
 
     const speciesChanged = !species.includes(this.sbSpecies);
@@ -350,9 +351,10 @@ export class UIManager {
   private renderSandboxScreen(state: GameHUDState): void {
     this.clampSandboxSelection(state);
     const availableSpecies = sandboxAvailableSpecies(state.encounteredSpecies);
+    const availableSites = sandboxAvailableSites(state.encounteredSites);
     const speciesChoices = SPECIES_LIST.filter((s) => availableSpecies.includes(s.id));
     const siteChoices = (Object.keys(SITE_NAMES) as SiteId[]).filter((id) =>
-      state.encounteredSites.includes(id)
+      availableSites.includes(id)
     );
     const ready = speciesChoices.length > 0 && siteChoices.length > 0;
 
@@ -452,14 +454,14 @@ export class UIManager {
         const env = getSandboxEnvForSpecies(this.sbSpecies);
         this.sbWeather = env.weather;
         this.sbWind = env.windSpeed;
-        if (state.encounteredSites.includes(env.site)) this.sbSite = env.site;
+        if (sandboxAvailableSites(state.encounteredSites).includes(env.site)) this.sbSite = env.site;
         this.updateSandboxChoiceStates();
       });
     });
     wrap.querySelectorAll('[data-site]').forEach((el) => {
       el.addEventListener('click', () => {
         const next = (el as HTMLElement).dataset.site as SiteId;
-        if (!state.encounteredSites.includes(next)) return;
+        if (!sandboxAvailableSites(state.encounteredSites).includes(next)) return;
         this.sbSite = next;
         this.updateSandboxChoiceStates();
       });
@@ -485,7 +487,7 @@ export class UIManager {
     wrap.querySelector('#btn-launch-sandbox')?.addEventListener('click', () => {
       if (
         !sandboxAvailableSpecies(state.encounteredSpecies).includes(this.sbSpecies) ||
-        !state.encounteredSites.includes(this.sbSite)
+        !sandboxAvailableSites(state.encounteredSites).includes(this.sbSite)
       ) {
         return;
       }
