@@ -37,6 +37,7 @@ const SPRIGS = [
   { id: 'blue_spruce', src: 'sprig-blue-spruce.jpg', key: 'magenta', normalStrength: 1.9 },
   { id: 'engelmann_spruce', src: 'sprig-engelmann-spruce.jpg', key: 'magenta', normalStrength: 1.85 },
   { id: 'western_white_pine', src: 'sprig-western-white-pine.jpg', key: 'magenta', normalStrength: 1.55 },
+  { id: 'lodgepole_pine', src: 'sprig-lodgepole-pine.jpg', key: 'magenta', normalStrength: 1.7 },
   // Group 3 — PNW Native Hardwoods
   { id: 'bigleaf_maple', src: 'sprig-bigleaf-maple.jpg', key: 'magenta', normalStrength: 1.4 },
   { id: 'bigleaf_maple_autumn', src: 'sprig-bigleaf-maple-autumn.jpg', key: 'cyan', normalStrength: 1.4 },
@@ -50,6 +51,10 @@ const SPRIGS = [
   // Group 4 — Tall Broadleafs & Poplars
   { id: 'white_poplar', src: 'sprig-white-poplar.jpg', key: 'magenta', normalStrength: 1.35, preserveWhite: true },
   { id: 'white_poplar_autumn', src: 'sprig-white-poplar-autumn.jpg', key: 'cyan', normalStrength: 1.35, preserveWhite: true },
+  { id: 'black_cottonwood', src: 'sprig-black-cottonwood.jpg', key: 'magenta', normalStrength: 1.4, preserveWhite: true },
+  { id: 'black_cottonwood_autumn', src: 'sprig-black-cottonwood-autumn.jpg', key: 'cyan', normalStrength: 1.4, preserveWhite: true },
+  { id: 'green_ash', src: 'sprig-green-ash.jpg', key: 'magenta', normalStrength: 1.45 },
+  { id: 'green_ash_autumn', src: 'sprig-green-ash-autumn.jpg', key: 'cyan', normalStrength: 1.45 },
   { id: 'trembling_aspen', src: 'sprig-trembling-aspen.jpg', key: 'magenta', normalStrength: 1.3 },
   { id: 'trembling_aspen_autumn', src: 'sprig-trembling-aspen-autumn.jpg', key: 'cyan', normalStrength: 1.3 },
   { id: 'swedish_columnar_aspen', src: 'sprig-swedish-columnar-aspen.jpg', key: 'magenta', normalStrength: 1.35 },
@@ -62,6 +67,9 @@ const SPRIGS = [
   { id: 'lilac', src: 'sprig-lilac.jpg', key: 'cyan', normalStrength: 1.5 },
   { id: 'lilac_leaves', src: 'sprig-lilac-leaves.jpg', key: 'cyan', normalStrength: 1.45 },
   { id: 'lilac_autumn', src: 'sprig-lilac-autumn.jpg', key: 'cyan', normalStrength: 1.45 },
+  { id: 'crabapple', src: 'sprig-crabapple.jpg', key: 'magenta', normalStrength: 1.4, preserveWhite: true },
+  { id: 'crabapple_leaves', src: 'sprig-crabapple-leaves.jpg', key: 'cyan', normalStrength: 1.45 },
+  { id: 'crabapple_autumn', src: 'sprig-crabapple-autumn.jpg', key: 'cyan', normalStrength: 1.45 },
   { id: 'smoke_tree', src: 'sprig-smoke-tree-plumes.jpg', key: 'green', softAlpha: true, normalStrength: 1.15 },
   { id: 'smoke_tree_leaves', src: 'sprig-smoke-tree-leaves.jpg', key: 'cyan', normalStrength: 1.35 },
   { id: 'smoke_tree_autumn', src: 'sprig-smoke-tree-autumn.jpg', key: 'cyan', normalStrength: 1.35 },

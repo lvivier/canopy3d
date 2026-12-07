@@ -1098,6 +1098,7 @@ export class AudioEngine {
       id === 'trembling_aspen' ||
       id === 'swedish_columnar_aspen' ||
       id === 'white_poplar' ||
+      id === 'black_cottonwood' ||
       id === 'red_alder' ||
       id === 'weeping_willow' ||
       id === 'weeping_birch';
@@ -1108,7 +1109,9 @@ export class AudioEngine {
       id === 'arbutus' ||
       id === 'japanese_maple' ||
       id === 'chokecherry' ||
-      id === 'lilac';
+      id === 'lilac' ||
+      id === 'green_ash' ||
+      id === 'crabapple';
     const isGiant =
       id === 'giant_sequoia' ||
       id === 'california_redwood' ||
@@ -1137,7 +1140,7 @@ export class AudioEngine {
 
     const fiberStringiness = isStringy
       ? 1.0
-      : id === 'douglas_fir' || id === 'ponderosa_pine' || id === 'western_larch'
+      : id === 'douglas_fir' || id === 'ponderosa_pine' || id === 'western_larch' || id === 'lodgepole_pine'
         ? 0.65
         : isDenseHardwood
           ? 0.55

@@ -87,6 +87,71 @@ class TextureCache {
         bctx.fillStyle = 'rgba(235, 235, 235, 0.35)';
         bctx.fillRect(x, y, w, h);
       }
+    } else if (spec.barkStyle === 'cottonwood_furrow') {
+      // Black cottonwood: broad gray-brown ridges split by dark vertical furrows
+      for (let i = 0; i < 70; i++) {
+        const x = rand() * size;
+        const w = 8 + rand() * 18;
+        ctx.strokeStyle = rand() > 0.4 ? spec.barkSecondary : '#1c1917';
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        let cx = x;
+        ctx.moveTo(cx, 0);
+        for (let y = 0; y <= size; y += 40) {
+          cx += (rand() - 0.5) * 6;
+          ctx.lineTo(cx, y);
+        }
+        ctx.stroke();
+        bctx.strokeStyle = '#2a2a2a';
+        bctx.lineWidth = w;
+        bctx.beginPath();
+        bctx.moveTo(x, 0);
+        bctx.lineTo(cx, size);
+        bctx.stroke();
+      }
+      for (let i = 0; i < 90; i++) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const w = 10 + rand() * 22;
+        const h = 40 + rand() * 110;
+        ctx.fillStyle = rand() > 0.5 ? spec.barkPrimary : spec.barkSecondary;
+        ctx.globalAlpha = 0.45;
+        ctx.fillRect(x, y, w, h);
+        ctx.globalAlpha = 1;
+        bctx.fillStyle = 'rgba(210, 210, 210, 0.35)';
+        bctx.fillRect(x, y, w, h);
+      }
+    } else if (spec.barkStyle === 'ash_diamond') {
+      // Green ash: gray-brown corky ridges that interlace into elongated diamonds
+      const cols = 5;
+      const rows = 8;
+      const cw = size / cols;
+      const ch = size / rows;
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          const x = col * cw + (row % 2) * cw * 0.5;
+          const y = row * ch;
+          ctx.strokeStyle = rand() > 0.4 ? spec.barkSecondary : '#2c2824';
+          ctx.lineWidth = 6 + rand() * 5;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + cw * 0.5, y + ch * 0.5);
+          ctx.lineTo(x, y + ch);
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - cw * 0.5, y + ch * 0.5);
+          ctx.lineTo(x, y + ch);
+          ctx.stroke();
+          bctx.strokeStyle = '#3a3a3a';
+          bctx.lineWidth = 4;
+          bctx.beginPath();
+          bctx.moveTo(x, y);
+          bctx.lineTo(x + cw * 0.5, y + ch * 0.5);
+          bctx.lineTo(x, y + ch);
+          bctx.lineTo(x - cw * 0.5, y + ch * 0.5);
+          bctx.closePath();
+          bctx.stroke();
+        }
+      }
     } else if (spec.barkStyle === 'fibrous') {
       // Western Red Cedar: long stringy cinnamon-red vertical fibers
       for (let i = 0; i < 240; i++) {
@@ -487,6 +552,40 @@ class TextureCache {
 
         bctx.fillStyle = rand() > 0.5 ? '#c0c0c0' : '#565656';
         bctx.fillRect(x, y, w, h);
+      }
+    } else if (spec.barkStyle === 'lodgepole_scaly') {
+      // Lodgepole pine: thin orange-gray flakes with shallow fissures
+      for (let i = 0; i < 240; i++) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const w = 7 + rand() * 14;
+        const h = 12 + rand() * 26;
+        ctx.fillStyle = rand() > 0.45 ? spec.barkPrimary : spec.barkSecondary;
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = 'rgba(42, 26, 16, 0.7)';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(x, y, w, h);
+        bctx.fillStyle = rand() > 0.5 ? '#c4c4c4' : '#4a4a4a';
+        bctx.fillRect(x, y, w, h);
+      }
+    } else if (spec.barkStyle === 'crabapple_flake') {
+      // Crabapple: thin gray-brown flakes with shallow cracks
+      for (let i = 0; i < 220; i++) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const w = 10 + rand() * 22;
+        const h = 8 + rand() * 18;
+        ctx.fillStyle = rand() > 0.45 ? spec.barkPrimary : spec.barkSecondary;
+        ctx.beginPath();
+        ctx.ellipse(x, y, w, h, (rand() - 0.5) * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(42, 38, 34, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        bctx.fillStyle = rand() > 0.5 ? '#c8c8c8' : '#4a4a4a';
+        bctx.beginPath();
+        bctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
+        bctx.fill();
       }
     } else if (spec.barkStyle === 'cherry_lenticel') {
       // Chokecherry: smooth dark mahogany-brown bark with crisp pale horizontal lenticel stripes

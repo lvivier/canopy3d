@@ -27,6 +27,9 @@ const SANDBOX_HEIGHT_BY_SPECIES: Record<SpeciesId, number> = {
   lilac: 7.5,
   smoke_tree: 8.5,
   white_poplar: 20,
+  black_cottonwood: 26,
+  green_ash: 18,
+  crabapple: 7.2,
   arbutus: 14.5,
   garry_oak: 15.5,
   california_redwood: 28,
@@ -38,6 +41,7 @@ const SANDBOX_HEIGHT_BY_SPECIES: Record<SpeciesId, number> = {
   blue_spruce: 19,
   engelmann_spruce: 22,
   western_white_pine: 26,
+  lodgepole_pine: 22,
   chokecherry: 7.5,
   trembling_aspen: 17.5,
   swedish_columnar_aspen: 14,
@@ -526,8 +530,12 @@ export const ALWAYS_UNLOCKED_SPECIES: readonly SpeciesId[] = [
   'california_red_oak',
   'swedish_columnar_aspen',
   'engelmann_spruce',
+  'lodgepole_pine',
+  'black_cottonwood',
+  'green_ash',
+  'crabapple',
 ];
-export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland', 'kootenay_rockies'];
+export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland', 'kootenay_rockies', 'misty_creek'];
 
 /**
  * Free Cut species gate. When on, every species is selectable in Free Cut
@@ -707,6 +715,9 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
     lilac: { site: 'coastal_town', weather: 'golden_hour', windSpeed: 0.24 },
     smoke_tree: { site: 'coastal_town', weather: 'golden_hour', windSpeed: 0.24 },
     white_poplar: { site: 'coastal_town', weather: 'coastal_gale', windSpeed: 0.44 },
+    black_cottonwood: { site: 'misty_creek', weather: 'misty_fog', windSpeed: 0.16 },
+    green_ash: { site: 'misty_creek', weather: 'misty_fog', windSpeed: 0.14 },
+    crabapple: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.16 },
     windmill_palm: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.2 },
     arbutus: { site: 'pacific_headland', weather: 'sunny_morning', windSpeed: 0.2 },
     garry_oak: { site: 'pacific_headland', weather: 'sunny_morning', windSpeed: 0.2 },
@@ -720,6 +731,7 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
     blue_spruce: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.16 },
     engelmann_spruce: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.2 },
     western_white_pine: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.36 },
+    lodgepole_pine: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.18 },
     chokecherry: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.16 },
     trembling_aspen: { site: 'kootenay_rockies', weather: 'golden_hour', windSpeed: 0.28 },
     swedish_columnar_aspen: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.18 },

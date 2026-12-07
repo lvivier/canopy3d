@@ -12,7 +12,11 @@ export type PbrTextureId =
   | 'engelmann_spruce_bark'
   | 'arbutus_bark'
   | 'ponderosa_pine_bark'
+  | 'lodgepole_pine_bark'
   | 'aspen_bark'
+  | 'black_cottonwood_bark'
+  | 'green_ash_bark'
+  | 'crabapple_bark'
   | 'swedish_columnar_aspen_bark'
   | 'weeping_birch_bark'
   | 'california_red_oak_bark'
@@ -168,6 +172,36 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     mossAffinity: 0.18,
     wetSheen: 0.75,
   },
+  black_cottonwood: {
+    textureId: 'black_cottonwood_bark',
+    tint: '#ffffff',
+    normalScale: 1.35,
+    roughness: 0.94,
+    aoIntensity: 0.78,
+    metersPerTileV: 1.6,
+    mossAffinity: 0.34,
+    wetSheen: 0.55,
+  },
+  green_ash: {
+    textureId: 'green_ash_bark',
+    tint: '#ffffff',
+    normalScale: 1.25,
+    roughness: 0.9,
+    aoIntensity: 0.72,
+    metersPerTileV: 1.35,
+    mossAffinity: 0.22,
+    wetSheen: 0.5,
+  },
+  crabapple: {
+    textureId: 'crabapple_bark',
+    tint: '#ffffff',
+    normalScale: 1.15,
+    roughness: 0.9,
+    aoIntensity: 0.7,
+    metersPerTileV: 0.9,
+    mossAffinity: 0.16,
+    wetSheen: 0.48,
+  },
   weeping_birch: {
     textureId: 'weeping_birch_bark',
     tint: '#ffffff',
@@ -297,6 +331,16 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     metersPerTileV: 1.9,
     mossAffinity: 0.1,
     wetSheen: 0.58,
+  },
+  lodgepole_pine: {
+    textureId: 'lodgepole_pine_bark',
+    tint: '#ffffff',
+    normalScale: 1.35,
+    roughness: 0.93,
+    aoIntensity: 0.74,
+    metersPerTileV: 1.4,
+    mossAffinity: 0.08,
+    wetSheen: 0.48,
   },
   chokecherry: {
     textureId: 'bark_brown_01',

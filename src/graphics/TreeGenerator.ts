@@ -431,6 +431,10 @@ function createFoliageCluster(
         // Western White Pine: soft horizontal layered blue-green needle plumes
         geo = new THREE.DodecahedronGeometry(scale * (0.52 + rand() * 0.24), 1);
         geo.scale(1.46, 0.34, 1.34);
+      } else if (spec.crownShape === 'lodgepole_column') {
+        // Lodgepole pine: compact paired-needle tufts on a narrow pole
+        geo = new THREE.IcosahedronGeometry(scale * (0.4 + rand() * 0.16), 1);
+        geo.scale(1.05, 0.58, 0.98);
       } else {
         // Douglas Fir: lush layered evergreen bough pads
         geo = new THREE.DodecahedronGeometry(scale * (0.5 + rand() * 0.26), 1);
@@ -800,6 +804,31 @@ function createFoliageCluster(
         (rand() - 0.5) * scale * 0.92,
         (rand() - 0.25) * scale * 0.65,
         (rand() - 0.5) * scale * 0.92
+      );
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  } else if (spec.crownShape === 'cottonwood_open') {
+    // Black cottonwood: open high crown of large heart-shaped leaves on a long bole
+    const puffCount = isDeadwood ? 2 : 4 + Math.floor(rand() * 2);
+    for (let i = 0; i < puffCount; i++) {
+      const r = scale * (0.55 + rand() * 0.28);
+      const geo = new THREE.IcosahedronGeometry(r, 1);
+      geo.scale(1.2, 0.72, 1.15);
+      const mesh = new THREE.Mesh(
+        geo,
+        new THREE.MeshStandardMaterial({
+          color: pickColor(),
+          roughness: 0.74,
+          metalness: 0.03,
+          flatShading: true,
+        })
+      );
+      mesh.position.set(
+        (rand() - 0.5) * scale * 1.05,
+        (rand() - 0.2) * scale * 0.55,
+        (rand() - 0.5) * scale * 1.05
       );
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -1542,6 +1571,7 @@ export function buildTreeRuntime(
           ? Math.max(10, spec.hazardBranches + 5)
       : spec.species === 'japanese_maple' ||
           spec.species === 'lilac' ||
+          spec.species === 'crabapple' ||
           spec.species === 'smoke_tree' ||
           spec.species === 'rhododendron' ||
           spec.species === 'chokecherry'
@@ -1552,9 +1582,13 @@ export function buildTreeRuntime(
             spec.species === 'trembling_aspen' ||
             spec.species === 'weeping_birch'
           ? Math.max(9, spec.hazardBranches + 4)
+          : spec.species === 'black_cottonwood' || spec.species === 'green_ash'
+            ? Math.max(8, spec.hazardBranches + 3)
           : spec.species === 'engelmann_spruce'
             ? Math.max(12, spec.hazardBranches + 6)
-            : Math.max(11, spec.hazardBranches + 5);
+            : spec.species === 'lodgepole_pine'
+              ? Math.max(10, spec.hazardBranches + 4)
+              : Math.max(11, spec.hazardBranches + 5);
 
   // Decide which branch indices are target hazard/deadwood/unbalanced branches
   const targetIndices = new Set<number>();
@@ -1578,6 +1612,14 @@ export function buildTreeRuntime(
         : 0.18 + (i / totalInteractiveBranches) * 0.46 + (rand() - 0.5) * 0.035;
     if (habit) {
       heightFrac = habit.attachHeight(i, totalInteractiveBranches, rand);
+    } else if (spec.species === 'black_cottonwood') {
+      // Long clear floodplain bole, then a few heavy limbs in the upper crown
+      heightFrac = 0.36 + (i / Math.max(1, totalInteractiveBranches)) * 0.36 + (rand() - 0.5) * 0.04;
+    } else if (spec.species === 'green_ash') {
+      // Opposite buds: limbs leave the bole in pairs up an upright oval crown
+      const pair = Math.floor(i / 2);
+      const pairs = Math.max(1, Math.ceil(totalInteractiveBranches / 2));
+      heightFrac = 0.3 + (pair / pairs) * 0.4 + (i % 2) * 0.012 + (rand() - 0.5) * 0.02;
     } else if (isArbutus) {
       // Irregular gnarled Pacific Madrone branching: clustered low-to-mid forks with wild height gaps
       const clusterBands = [0.22, 0.27, 0.41, 0.45, 0.56, 0.62, 0.69, 0.34, 0.52, 0.66];
@@ -1621,6 +1663,9 @@ export function buildTreeRuntime(
     } else if (wideBole) {
       // Broad coastal-oak bough directions, reaching out around the bole
       angle = madroneAxis + (i / totalInteractiveBranches) * Math.PI * 2 + (rand() - 0.5) * 0.85;
+    } else if (spec.species === 'green_ash') {
+      const pair = Math.floor(i / 2);
+      angle = pair * 1.4 + (i % 2) * Math.PI + (rand() - 0.5) * 0.16;
     } else {
       angle = i * 2.39996 + rand() * 0.65; // golden angle spiral for natural spacing
     }
@@ -1643,6 +1688,7 @@ export function buildTreeRuntime(
             : spec.species === 'japanese_maple' || spec.species === 'smoke_tree'
               ? 4.5
               : spec.species === 'lilac' ||
+                  spec.species === 'crabapple' ||
                   spec.species === 'rhododendron' ||
                   spec.species === 'chokecherry'
                 ? 3.7
@@ -1650,6 +1696,10 @@ export function buildTreeRuntime(
                   ? 3.9
                   : spec.species === 'trembling_aspen'
                     ? 3.1
+                    : spec.species === 'black_cottonwood'
+                      ? 3.6
+                    : spec.species === 'green_ash'
+                      ? 3.15
                     : speciesSpec.category === 'deciduous'
                       ? 3.8
                       : spec.species === 'giant_sequoia'
@@ -1660,7 +1710,9 @@ export function buildTreeRuntime(
                             ? 2.65
                             : spec.species === 'engelmann_spruce'
                               ? 2.35
-                              : 3.2);
+                              : spec.species === 'lodgepole_pine'
+                                ? 2.5
+                                : 3.2);
     const bLength = isWindmillPalm
       ? (isTarget ? 1.62 + rand() * 0.26 : 1.78 + rand() * 0.26) * Math.max(0.84, spec.height / 9.2)
       : widthSpread *
@@ -1710,8 +1762,11 @@ export function buildTreeRuntime(
     else if (spec.species === 'weeping_birch') pitch = 0.44 + rand() * 0.24;
     else if (spec.species === 'japanese_maple') pitch = 0.14 + rand() * 0.14;
     else if (spec.species === 'lilac') pitch = 0.46 + rand() * 0.2;
+    else if (spec.species === 'crabapple') pitch = 0.22 + rand() * 0.14;
     else if (spec.species === 'smoke_tree') pitch = 0.20 + rand() * 0.30;
     else if (spec.species === 'white_poplar') pitch = 0.44 + rand() * 0.22;
+    else if (spec.species === 'black_cottonwood') pitch = 0.26 + rand() * 0.16;
+    else if (spec.species === 'green_ash') pitch = 0.34 + rand() * 0.14;
     else if (spec.species === 'garry_oak')
       pitch = (heightFrac < 0.34 ? 0.02 : 0.14) + (rand() - 0.38) * 0.32;
     else if (spec.species === 'arbutus') pitch = (heightFrac < 0.36 ? -0.12 : 0.12) + (rand() - 0.35) * 0.45;
@@ -1726,6 +1781,7 @@ export function buildTreeRuntime(
     else if (spec.species === 'blue_spruce') pitch = -0.08;
     else if (spec.species === 'engelmann_spruce') pitch = -0.16;
     else if (spec.species === 'western_white_pine') pitch = 0.04 + rand() * 0.08;
+    else if (spec.species === 'lodgepole_pine') pitch = 0.02 + rand() * 0.1;
     else if (spec.species === 'douglas_fir') pitch = 0.04 + (heightFrac - 0.18) * 0.36;
     else if (spec.species === 'windmill_palm')
       pitch = isTarget ? -0.98 - rand() * 0.28 : -0.18 - rand() * 0.24;
@@ -1749,7 +1805,8 @@ export function buildTreeRuntime(
     const folScale =
       (speciesSpec.category === 'deciduous' ? 1.55 : 1.25) *
       (bLength / 3.2) *
-      (habit?.limbFoliageMul ?? 1);
+      (habit?.limbFoliageMul ?? 1) *
+      (spec.species === 'black_cottonwood' ? 0.5 : spec.species === 'green_ash' ? 0.82 : 1);
     const branchOutHint = new THREE.Vector3(1, 0, 0);
     const branchHFrac = THREE.MathUtils.clamp((attachY / Math.max(1, upperHeight) - 0.15) / 0.8, 0, 0.72);
 
@@ -2002,11 +2059,19 @@ export function buildTreeRuntime(
                 ? pitch - 0.56
               : spec.species === 'japanese_maple'
                 ? pitch - 0.1
-                : spec.species === 'bigleaf_maple'
+                  : spec.species === 'bigleaf_maple'
                   ? pitch - 0.12
+                  : spec.species === 'black_cottonwood'
+                    ? pitch - 0.14
+                  : spec.species === 'green_ash'
+                    ? pitch - 0.04
+                  : spec.species === 'crabapple'
+                    ? pitch - 0.16
                   : spec.species === 'engelmann_spruce'
                     ? pitch - 0.22
-                    : pitch - 0.08;
+                    : spec.species === 'lodgepole_pine'
+                      ? pitch + 0.05
+                      : pitch - 0.08;
 
       const seg2Geo = new THREE.CylinderGeometry(bRadius * 0.26, bRadius * 0.64, seg2Len, 6);
       seg2Geo.rotateZ(-Math.PI / 2);
@@ -2152,7 +2217,13 @@ export function buildTreeRuntime(
 
   if (speciesSpec.category === 'conifer') {
     const tiers = isGiantSequoia ? Math.floor(spec.height * 0.56) : Math.floor(spec.height * 0.65);
-    const startFrac = isGiantSequoia ? 0.45 : isYellowCedar ? 0.42 : 0.52;
+    const startFrac = isGiantSequoia
+      ? 0.45
+      : isYellowCedar
+        ? 0.42
+        : spec.species === 'lodgepole_pine'
+          ? 0.46
+          : 0.52;
     const crownStartY = upperHeight * startFrac;
     const crownZoneSpan = Math.max(0.1, groundLimbCutoffY - crownStartY);
     // Group all crown foliage overlapping the sawlog bucking zone into 4 cohesive
@@ -2189,7 +2260,9 @@ export function buildTreeRuntime(
             ? 0.168
             : spec.species === 'engelmann_spruce'
               ? 0.145
-              : 0.24;
+              : spec.species === 'lodgepole_pine'
+                ? 0.168
+                : 0.24;
       const crownRadius = isGiantSequoia
         ? spec.height * 0.172 * (0.58 + 0.46 * Math.sin(crownT * Math.PI * 0.86 + 0.16)) + 1.15
         : (1 - (f - 0.15) / 0.88) * (spec.height * crownWidth) + 0.55;
@@ -2221,7 +2294,9 @@ export function buildTreeRuntime(
                           ? reach * THREE.MathUtils.lerp(-0.08, 0.2, crownT)
                           : spec.species === 'western_white_pine'
                             ? reach * THREE.MathUtils.lerp(-0.02, 0.22, crownT)
-                            : -0.1;
+                            : spec.species === 'lodgepole_pine'
+                              ? reach * THREE.MathUtils.lerp(0.04, 0.18, crownT)
+                              : -0.1;
 
       if (y <= groundLimbCutoffY) {
         const band = y - crownStartY < crownZoneSpan * 0.5 ? 0 : 1;
@@ -3063,22 +3138,27 @@ export function buildTreeRuntime(
           spec.species === 'smoke_tree' ||
           spec.species === 'garry_oak'
             ? 0.78
-            : spec.species === 'eucalyptus'
+            : spec.species === 'eucalyptus' || spec.species === 'black_cottonwood'
               ? 0.88
               : 0.86))
     );
     const clusterCount =
       habit?.domeClusters ??
-      (spec.species === 'bigleaf_maple' ||
-      spec.species === 'weeping_willow' ||
-      spec.species === 'garry_oak'
-        ? 16
-        : spec.species === 'white_poplar' ||
-            spec.species === 'arbutus' ||
-            spec.species === 'eucalyptus' ||
-            spec.species === 'weeping_birch'
-          ? 13
-          : 11);
+      (spec.species === 'black_cottonwood'
+        ? 18
+        : spec.species === 'bigleaf_maple' ||
+            spec.species === 'weeping_willow' ||
+            spec.species === 'garry_oak'
+          ? 16
+          : spec.species === 'white_poplar' ||
+              spec.species === 'arbutus' ||
+              spec.species === 'eucalyptus' ||
+              spec.species === 'weeping_birch' ||
+              spec.species === 'crabapple'
+            ? 13
+            : spec.species === 'green_ash'
+              ? 14
+              : 11);
     const domeRadius =
       spec.height *
       (habit?.domeRadiusFrac ??
@@ -3090,7 +3170,7 @@ export function buildTreeRuntime(
                 spec.species === 'smoke_tree' ||
                 spec.species === 'rhododendron'
               ? 0.33
-              : spec.species === 'lilac' || spec.species === 'chokecherry'
+              : spec.species === 'lilac' || spec.species === 'chokecherry' || spec.species === 'crabapple'
                 ? 0.29
                 : spec.species === 'bigleaf_maple'
                   ? 0.27
@@ -3100,6 +3180,10 @@ export function buildTreeRuntime(
                       ? 0.24
                       : spec.species === 'white_poplar'
                         ? 0.22
+                        : spec.species === 'black_cottonwood'
+                          ? 0.23
+                        : spec.species === 'green_ash'
+                          ? 0.21
                         : spec.species === 'trembling_aspen'
                           ? 0.2
                           : 0.19));
@@ -3115,11 +3199,16 @@ export function buildTreeRuntime(
             ? 1.56
             : spec.species === 'white_poplar' || spec.species === 'trembling_aspen'
               ? 1.38
+              : spec.species === 'black_cottonwood'
+                ? 0.95
+              : spec.species === 'green_ash'
+                ? 1.08
               : spec.species === 'japanese_maple' ||
                   spec.species === 'lilac' ||
                   spec.species === 'smoke_tree' ||
                   spec.species === 'rhododendron' ||
-                  spec.species === 'chokecherry'
+                  spec.species === 'chokecherry' ||
+                  spec.species === 'crabapple'
                 ? Math.max(1.05, spec.height * 0.165)
                 : 1.55);
     for (let c = 0; c < clusterCount; c++) {
@@ -3148,6 +3237,12 @@ export function buildTreeRuntime(
                       spec.species === 'eucalyptus' ||
                       spec.species === 'trembling_aspen'
                     ? 0.94
+                    : spec.species === 'black_cottonwood'
+                      ? 0.82
+                    : spec.species === 'green_ash'
+                      ? 1.05
+                    : spec.species === 'crabapple'
+                      ? 0.88
                     : 0.72));
       const pz = domeCenter.z + horizTaper * Math.sin(theta) * r;
       const outDir = new THREE.Vector3(px - domeCenter.x, 0, pz - domeCenter.z).normalize();

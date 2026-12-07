@@ -27,6 +27,7 @@ export type BotanicalSprigId =
   | 'blue_spruce'
   | 'engelmann_spruce'
   | 'western_white_pine'
+  | 'lodgepole_pine'
   // Group 3 — PNW Native Hardwoods
   | 'bigleaf_maple'
   | 'bigleaf_maple_autumn'
@@ -40,6 +41,10 @@ export type BotanicalSprigId =
   // Group 4 — Tall Broadleafs & Poplars
   | 'white_poplar'
   | 'white_poplar_autumn'
+  | 'black_cottonwood'
+  | 'black_cottonwood_autumn'
+  | 'green_ash'
+  | 'green_ash_autumn'
   | 'trembling_aspen'
   | 'trembling_aspen_autumn'
   | 'swedish_columnar_aspen'
@@ -52,6 +57,9 @@ export type BotanicalSprigId =
   | 'lilac'
   | 'lilac_leaves'
   | 'lilac_autumn'
+  | 'crabapple'
+  | 'crabapple_leaves'
+  | 'crabapple_autumn'
   | 'smoke_tree'
   | 'smoke_tree_leaves'
   | 'smoke_tree_autumn'
@@ -426,6 +434,29 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
       crossCountHigh: 7,
     },
   },
+  lodgepole_pine: {
+    id: 'lodgepole_pine',
+    anchor: 'bottom',
+    roughness: 0.76,
+    normalScale: 0.66,
+    sssStrength: 0.28,
+    flutterScale: 0.48,
+    alphaTest: 0.38,
+    twigColor: '#5a4634',
+    // Short twisted yellow-green paired needles, held close to the photograph
+    tintPalette: ['#eef6d8', '#e4f0c4', '#f4f8e2', '#dceab4', '#e8f2cc'],
+    coniferHabit: {
+      // Narrow pole: short horizontal-to-upswept needle tufts, not long pine plumes
+      pitchLow: -0.04,
+      pitchHigh: -0.46,
+      archLow: -0.08,
+      archHigh: -0.18,
+      twigLiftLow: 0.02,
+      twigLiftHigh: 0.22,
+      cardScale: 0.96,
+      crossCountHigh: 6,
+    },
+  },
   // Group 3 — PNW Native Hardwoods
   bigleaf_maple: {
     id: 'bigleaf_maple',
@@ -589,6 +620,52 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
       tierSpread: 0.3,
     },
   },
+  black_cottonwood: {
+    id: 'black_cottonwood',
+    anchor: 'bottom',
+    roughness: 0.72,
+    normalScale: 0.5,
+    sssStrength: 0.28,
+    flutterScale: 1.12,
+    alphaTest: 0.36,
+    twigColor: '#5c5148',
+    // Dark glossy summer blades with a pale underside. Autumn yellow lives on black_cottonwood_autumn.
+    tintPalette: ['#c8d4bc', '#f2f4ee', '#b4c6a6', '#e6ece4', '#d0dcc6'],
+    broadleafHabit: {
+      horizCountHigh: 24,
+      topCountHigh: 14,
+      pitchMin: -0.28,
+      pitchMax: 0.16,
+      topPitchMin: -0.86,
+      topPitchMax: -0.4,
+      cardScale: 0.32,
+      archDroop: 0.12,
+      tierSpread: 0.26,
+    },
+  },
+  green_ash: {
+    id: 'green_ash',
+    anchor: 'bottom',
+    roughness: 0.7,
+    normalScale: 0.52,
+    sssStrength: 0.32,
+    flutterScale: 0.95,
+    alphaTest: 0.36,
+    twigColor: '#6a6056',
+    // Medium green compound leaves. Clear yellow lives on green_ash_autumn.
+    tintPalette: ['#b7c9a4', '#c6d4b4', '#a8bc96', '#d2dcc6', '#9aaf88'],
+    broadleafHabit: {
+      horizCountHigh: 14,
+      topCountHigh: 8,
+      pitchMin: -0.22,
+      pitchMax: 0.18,
+      topPitchMin: -0.9,
+      topPitchMax: -0.42,
+      cardScale: 0.7,
+      archDroop: 0.08,
+      tierSpread: 0.22,
+    },
+  },
   trembling_aspen: {
     id: 'trembling_aspen',
     anchor: 'bottom',
@@ -742,6 +819,47 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
     twigColor: '#5c4e44',
     // Lush heart-shaped pure green lilac foliage framing the blooms & lower branches
     tintPalette: ['#d4e8c8', '#c8e0bc', '#def0d0', '#bcd6b2', '#d0e4c4'],
+  },
+  crabapple: {
+    id: 'crabapple',
+    anchor: 'bottom',
+    roughness: 0.7,
+    normalScale: 0.5,
+    sssStrength: 0.34,
+    flutterScale: 0.9,
+    alphaTest: 0.36,
+    twigColor: '#5c4638',
+    // Blush-white blossom clusters. Green leaves live on crabapple_leaves; yellow on crabapple_autumn.
+    tintPalette: ['#f6e4ea', '#f3d5e0', '#f8eef2', '#f0c8d4', '#f7e8ee'],
+    broadleafHabit: {
+      horizCountHigh: 13,
+      topCountHigh: 8,
+      pitchMin: -0.24,
+      pitchMax: 0.18,
+      topPitchMin: -0.96,
+      topPitchMax: -0.48,
+      cardScale: 0.78,
+      archDroop: 0.1,
+      tierSpread: 0.22,
+      bloomDistribution: {
+        leafOnlySprigId: 'crabapple_leaves',
+        lowBloomChance: 0.2,
+        highBloomChance: 0.84,
+        bloomPitchLift: -0.2,
+      },
+    },
+  },
+  crabapple_leaves: {
+    id: 'crabapple_leaves',
+    anchor: 'bottom',
+    roughness: 0.72,
+    normalScale: 0.52,
+    sssStrength: 0.32,
+    flutterScale: 0.94,
+    alphaTest: 0.36,
+    twigColor: '#5c4638',
+    // Simple oval serrated apple leaves for the lower crown
+    tintPalette: ['#c5d8b4', '#b7cca6', '#d2e2c4', '#a8c098', '#c0d4b0'],
   },
   smoke_tree: {
     id: 'smoke_tree',
@@ -941,6 +1059,7 @@ export const SPRIG_CONFIGS: Record<BotanicalSprigId, SprigAssetConfig> = {
   weeping_willow_autumn: autumnFrom(SPRIG_BASE.weeping_willow, 'weeping_willow_autumn', ['#f0d56a', '#e4c454', '#f6e078', '#d4b246', '#ecd060']),
   japanese_maple_autumn: autumnFrom(SPRIG_BASE.japanese_maple, 'japanese_maple_autumn', ['#ff6a3c', '#f04828', '#ff8a48', '#e03020', '#ffb05a']),
   lilac_autumn: autumnFrom(SPRIG_BASE.lilac, 'lilac_autumn', ['#f0d15a', '#e4c044', '#f6de72', '#d4ae38', '#ecd060']),
+  crabapple_autumn: autumnFrom(SPRIG_BASE.crabapple, 'crabapple_autumn', ['#e8b84a', '#f0cc62', '#d4923a', '#f6d878', '#c47a32']),
   smoke_tree_autumn: autumnFrom(
     {
       ...SPRIG_BASE.smoke_tree_leaves,
@@ -951,6 +1070,8 @@ export const SPRIG_CONFIGS: Record<BotanicalSprigId, SprigAssetConfig> = {
     ['#e25a28', '#a83238', '#f07830', '#8a2830', '#d04820']
   ),
   white_poplar_autumn: autumnFrom(SPRIG_BASE.white_poplar, 'white_poplar_autumn', ['#f4e4a4', '#efe8dc', '#f8d878', '#e6e0d4', '#f2d060']),
+  black_cottonwood_autumn: autumnFrom(SPRIG_BASE.black_cottonwood, 'black_cottonwood_autumn', ['#f0d45c', '#efe8d8', '#f6e070', '#e4c848', '#f8e898']),
+  green_ash_autumn: autumnFrom(SPRIG_BASE.green_ash, 'green_ash_autumn', ['#e8c24a', '#f0d060', '#dcb43c', '#f4dc78', '#c9a030']),
   garry_oak_autumn: autumnFrom(SPRIG_BASE.garry_oak, 'garry_oak_autumn', ['#c4843c', '#a86830', '#d4a050', '#8a5428', '#e0b868']),
   chokecherry_autumn: autumnFrom(SPRIG_BASE.chokecherry, 'chokecherry_autumn', ['#e25828', '#d43c22', '#f07838', '#c03018', '#e88840']),
   trembling_aspen_autumn: autumnFrom(SPRIG_BASE.trembling_aspen, 'trembling_aspen_autumn', ['#f0d68c', '#e6c87a', '#f6df98', '#dab96b', '#ecd084']),
@@ -967,8 +1088,11 @@ const AUTUMN_SPRIG: Partial<Record<SpeciesId, BotanicalSprigId>> = {
   weeping_birch: 'weeping_birch_autumn',
   japanese_maple: 'japanese_maple_autumn',
   lilac: 'lilac_autumn',
+  crabapple: 'crabapple_autumn',
   smoke_tree: 'smoke_tree_autumn',
   white_poplar: 'white_poplar_autumn',
+  black_cottonwood: 'black_cottonwood_autumn',
+  green_ash: 'green_ash_autumn',
   garry_oak: 'garry_oak_autumn',
   chokecherry: 'chokecherry_autumn',
   trembling_aspen: 'trembling_aspen_autumn',
@@ -995,6 +1119,7 @@ export function isBotanicalPrototypeSpecies(speciesId: SpeciesId): boolean {
 const LEAF_PARTICLE_SPRIG: Partial<Record<SpeciesId, BotanicalSprigId>> = {
   chokecherry: 'chokecherry_leaves',
   lilac: 'lilac_leaves',
+  crabapple: 'crabapple_leaves',
   smoke_tree: 'smoke_tree_leaves',
   rhododendron: 'rhododendron_leaves',
 };

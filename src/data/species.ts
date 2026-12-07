@@ -256,6 +256,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     crownShape: 'blooming_hedge',
   },
 
+  crabapple: {
+    id: 'crabapple',
+    name: 'Crabapple',
+    latinName: 'Malus floribunda',
+    category: 'deciduous',
+    description:
+      'Small rounded yard tree of coastal gardens, covered in blush-white blossom clusters over simple oval leaves, with thin gray-brown flakes on a short bole and a crown that turns yellow-gold in autumn.',
+    arboristTip:
+      'Dense low forks crowd sidewalks and the pond edge. Saw the hard wood slowly and clear only the limbs that lean over the path, leaving a stub-free collar.',
+    barkPrimary: '#7a736c',
+    barkSecondary: '#4e4842',
+    barkStyle: 'crabapple_flake',
+    heartwoodColor: '#c9a07a',
+    sapwoodColor: '#f3e6d4',
+    foliageColors: ['#4e7a38', '#3d662c', '#5c8a44', '#f4c2d0', '#f7e4ea'],
+    woodDensity: 1.16,
+    timberValuePerMeter: 26,
+    heightRange: [5.2, 8.5],
+    radiusRatio: 0.04,
+    buttressFlare: 1.18,
+    crownShape: 'blooming_hedge',
+  },
+
   smoke_tree: {
     id: 'smoke_tree',
     name: 'Smoke Tree',
@@ -300,6 +323,52 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     radiusRatio: 0.028,
     buttressFlare: 1.28,
     crownShape: 'silver_poplar',
+  },
+
+  black_cottonwood: {
+    id: 'black_cottonwood',
+    name: 'Black Cottonwood',
+    latinName: 'Populus trichocarpa',
+    category: 'deciduous',
+    description:
+      'Towering floodplain hardwood of coastal rivers and valley bottoms, with a long dark furrowed bole, big heart-shaped leaves glossy green above and pale beneath, and a crown that turns clear yellow in autumn.',
+    arboristTip:
+      'Soft, brittle wood saws fast, and a heavy wet crown side-pulls toward the creek. Keep a thick hinge and clear the water side before the back cut.',
+    barkPrimary: '#5c574f',
+    barkSecondary: '#2a2724',
+    barkStyle: 'cottonwood_furrow',
+    heartwoodColor: '#c4b49a',
+    sapwoodColor: '#efe6d6',
+    foliageColors: ['#2f5a28', '#3d6b32', '#24481f', '#d7e0d2'],
+    woodDensity: 0.72,
+    timberValuePerMeter: 32,
+    heightRange: [20, 32],
+    radiusRatio: 0.03,
+    buttressFlare: 1.32,
+    crownShape: 'cottonwood_open',
+  },
+
+  green_ash: {
+    id: 'green_ash',
+    name: 'Green Ash',
+    latinName: 'Fraxinus pennsylvanica',
+    category: 'deciduous',
+    description:
+      'Floodplain hardwood of prairie rivers, with a straight gray-brown bole of diamond-ridged bark, opposite compound leaves of lance-shaped leaflets, and a crown that turns clear yellow in autumn.',
+    arboristTip:
+      'Tough elastic wood saws slower than alder. Opposite limbs hold a heavy crown, so leave a thick hinge and clear the lean before the back cut.',
+    barkPrimary: '#6e675c',
+    barkSecondary: '#3a342c',
+    barkStyle: 'ash_diamond',
+    heartwoodColor: '#c4a574',
+    sapwoodColor: '#f3ead8',
+    foliageColors: ['#3f6a32', '#4d7a3c', '#345a2a', '#c5d4a8'],
+    woodDensity: 1.12,
+    timberValuePerMeter: 42,
+    heightRange: [14, 22],
+    radiusRatio: 0.026,
+    buttressFlare: 1.18,
+    crownShape: 'oval_upright',
   },
 
   arbutus: {
@@ -576,6 +645,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     radiusRatio: 0.023,
     buttressFlare: 1.2,
     crownShape: 'white_pine_tiered',
+  },
+
+  lodgepole_pine: {
+    id: 'lodgepole_pine',
+    name: 'Lodgepole Pine',
+    latinName: 'Pinus contorta',
+    category: 'conifer',
+    description:
+      'Slender straight pole of the interior Rockies and fire-born montane stands, with thin orange-gray scales and short twisted yellow-green needles in pairs.',
+    arboristTip:
+      'Light, straight-grained pine on a skinny bole saws fast. Hold an even hinge—the narrow crown is still a long lever if the lean is off.',
+    barkPrimary: '#a86a3e',
+    barkSecondary: '#6a4a34',
+    barkStyle: 'lodgepole_scaly',
+    heartwoodColor: '#e2b56e',
+    sapwoodColor: '#f6ead0',
+    foliageColors: ['#6a8a38', '#7c9a44', '#5c7a30', '#8aaa50'],
+    woodDensity: 0.86,
+    timberValuePerMeter: 48,
+    heightRange: [16, 28],
+    radiusRatio: 0.02,
+    buttressFlare: 1.12,
+    crownShape: 'lodgepole_column',
   },
 
   chokecherry: {

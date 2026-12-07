@@ -105,11 +105,39 @@
       "arm": "assets/textures/ponderosa_pine_bark/arm.webp",
       "source": "Generated + Delighted PBR Extractor"
     },
+    "lodgepole_pine_bark": {
+      "diff": "assets/textures/lodgepole_pine_bark/diff.webp",
+      "diff1k": "assets/textures/lodgepole_pine_bark/diff_1k.webp",
+      "nor": "assets/textures/lodgepole_pine_bark/nor.webp",
+      "arm": "assets/textures/lodgepole_pine_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
     "aspen_bark": {
       "diff": "assets/textures/aspen_bark/diff.webp",
       "diff1k": "assets/textures/aspen_bark/diff_1k.webp",
       "nor": "assets/textures/aspen_bark/nor.webp",
       "arm": "assets/textures/aspen_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
+    "black_cottonwood_bark": {
+      "diff": "assets/textures/black_cottonwood_bark/diff.webp",
+      "diff1k": "assets/textures/black_cottonwood_bark/diff_1k.webp",
+      "nor": "assets/textures/black_cottonwood_bark/nor.webp",
+      "arm": "assets/textures/black_cottonwood_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
+    "green_ash_bark": {
+      "diff": "assets/textures/green_ash_bark/diff.webp",
+      "diff1k": "assets/textures/green_ash_bark/diff_1k.webp",
+      "nor": "assets/textures/green_ash_bark/nor.webp",
+      "arm": "assets/textures/green_ash_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
+    "crabapple_bark": {
+      "diff": "assets/textures/crabapple_bark/diff.webp",
+      "diff1k": "assets/textures/crabapple_bark/diff_1k.webp",
+      "nor": "assets/textures/crabapple_bark/nor.webp",
+      "arm": "assets/textures/crabapple_bark/arm.webp",
       "source": "Generated + Delighted PBR Extractor"
     },
     "swedish_columnar_aspen_bark": {
