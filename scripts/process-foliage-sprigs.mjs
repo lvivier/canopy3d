@@ -36,6 +36,8 @@ const SPRIGS = [
   { id: 'western_larch_autumn', src: 'sprig-western-larch-autumn.jpg', key: 'cyan', normalStrength: 1.45 },
   { id: 'blue_spruce', src: 'sprig-blue-spruce.jpg', key: 'magenta', normalStrength: 1.9 },
   { id: 'engelmann_spruce', src: 'sprig-engelmann-spruce.jpg', key: 'magenta', normalStrength: 1.85 },
+  { id: 'black_spruce', src: 'sprig-black-spruce.jpg', key: 'magenta', normalStrength: 1.8 },
+  { id: 'norfolk_island_pine', src: 'sprig-norfolk-island-pine.jpg', key: 'magenta', normalStrength: 1.6 },
   { id: 'western_white_pine', src: 'sprig-western-white-pine.jpg', key: 'magenta', normalStrength: 1.55 },
   { id: 'lodgepole_pine', src: 'sprig-lodgepole-pine.jpg', key: 'magenta', normalStrength: 1.7 },
   // Group 3 — PNW Native Hardwoods
@@ -55,6 +57,8 @@ const SPRIGS = [
   { id: 'black_cottonwood_autumn', src: 'sprig-black-cottonwood-autumn.jpg', key: 'cyan', normalStrength: 1.4, preserveWhite: true },
   { id: 'green_ash', src: 'sprig-green-ash.jpg', key: 'magenta', normalStrength: 1.45 },
   { id: 'green_ash_autumn', src: 'sprig-green-ash-autumn.jpg', key: 'cyan', normalStrength: 1.45 },
+  { id: 'japanese_elm', src: 'sprig-japanese-elm.jpg', key: 'magenta', normalStrength: 1.45 },
+  { id: 'japanese_elm_autumn', src: 'sprig-japanese-elm-autumn.jpg', key: 'cyan', normalStrength: 1.45 },
   { id: 'trembling_aspen', src: 'sprig-trembling-aspen.jpg', key: 'magenta', normalStrength: 1.3 },
   { id: 'trembling_aspen_autumn', src: 'sprig-trembling-aspen-autumn.jpg', key: 'cyan', normalStrength: 1.3 },
   { id: 'swedish_columnar_aspen', src: 'sprig-swedish-columnar-aspen.jpg', key: 'magenta', normalStrength: 1.35 },
@@ -79,6 +83,8 @@ const SPRIGS = [
   { id: 'windmill_palm_dead', src: 'sprig-windmill-palm-dead.jpg', key: 'cyan', normalStrength: 1.85 },
   { id: 'weeping_birch', src: 'sprig-weeping-birch.jpg', key: 'magenta', normalStrength: 1.35 },
   { id: 'weeping_birch_autumn', src: 'sprig-weeping-birch-autumn.jpg', key: 'cyan', normalStrength: 1.35 },
+  { id: 'paper_birch', src: 'sprig-paper-birch.jpg', key: 'magenta', normalStrength: 1.45 },
+  { id: 'paper_birch_autumn', src: 'sprig-paper-birch-autumn.jpg', key: 'cyan', normalStrength: 1.45 },
   { id: 'weeping_willow_autumn', src: 'sprig-weeping-willow-autumn.jpg', key: 'cyan', normalStrength: 1.45 },
   { id: 'japanese_maple_autumn', src: 'sprig-japanese-maple-autumn.jpg', key: 'cyan', normalStrength: 1.35 },
   // Ground Cover Undergrowth & Wildflowers

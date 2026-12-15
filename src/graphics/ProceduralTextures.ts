@@ -587,6 +587,27 @@ class TextureCache {
         bctx.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
         bctx.fill();
       }
+    } else if (spec.barkStyle === 'elm_ridge') {
+      // Japanese elm: gray-brown corky ridges that interlace into shallow vertical furrows
+      for (let i = 0; i < 46; i++) {
+        const x = (i / 46) * size + (rand() - 0.5) * 8;
+        ctx.strokeStyle = rand() > 0.45 ? spec.barkSecondary : '#2a2622';
+        ctx.lineWidth = 5 + rand() * 7;
+        ctx.beginPath();
+        let cx = x;
+        ctx.moveTo(cx, 0);
+        for (let y = 0; y <= size; y += 36) {
+          cx += (rand() - 0.5) * 18;
+          ctx.lineTo(cx, y);
+        }
+        ctx.stroke();
+        bctx.strokeStyle = '#3a3a3a';
+        bctx.lineWidth = 4;
+        bctx.beginPath();
+        bctx.moveTo(x, 0);
+        bctx.lineTo(cx, size);
+        bctx.stroke();
+      }
     } else if (spec.barkStyle === 'cherry_lenticel') {
       // Chokecherry: smooth dark mahogany-brown bark with crisp pale horizontal lenticel stripes
       for (let i = 0; i < 120; i++) {

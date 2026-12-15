@@ -31,6 +31,8 @@ const POLYHAVEN_IDS = [
 const CUSTOM_TILES = [
   { id: 'sitka_spruce_bark', src: 'sitka-spruce-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'engelmann_spruce_bark', src: 'engelmann-spruce-bark.jpg', mode: 'fissured_bark', seamless: true },
+  { id: 'black_spruce_bark', src: 'black-spruce-bark.jpg', mode: 'fissured_bark', seamless: true },
+  { id: 'norfolk_island_pine_bark', src: 'norfolk-island-pine-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'arbutus_bark', src: 'arbutus-bark.jpg', mode: 'peeling_arbutus', seamless: true },
   { id: 'ponderosa_pine_bark', src: 'ponderosa-pine-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'lodgepole_pine_bark', src: 'lodgepole-pine-bark.jpg', mode: 'fissured_bark', seamless: true },
@@ -38,11 +40,13 @@ const CUSTOM_TILES = [
   { id: 'black_cottonwood_bark', src: 'black-cottonwood-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'green_ash_bark', src: 'green-ash-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'crabapple_bark', src: 'crabapple-bark.jpg', mode: 'fissured_bark', seamless: true },
+  { id: 'japanese_elm_bark', src: 'japanese-elm-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'swedish_columnar_aspen_bark', src: 'swedish-columnar-aspen-bark.jpg', mode: 'aspen_eye', seamless: true },
   { id: 'windmill_palm_bark', src: 'windmill-palm-bark.jpg', mode: 'fissured_bark', seamless: true, brighten: 1.62 },
   { id: 'giant_sequoia_bark', src: 'giant-sequoia-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'yellow_cedar_bark', src: 'yellow-cedar-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'weeping_birch_bark', src: 'weeping-birch-bark.jpg', mode: 'aspen_eye', seamless: true },
+  { id: 'paper_birch_bark', src: 'paper-birch-bark.jpg', mode: 'aspen_eye', seamless: true },
   { id: 'california_red_oak_bark', src: 'california-red-oak-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'sawn_end_grain', src: 'sawn-end-grain.jpg', mode: 'end_grain', seamless: false },
 ];

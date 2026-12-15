@@ -11,6 +11,8 @@ export type BotanicalSprigId =
   | 'weeping_willow_autumn'
   | 'weeping_birch'
   | 'weeping_birch_autumn'
+  | 'paper_birch'
+  | 'paper_birch_autumn'
   | 'deadwood'
   | 'deadwood_conifer'
   // Group 1 — Coastal Conifers
@@ -26,6 +28,8 @@ export type BotanicalSprigId =
   | 'western_larch_autumn'
   | 'blue_spruce'
   | 'engelmann_spruce'
+  | 'black_spruce'
+  | 'norfolk_island_pine'
   | 'western_white_pine'
   | 'lodgepole_pine'
   // Group 3 — PNW Native Hardwoods
@@ -45,6 +49,8 @@ export type BotanicalSprigId =
   | 'black_cottonwood_autumn'
   | 'green_ash'
   | 'green_ash_autumn'
+  | 'japanese_elm'
+  | 'japanese_elm_autumn'
   | 'trembling_aspen'
   | 'trembling_aspen_autumn'
   | 'swedish_columnar_aspen'
@@ -411,6 +417,51 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
       crossCountHigh: 6,
     },
   },
+  black_spruce: {
+    id: 'black_spruce',
+    anchor: 'bottom',
+    roughness: 0.78,
+    normalScale: 0.72,
+    sssStrength: 0.18,
+    flutterScale: 0.36,
+    alphaTest: 0.38,
+    twigColor: '#4a3c30',
+    // Short blunt blue-green black spruce needles, held close to the photograph
+    tintPalette: ['#8ea898', '#7f9b8a', '#9bb5a4', '#738f7e', '#86a090'],
+    coniferHabit: {
+      // Narrow club: short needles packed on slightly drooping branchlets
+      pitchLow: 0.08,
+      pitchHigh: -0.16,
+      archLow: 0.04,
+      archHigh: -0.08,
+      twigLiftLow: -0.08,
+      twigLiftHigh: 0.04,
+      cardScale: 0.78,
+      crossCountHigh: 8,
+    },
+  },
+  norfolk_island_pine: {
+    id: 'norfolk_island_pine',
+    anchor: 'bottom',
+    roughness: 0.7,
+    normalScale: 0.48,
+    sssStrength: 0.2,
+    flutterScale: 0.28,
+    alphaTest: 0.36,
+    twigColor: '#6a5a48',
+    // Bright awl-leaved combs. The photograph is already the green; keep the multiply close to it.
+    tintPalette: ['#d5e6cc', '#c9dec0', '#e0eed6', '#bdd4b4', '#d0e4c8'],
+    coniferHabit: {
+      pitchLow: -0.08,
+      pitchHigh: -0.22,
+      archLow: 0.02,
+      archHigh: 0.04,
+      twigLiftLow: 0.04,
+      twigLiftHigh: 0.1,
+      cardScale: 1.05,
+      crossCountHigh: 2,
+    },
+  },
   western_white_pine: {
     id: 'western_white_pine',
     anchor: 'bottom',
@@ -663,6 +714,29 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
       topPitchMax: -0.42,
       cardScale: 0.7,
       archDroop: 0.08,
+      tierSpread: 0.22,
+    },
+  },
+  japanese_elm: {
+    id: 'japanese_elm',
+    anchor: 'bottom',
+    roughness: 0.72,
+    normalScale: 0.52,
+    sssStrength: 0.3,
+    flutterScale: 0.9,
+    alphaTest: 0.36,
+    twigColor: '#5c4a3c',
+    // Dark double-toothed elm leaves. Clear yellow lives on japanese_elm_autumn.
+    tintPalette: ['#b4c8a4', '#a6bc96', '#c2d2b4', '#98b088', '#b8c8a8'],
+    broadleafHabit: {
+      horizCountHigh: 14,
+      topCountHigh: 8,
+      pitchMin: -0.2,
+      pitchMax: 0.16,
+      topPitchMin: -0.88,
+      topPitchMax: -0.42,
+      cardScale: 0.62,
+      archDroop: 0.1,
       tierSpread: 0.22,
     },
   },
@@ -981,6 +1055,29 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
     // Rich butter-gold & sunlit amber autumn weeping birch curtains
     tintPalette: ['#ffe89a', '#f7d56e', '#ffdf82', '#ecc454', '#fae08c'],
   },
+  paper_birch: {
+    id: 'paper_birch',
+    anchor: 'bottom',
+    roughness: 0.7,
+    normalScale: 0.5,
+    sssStrength: 0.3,
+    flutterScale: 1.15,
+    alphaTest: 0.36,
+    twigColor: '#6a5344',
+    // Medium-green triangular leaves. Clear yellow lives on paper_birch_autumn.
+    tintPalette: ['#c5d6a8', '#b4c896', '#d2e2b8', '#a8bc88', '#c8d8b0'],
+    broadleafHabit: {
+      horizCountHigh: 14,
+      topCountHigh: 8,
+      pitchMin: -0.22,
+      pitchMax: 0.16,
+      topPitchMin: -0.88,
+      topPitchMax: -0.42,
+      cardScale: 0.72,
+      archDroop: 0.08,
+      tierSpread: 0.22,
+    },
+  },
   deadwood: {
     id: 'deadwood',
     anchor: 'bottom',
@@ -1072,6 +1169,8 @@ export const SPRIG_CONFIGS: Record<BotanicalSprigId, SprigAssetConfig> = {
   white_poplar_autumn: autumnFrom(SPRIG_BASE.white_poplar, 'white_poplar_autumn', ['#f4e4a4', '#efe8dc', '#f8d878', '#e6e0d4', '#f2d060']),
   black_cottonwood_autumn: autumnFrom(SPRIG_BASE.black_cottonwood, 'black_cottonwood_autumn', ['#f0d45c', '#efe8d8', '#f6e070', '#e4c848', '#f8e898']),
   green_ash_autumn: autumnFrom(SPRIG_BASE.green_ash, 'green_ash_autumn', ['#e8c24a', '#f0d060', '#dcb43c', '#f4dc78', '#c9a030']),
+  japanese_elm_autumn: autumnFrom(SPRIG_BASE.japanese_elm, 'japanese_elm_autumn', ['#e8c24a', '#f0d060', '#dcb43c', '#f6e070', '#c9a030']),
+  paper_birch_autumn: autumnFrom(SPRIG_BASE.paper_birch, 'paper_birch_autumn', ['#f0d45c', '#f6e070', '#e8c848', '#f8e898', '#e4c040']),
   garry_oak_autumn: autumnFrom(SPRIG_BASE.garry_oak, 'garry_oak_autumn', ['#c4843c', '#a86830', '#d4a050', '#8a5428', '#e0b868']),
   chokecherry_autumn: autumnFrom(SPRIG_BASE.chokecherry, 'chokecherry_autumn', ['#e25828', '#d43c22', '#f07838', '#c03018', '#e88840']),
   trembling_aspen_autumn: autumnFrom(SPRIG_BASE.trembling_aspen, 'trembling_aspen_autumn', ['#f0d68c', '#e6c87a', '#f6df98', '#dab96b', '#ecd084']),
@@ -1086,6 +1185,7 @@ const AUTUMN_SPRIG: Partial<Record<SpeciesId, BotanicalSprigId>> = {
   red_alder: 'red_alder_autumn',
   weeping_willow: 'weeping_willow_autumn',
   weeping_birch: 'weeping_birch_autumn',
+  paper_birch: 'paper_birch_autumn',
   japanese_maple: 'japanese_maple_autumn',
   lilac: 'lilac_autumn',
   crabapple: 'crabapple_autumn',
@@ -1093,6 +1193,7 @@ const AUTUMN_SPRIG: Partial<Record<SpeciesId, BotanicalSprigId>> = {
   white_poplar: 'white_poplar_autumn',
   black_cottonwood: 'black_cottonwood_autumn',
   green_ash: 'green_ash_autumn',
+  japanese_elm: 'japanese_elm_autumn',
   garry_oak: 'garry_oak_autumn',
   chokecherry: 'chokecherry_autumn',
   trembling_aspen: 'trembling_aspen_autumn',
@@ -1724,6 +1825,34 @@ export function buildBotanicalFoliageCluster(
         aoMax: 1.1,
         tint: pickTint(),
         normalTransferWeight: 0.72,
+      });
+    }
+  } else if (ctx.speciesId === 'norfolk_island_pine') {
+    // Each card is one comb. Stand them up so the awls read from the side, in a shallow fan.
+    const cs = cfg.coniferHabit?.cardScale ?? 1.05;
+    const fans = [
+      { yaw: baseYaw, pitch: -0.78 },
+      { yaw: baseYaw - 0.42, pitch: -0.66 },
+      { yaw: baseYaw + 0.42, pitch: -0.66 },
+    ];
+    for (const fan of fans) {
+      appendCurvedSprigCard(cardBuf, {
+        origin: new THREE.Vector3(0, scale * 0.02, 0),
+        yaw: fan.yaw,
+        pitch: fan.pitch,
+        roll: (rand() - 0.5) * 0.08,
+        width: scale * cs * 0.52,
+        length: scale * cs * 1.2,
+        archDroop: scale * 0.03,
+        cupDepth: scale * 0.04,
+        flipU: rand() < 0.5,
+        anchor: 'bottom',
+        aoCenter,
+        aoRadius: scale * 1.6,
+        aoMin: 0.7,
+        aoMax: 1.04,
+        tint: pickTint(),
+        normalTransferWeight: 0.55,
       });
     }
   } else if (cfg.coniferHabit) {

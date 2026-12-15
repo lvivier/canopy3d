@@ -91,6 +91,20 @@
       "arm": "assets/textures/engelmann_spruce_bark/arm.webp",
       "source": "Generated + Delighted PBR Extractor"
     },
+    "black_spruce_bark": {
+      "diff": "assets/textures/black_spruce_bark/diff.webp",
+      "diff1k": "assets/textures/black_spruce_bark/diff_1k.webp",
+      "nor": "assets/textures/black_spruce_bark/nor.webp",
+      "arm": "assets/textures/black_spruce_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
+    "norfolk_island_pine_bark": {
+      "diff": "assets/textures/norfolk_island_pine_bark/diff.webp",
+      "diff1k": "assets/textures/norfolk_island_pine_bark/diff_1k.webp",
+      "nor": "assets/textures/norfolk_island_pine_bark/nor.webp",
+      "arm": "assets/textures/norfolk_island_pine_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
     "arbutus_bark": {
       "diff": "assets/textures/arbutus_bark/diff.webp",
       "diff1k": "assets/textures/arbutus_bark/diff_1k.webp",
@@ -140,6 +154,13 @@
       "arm": "assets/textures/crabapple_bark/arm.webp",
       "source": "Generated + Delighted PBR Extractor"
     },
+    "japanese_elm_bark": {
+      "diff": "assets/textures/japanese_elm_bark/diff.webp",
+      "diff1k": "assets/textures/japanese_elm_bark/diff_1k.webp",
+      "nor": "assets/textures/japanese_elm_bark/nor.webp",
+      "arm": "assets/textures/japanese_elm_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
     "swedish_columnar_aspen_bark": {
       "diff": "assets/textures/swedish_columnar_aspen_bark/diff.webp",
       "diff1k": "assets/textures/swedish_columnar_aspen_bark/diff_1k.webp",
@@ -173,6 +194,13 @@
       "diff1k": "assets/textures/weeping_birch_bark/diff_1k.webp",
       "nor": "assets/textures/weeping_birch_bark/nor.webp",
       "arm": "assets/textures/weeping_birch_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
+    "paper_birch_bark": {
+      "diff": "assets/textures/paper_birch_bark/diff.webp",
+      "diff1k": "assets/textures/paper_birch_bark/diff_1k.webp",
+      "nor": "assets/textures/paper_birch_bark/nor.webp",
+      "arm": "assets/textures/paper_birch_bark/arm.webp",
       "source": "Generated + Delighted PBR Extractor"
     },
     "california_red_oak_bark": {

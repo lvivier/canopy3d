@@ -187,6 +187,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     crownShape: 'weeping_birch_cascade',
   },
 
+  paper_birch: {
+    id: 'paper_birch',
+    name: 'Paper Birch',
+    latinName: 'Betula papyrifera',
+    category: 'deciduous',
+    description:
+      'Upright interior birch with chalk-white bark that peels in thin sheets, triangular double-toothed leaves, and a crown that turns clear yellow in autumn.',
+    arboristTip:
+      'Thin bark and narrow forks split. The wood pops, so leave a thick hinge and clear the lean before the back cut.',
+    barkPrimary: '#f3f1ea',
+    barkSecondary: '#2a2826',
+    barkStyle: 'birch_peeling_white',
+    heartwoodColor: '#e2cda4',
+    sapwoodColor: '#f7f0e2',
+    foliageColors: ['#5a8a38', '#6e9a44', '#4a762e', '#c6d6a4'],
+    woodDensity: 1.02,
+    timberValuePerMeter: 40,
+    heightRange: [12, 20],
+    radiusRatio: 0.022,
+    buttressFlare: 1.12,
+    crownShape: 'oval_upright',
+  },
+
   weeping_willow: {
     id: 'weeping_willow',
     name: 'Weeping Willow',
@@ -369,6 +392,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     radiusRatio: 0.026,
     buttressFlare: 1.18,
     crownShape: 'oval_upright',
+  },
+
+  japanese_elm: {
+    id: 'japanese_elm',
+    name: 'Japanese Elm',
+    latinName: 'Ulmus davidiana var. japonica',
+    category: 'deciduous',
+    description:
+      'Prairie boulevard elm with a straight gray bole of interlacing ridges, a vase of ascending limbs, and simple double-toothed leaves that turn clear yellow in autumn.',
+    arboristTip:
+      'Interlocking grain saws slow, and the vase crown side-pulls over the street. Leave a thick hinge and clear the sidewalk side before the back cut.',
+    barkPrimary: '#6e675f',
+    barkSecondary: '#3e3832',
+    barkStyle: 'elm_ridge',
+    heartwoodColor: '#c4a07a',
+    sapwoodColor: '#f2e6d2',
+    foliageColors: ['#3a6230', '#466e38', '#2e5228', '#c8d4a4'],
+    woodDensity: 1.18,
+    timberValuePerMeter: 36,
+    heightRange: [12, 18],
+    radiusRatio: 0.026,
+    buttressFlare: 1.22,
+    crownShape: 'elm_vase',
   },
 
   arbutus: {
@@ -622,6 +668,52 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     radiusRatio: 0.024,
     buttressFlare: 1.18,
     crownShape: 'engelmann_spire',
+  },
+
+  black_spruce: {
+    id: 'black_spruce',
+    name: 'Black Spruce',
+    latinName: 'Picea mariana',
+    category: 'conifer',
+    description:
+      'Narrow bog spruce of the boreal forest, with a slim gray bole of thin dark scales, short blunt blue-green needles, and a club-shaped crown.',
+    arboristTip:
+      'Light spruce saws fast, and the skinny crown still levers on a soft muskeg edge. Clear the dead lower skirt before the back cut.',
+    barkPrimary: '#5c534c',
+    barkSecondary: '#3a342e',
+    barkStyle: 'scaly',
+    heartwoodColor: '#e6d2b0',
+    sapwoodColor: '#f6efe0',
+    foliageColors: ['#2a4a3c', '#345848', '#243e34', '#3d6250'],
+    woodDensity: 0.78,
+    timberValuePerMeter: 36,
+    heightRange: [8, 16],
+    radiusRatio: 0.018,
+    buttressFlare: 1.08,
+    crownShape: 'black_spruce_club',
+  },
+
+  norfolk_island_pine: {
+    id: 'norfolk_island_pine',
+    name: 'Norfolk Island Pine',
+    latinName: 'Araucaria heterophylla',
+    category: 'conifer',
+    description:
+      'Young formal araucaria of mild coastal gardens, with a straight gray stem and flat whorls of bright green awl-leaved combs.',
+    arboristTip:
+      'Soft light wood saws fast. The stiff horizontal whorls side-pull over the path, so clear the lowest tier before the back cut.',
+    barkPrimary: '#8a8178',
+    barkSecondary: '#5c554e',
+    barkStyle: 'scaly',
+    heartwoodColor: '#e7d3b2',
+    sapwoodColor: '#f6efe2',
+    foliageColors: ['#3d7a45', '#4e8c52', '#2f6838', '#6aa86a'],
+    woodDensity: 0.74,
+    timberValuePerMeter: 24,
+    heightRange: [6, 11],
+    radiusRatio: 0.02,
+    buttressFlare: 1.05,
+    crownShape: 'norfolk_tier',
   },
 
   western_white_pine: {

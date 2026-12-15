@@ -10,6 +10,8 @@ export type PbrTextureId =
   | 'bark_brown_01'
   | 'sitka_spruce_bark'
   | 'engelmann_spruce_bark'
+  | 'black_spruce_bark'
+  | 'norfolk_island_pine_bark'
   | 'arbutus_bark'
   | 'ponderosa_pine_bark'
   | 'lodgepole_pine_bark'
@@ -17,8 +19,10 @@ export type PbrTextureId =
   | 'black_cottonwood_bark'
   | 'green_ash_bark'
   | 'crabapple_bark'
+  | 'japanese_elm_bark'
   | 'swedish_columnar_aspen_bark'
   | 'weeping_birch_bark'
+  | 'paper_birch_bark'
   | 'california_red_oak_bark'
   | 'windmill_palm_bark'
   | 'giant_sequoia_bark'
@@ -202,6 +206,16 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     mossAffinity: 0.16,
     wetSheen: 0.48,
   },
+  japanese_elm: {
+    textureId: 'japanese_elm_bark',
+    tint: '#ffffff',
+    normalScale: 1.3,
+    roughness: 0.92,
+    aoIntensity: 0.74,
+    metersPerTileV: 1.35,
+    mossAffinity: 0.18,
+    wetSheen: 0.46,
+  },
   weeping_birch: {
     textureId: 'weeping_birch_bark',
     tint: '#ffffff',
@@ -211,6 +225,16 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     metersPerTileV: 1.55,
     mossAffinity: 0.06,
     wetSheen: 0.76,
+  },
+  paper_birch: {
+    textureId: 'paper_birch_bark',
+    tint: '#ffffff',
+    normalScale: 1.05,
+    roughness: 0.82,
+    aoIntensity: 0.55,
+    metersPerTileV: 1.4,
+    mossAffinity: 0.08,
+    wetSheen: 0.7,
   },
   arbutus: {
     textureId: 'arbutus_bark',
@@ -321,6 +345,26 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     metersPerTileV: 1.45,
     mossAffinity: 0.08,
     wetSheen: 0.48,
+  },
+  black_spruce: {
+    textureId: 'black_spruce_bark',
+    tint: '#ffffff',
+    normalScale: 1.3,
+    roughness: 0.94,
+    aoIntensity: 0.76,
+    metersPerTileV: 1.15,
+    mossAffinity: 0.22,
+    wetSheen: 0.5,
+  },
+  norfolk_island_pine: {
+    textureId: 'norfolk_island_pine_bark',
+    tint: '#ffffff',
+    normalScale: 1.15,
+    roughness: 0.9,
+    aoIntensity: 0.62,
+    metersPerTileV: 1.2,
+    mossAffinity: 0.1,
+    wetSheen: 0.42,
   },
   western_white_pine: {
     textureId: 'tree_bark_03',
