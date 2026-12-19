@@ -25,8 +25,11 @@ export type PbrTextureId =
   | 'paper_birch_bark'
   | 'california_red_oak_bark'
   | 'windmill_palm_bark'
+  | 'dragon_tree_bark'
+  | 'bottle_tree_bark'
   | 'giant_sequoia_bark'
   | 'yellow_cedar_bark'
+  | 'eastern_white_cedar_bark'
   | 'sawn_end_grain'
   | 'leaves_forest_ground'
   | 'grass_path_3'
@@ -85,6 +88,16 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     metersPerTileV: 1.85,
     mossAffinity: 0.52,
     wetSheen: 0.5,
+  },
+  eastern_white_cedar: {
+    textureId: 'eastern_white_cedar_bark',
+    tint: '#ffffff',
+    normalScale: 1.22,
+    roughness: 0.9,
+    aoIntensity: 0.68,
+    metersPerTileV: 1.7,
+    mossAffinity: 0.22,
+    wetSheen: 0.4,
   },
   sitka_spruce: {
     textureId: 'sitka_spruce_bark',
@@ -426,6 +439,26 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     mossAffinity: 0.14,
     wetSheen: 0.25,
   },
+  dragon_tree: {
+    textureId: 'dragon_tree_bark',
+    tint: '#ffffff',
+    normalScale: 1.12,
+    roughness: 0.88,
+    aoIntensity: 0.64,
+    metersPerTileV: 1.25,
+    mossAffinity: 0.02,
+    wetSheen: 0.35,
+  },
+  bottle_tree: {
+    textureId: 'bottle_tree_bark',
+    tint: '#ffffff',
+    normalScale: 0.88,
+    roughness: 0.68,
+    aoIntensity: 0.48,
+    metersPerTileV: 2.35,
+    mossAffinity: 0.01,
+    wetSheen: 0.55,
+  },
 };
 
 export interface TerrainPbrProfile {
@@ -518,6 +551,17 @@ export const SITE_TERRAIN_PROFILES: Record<SiteId, TerrainPbrProfile> = {
     macroColorA: '#b59d74',
     macroColorB: '#e0cfa3',
     slopeRockColor: '#a29b8b',
+  },
+  socotra_island: {
+    textureId: 'brown_mud_leaves_01',
+    tint: '#d8ba8e',
+    repeat: 44,
+    normalScale: 1.05,
+    roughness: 0.98,
+    aoIntensity: 0.68,
+    macroColorA: '#c2986b',
+    macroColorB: '#e6d2ad',
+    slopeRockColor: '#dcd2be',
   },
 };
 

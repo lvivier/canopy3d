@@ -254,6 +254,13 @@ export function getTerrainHeight(x: number, z: number, site: SiteId): number {
     const coveSlope = (-x * 0.14 - z * 0.15) * smooth;
     return Math.max(-6.5, smooth * (3.6 + ridgeNoise * 0.68) + coveSlope);
   }
+  if (site === 'socotra_island') {
+    // Arid Socotra karst limestone bench sloping into a turquoise Arabian Sea bay on +X/+Z,
+    // keeping inland rises gentle so the coastal limestone escarpment skybox towers cleanly above the ridge
+    const coveSlope = (-x * 0.14 - z * 0.15) * smooth;
+    const desertRise = smooth * (1.1 + ridgeNoise * 0.18);
+    return Math.max(-6.5, desertRise + coveSlope);
+  }
   if (site === 'kootenay_rockies') {
     // Rolling East Kootenay foothills: broad dry-grass hills rising around a level montane bench,
     // staying lower on the north-east vista side so the distant Rocky Mountain peaks shine through
@@ -285,6 +292,7 @@ const OCEAN_SHEETS: Partial<
 > = {
   storm_bluff: { x: 60, z: 65, width: 240, depth: 120, y: -4.5 },
   pacific_headland: { x: 55, z: 68, width: 260, depth: 150, y: -4.2 },
+  socotra_island: { x: 55, z: 68, width: 260, depth: 150, y: -4.2 },
 };
 
 /** True when a trunk planted here would stand in the cove. Dry bluffs above the sheet are land. */
@@ -352,15 +360,15 @@ function createSkyDome(
     }
   > = {
     sunny_morning: {
-      top: site === 'kootenay_rockies' ? '#2c6eb3' : '#3b7bb8',
-      mid: '#7fb3d5',
-      horizon: '#d8e9df',
+      top: site === 'socotra_island' ? '#1c6ac0' : site === 'kootenay_rockies' ? '#2c6eb3' : '#3b7bb8',
+      mid: site === 'socotra_island' ? '#6db4e0' : '#7fb3d5',
+      horizon: site === 'socotra_island' ? '#c6e4ee' : '#d8e9df',
       sun: '#fff4cf',
       sunPos: [45, 38, -32],
       sunGlow: 1.0,
-      fog: 0xcde0d8,
+      fog: site === 'socotra_island' ? 0xb4dce8 : 0xcde0d8,
       density: 0.0072,
-      cloudCover: site === 'kootenay_rockies' ? 0.24 : 0.36,
+      cloudCover: site === 'socotra_island' ? 0.14 : site === 'kootenay_rockies' ? 0.24 : 0.36,
       cloudTint: '#ffffff',
       cloudDark: '#a8c2d6',
     },
@@ -437,17 +445,26 @@ function createSkyDome(
     uCloudDark: { value: new THREE.Color(p.cloudDark) },
   };
 
-  const useRockiesPano = site === 'kootenay_rockies';
-  if (useRockiesPano) {
-    const pano = new THREE.TextureLoader().load('./assets/sky/kootenay_rockies.webp');
+  const useSkyPano = site === 'kootenay_rockies' || site === 'socotra_island';
+  if (useSkyPano) {
+    const panoFile = site === 'socotra_island' ? './assets/sky/socotra_island.webp' : './assets/sky/kootenay_rockies.webp';
+    const pano = new THREE.TextureLoader().load(panoFile);
     pano.wrapS = THREE.RepeatWrapping;
     pano.wrapT = THREE.ClampToEdgeWrapping;
     pano.flipY = true;
     pano.anisotropy = 8;
     uniforms.uPano = { value: pano };
-    uniforms.uPanoYaw = { value: 0.08 };
+    uniforms.uPanoYaw = { value: site === 'socotra_island' ? 0.165 : 0.08 };
+    uniforms.uPanoHorizon = { value: site === 'socotra_island' ? 0.255 : 0.36 };
     uniforms.uPanoHaze = {
-      value: weather === 'golden_hour' ? 0.4 : weather === 'sunny_morning' ? 0.28 : 0.7,
+      value:
+        weather === 'golden_hour'
+          ? 0.38
+          : weather === 'sunny_morning'
+            ? site === 'socotra_island'
+              ? 0.12
+              : 0.28
+            : 0.68,
     };
     const grade =
       weather === 'golden_hour'
@@ -542,21 +559,22 @@ function createSkyDome(
     `,
   });
 
-  if (useRockiesPano) {
+  if (useSkyPano) {
     skyMat.fragmentShader = `
       uniform sampler2D uPano;
       uniform vec3 uPanoGrade;
       uniform vec3 uHorizon;
       uniform float uPanoHaze;
       uniform float uPanoYaw;
+      uniform float uPanoHorizon;
       varying vec3 vWorldPos;
 
       void main() {
         vec3 dir = normalize(vWorldPos - cameraPosition);
         float yaw = atan(dir.z, dir.x);
         float u = fract(yaw * 0.15915494 + 0.5 + uPanoYaw);
-        // flipY is on, so v=1 is sky. Lift the ridgeline above the foothill ground.
-        float v = clamp(0.36 + dir.y * 0.72, 0.0, 1.0);
+        // flipY is on, so v=1 is sky. Align horizon to uPanoHorizon.
+        float v = clamp(uPanoHorizon + dir.y * 0.72, 0.0, 1.0);
         vec3 col = texture2D(uPano, vec2(u, v)).rgb * uPanoGrade;
         vec3 zenith = texture2D(uPano, vec2(u, 0.97)).rgb * uPanoGrade;
         col = mix(col, zenith, smoothstep(0.52, 0.84, dir.y));
@@ -568,7 +586,7 @@ function createSkyDome(
   }
 
   const skyMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(220, useRockiesPano ? 96 : 32, useRockiesPano ? 48 : 20),
+    new THREE.SphereGeometry(220, useSkyPano ? 96 : 32, useSkyPano ? 48 : 20),
     skyMat
   );
   return {
@@ -1111,16 +1129,17 @@ function buildProtectedSapling(
   const g = new THREE.Group();
   const rand = makeRng(seed);
   const spec = PNW_SPECIES[species] ?? PNW_SPECIES.western_red_cedar;
-  const resolved = spec.category === 'conifer' ? spec.id : 'western_red_cedar';
+  const isDragonSapling = species === 'dragon_tree';
+  const resolved = isDragonSapling ? 'dragon_tree' : spec.category === 'conifer' ? spec.id : 'western_red_cedar';
 
   const barkMat = new THREE.MeshStandardMaterial({
     color: spec.barkPrimary,
     roughness: 0.88,
     metalness: 0.02,
   });
-  const leaderH = 2.15 + rand() * 0.55;
+  const leaderH = isDragonSapling ? 1.15 + rand() * 0.25 : 2.15 + rand() * 0.55;
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.028, 0.075, leaderH, 8),
+    new THREE.CylinderGeometry(isDragonSapling ? 0.11 : 0.028, isDragonSapling ? 0.15 : 0.075, leaderH, 8),
     barkMat
   );
   trunk.position.y = leaderH * 0.5;
@@ -1128,8 +1147,19 @@ function buildProtectedSapling(
   trunk.receiveShadow = true;
   g.add(trunk);
 
-  const ctx = createTreeBotanicalContext(resolved, 'conifer', quality, barkMat, windUniforms);
-  if (ctx) {
+  const ctx = createTreeBotanicalContext(
+    resolved,
+    isDragonSapling ? 'deciduous' : 'conifer',
+    quality,
+    barkMat,
+    windUniforms
+  );
+  if (ctx && isDragonSapling) {
+    // Young Dracaena cinnabari grows as a single stout stub topped by a spiky sword-leaf rosette
+    const rosette = buildBotanicalFoliageCluster(ctx, 1.18, rand, false, new THREE.Vector3(0, 1, 0), 0.95);
+    rosette.position.y = leaderH - 0.04;
+    g.add(rosette);
+  } else if (ctx) {
     const whorls = 5;
     for (let w = 0; w < whorls; w++) {
       const t = w / (whorls - 1);
@@ -2346,8 +2376,9 @@ function buildOceanShore(
   sandGeo.setAttribute('aVergeAlpha', new THREE.Float32BufferAttribute(alphas, 1));
   sandGeo.setIndex(indices);
   sandGeo.computeVertexNormals();
+  const isSocotraShore = contract.site === 'socotra_island';
   const sandMat = new THREE.MeshStandardMaterial({
-    color: '#d9c7a4',
+    color: isSocotraShore ? '#f0e2c2' : '#d9c7a4',
     roughness: 0.94,
     vertexColors: true,
     polygonOffset: true,
@@ -2360,7 +2391,7 @@ function buildOceanShore(
   group.add(sand);
 
   const rockGeo = buildSculptedBoulderGeometry(0.22, quality === 'high' ? 2 : 1, 1);
-  const rockMat = createGroundedRockMat('#b7b3a6', quality, contract.site, contract.weather, 1, 1);
+  const rockMat = createGroundedRockMat(isSocotraShore ? '#e2d8c5' : '#b7b3a6', quality, contract.site, contract.weather, 1, 1);
   const rockCount = quality === 'high' ? 70 : 36;
   const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
   rocks.receiveShadow = true;
@@ -2392,18 +2423,20 @@ function buildOceanShore(
   rocks.instanceMatrix.needsUpdate = true;
   group.add(rocks);
 
-  const logGeo = new THREE.CylinderGeometry(0.08, 0.1, 1.6, 6);
-  logGeo.rotateZ(Math.PI / 2);
-  const logMat = createWoodPbrMat('#8a7a68', quality, 1, 2, 0.94);
-  for (let i = 4; i < shore.length - 4; i += Math.floor(shore.length / 5)) {
-    const p = shore[i]!;
-    if (path?.isOnTrail(p.x, p.z, 1.2)) continue;
-    const log = new THREE.Mesh(logGeo, logMat);
-    log.position.set(p.x, getTerrainHeight(p.x, p.z, contract.site) + 0.08, p.z);
-    log.rotation.y = rand() * Math.PI;
-    log.rotation.z = (rand() - 0.5) * 0.2;
-    log.receiveShadow = true;
-    group.add(log);
+  if (!isSocotraShore) {
+    const logGeo = new THREE.CylinderGeometry(0.08, 0.1, 1.6, 6);
+    logGeo.rotateZ(Math.PI / 2);
+    const logMat = createWoodPbrMat('#8a7a68', quality, 1, 2, 0.94);
+    for (let i = 4; i < shore.length - 4; i += Math.floor(shore.length / 5)) {
+      const p = shore[i]!;
+      if (path?.isOnTrail(p.x, p.z, 1.2)) continue;
+      const log = new THREE.Mesh(logGeo, logMat);
+      log.position.set(p.x, getTerrainHeight(p.x, p.z, contract.site) + 0.08, p.z);
+      log.rotation.y = rand() * Math.PI;
+      log.rotation.z = (rand() - 0.5) * 0.2;
+      log.receiveShadow = true;
+      group.add(log);
+    }
   }
 
   const grassGeo = buildBunchgrassGeometry();
@@ -2414,7 +2447,7 @@ function buildOceanShore(
     swayScale: 1.2,
     sssStrength: 0.14,
     baseAo: 0.58,
-    tint: '#e7efd8',
+    tint: isSocotraShore ? '#d8c594' : '#e7efd8',
   });
   const grassCount = quality === 'high' ? 48 : 24;
   const grass = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
@@ -2455,7 +2488,8 @@ export function buildEnvironment(
     createSkyDome(contract.weather, contract.site, quality);
   group.add(skyMesh);
   effectUpdaters.push((elapsed, windSpeed) => updateSky(elapsed, windSpeed));
-  const fogScale = contract.site === 'kootenay_rockies' ? 0.56 : 0.88;
+  const fogScale =
+    contract.site === 'socotra_island' ? 0.28 : contract.site === 'kootenay_rockies' ? 0.56 : 0.88;
   const effectiveFogDensity = fogDensity * fogScale;
   scene.fog = new THREE.FogExp2(fogColor, effectiveFogDensity);
   scene.background = new THREE.Color(fogColor);
@@ -2464,12 +2498,13 @@ export function buildEnvironment(
   // On High detail, HDRI PMREM environment lighting supplies nuanced sky/ground bounce, so we
   // gently taper hemi fill so direct sun shadows keep dramatic AAA contrast!
   const hemiScale = quality === 'high' ? 0.72 : 1.0;
+  const isSocotraSite = contract.site === 'socotra_island';
   const hemiColors: Record<WeatherId, [number, number, number]> = {
-    sunny_morning: [0xd4ecff, 0x4f6e3f, 1.25],
-    misty_fog: [0xdbe7ea, 0x4b6346, 1.3],
-    light_rain: [0xb8ccd2, 0x3b523e, 1.18],
-    golden_hour: [0xffe3bd, 0x5c633b, 1.18],
-    coastal_gale: [0xb4cad6, 0x3e543f, 1.2],
+    sunny_morning: [0xd4ecff, isSocotraSite ? 0xab8f68 : 0x4f6e3f, isSocotraSite ? 1.32 : 1.25],
+    misty_fog: [0xdbe7ea, isSocotraSite ? 0x998468 : 0x4b6346, 1.3],
+    light_rain: [0xb8ccd2, isSocotraSite ? 0x85755e : 0x3b523e, 1.18],
+    golden_hour: [0xffe3bd, isSocotraSite ? 0xb48c5e : 0x5c633b, 1.18],
+    coastal_gale: [0xb4cad6, isSocotraSite ? 0x8c7b63 : 0x3e543f, 1.2],
   };
   const [skyCol, groundCol, hemiInt] = hemiColors[contract.weather];
   const hemiLight = new THREE.HemisphereLight(skyCol, groundCol, hemiInt * hemiScale);
@@ -2561,7 +2596,10 @@ export function buildEnvironment(
   let coastalPath: CoastalPath | null = null;
   let waterMesh: THREE.Mesh | undefined;
   const makeWaterMat = (fallbackHex: string, opacity: number, roughness: number) => {
-    const oceanSite = contract.site === 'storm_bluff' || contract.site === 'pacific_headland';
+    const oceanSite =
+      contract.site === 'storm_bluff' ||
+      contract.site === 'pacific_headland' ||
+      contract.site === 'socotra_island';
     if (quality === 'high' || oceanSite) {
       const animWater = createWaterShaderMaterial({
         site: contract.site,
@@ -3305,6 +3343,66 @@ export function buildEnvironment(
     bench.position.set(17.2, getTerrainHeight(17.2, 12.6, contract.site), 12.6);
     bench.rotation.y = 0.82;
     group.add(bench);
+  } else if (contract.site === 'socotra_island') {
+    // 1) Turquoise Arabian Sea bay stretching out below the arid limestone bluff
+    const sheet = OCEAN_SHEETS.socotra_island!;
+    const oceanMat = makeWaterMat('#218b98', 1.0, 0.16);
+    const oceanGeo = new THREE.PlaneGeometry(
+      sheet.width,
+      sheet.depth,
+      quality === 'high' ? 80 : 32,
+      quality === 'high' ? 48 : 18
+    );
+    stampOceanShoreDepth(oceanGeo, sheet, contract.site);
+    waterMesh = new THREE.Mesh(oceanGeo, oceanMat);
+    waterMesh.rotation.x = -Math.PI / 2;
+    waterMesh.position.set(sheet.x, sheet.y, sheet.z);
+    group.add(waterMesh);
+
+    // 2) Sun-bleached Socotra karst limestone ledges & eroded plateau slabs around the rim
+    const outcropGeos = [
+      buildSculptedBoulderGeometry(1.95, quality === 'high' ? 2 : 1, 0),
+      buildSculptedBoulderGeometry(1.95, quality === 'high' ? 2 : 1, 2),
+    ];
+    const outcropMat = createGroundedRockMat('#e2d9c6', quality, contract.site, contract.weather, 2, 2);
+    const outcropSpots: Array<[number, number, number, number]> = [
+      [22.0, 14.0, 2.2, 0.72],
+      [17.5, 22.5, 2.6, 0.85],
+      [8.5, 24.0, 2.1, 0.65],
+      [25.5, 3.0, 2.3, 0.78],
+      [-21.0, -15.5, 2.5, 0.92],
+      [-24.0, 6.5, 2.2, 0.75],
+      [12.0, -23.5, 2.7, 0.95],
+      [-5.5, 26.5, 2.0, 0.70],
+    ];
+    for (let oi = 0; oi < outcropSpots.length; oi++) {
+      const [ox, oz, sx, sy] = outcropSpots[oi]!;
+      const rock = new THREE.Mesh(outcropGeos[oi % outcropGeos.length], outcropMat);
+      const oy = getTerrainHeight(ox, oz, contract.site);
+      rock.position.set(ox, oy + sy * 0.16, oz);
+      rock.scale.set(sx, sy, sx * (0.72 + rand() * 0.38));
+      rock.rotation.set((rand() - 0.5) * 0.1, rand() * Math.PI * 2, (rand() - 0.5) * 0.1);
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      group.add(rock);
+    }
+
+    // 3) Sun-baked ochre limestone footpath winding across the plateau toward the turquoise bay
+    coastalPath = buildCoastalFootpath(group, contract, quality, rand, isWetWeather, {
+      controls: [
+        [-28, 14.2],
+        [-13, 15.8],
+        [1, 14.2],
+        [12, 11.4],
+        [20, 9.2],
+        [27, 13.0],
+        [32.5, 20.5],
+        [36.5, 30.5],
+      ],
+      bankY: -2.45,
+      posts: false,
+      surfaceTint: isWetWeather ? '#b59c78' : '#d8bf94',
+    });
   } else if (contract.site === 'kootenay_rockies') {
     // The snow range lives on the sky panorama. The long cabin track is the bench path.
 
@@ -3452,23 +3550,25 @@ export function buildEnvironment(
   // 6. Instanced Botanical Ground Cover (Alpha-tested curved foliage sprigs with GPU wind sway & SSS)
   const densityMult = quality === 'high' ? 1.45 : 1.0;
   const isRockies = contract.site === 'kootenay_rockies';
+  const isSocotra = contract.site === 'socotra_island';
+  const isAridGrass = isRockies || isSocotra;
   const riparianReserve = contract.site === 'misty_creek' ? Math.round(58 * densityMult) : 0;
-  const baseFernCount = Math.round((isRockies ? 340 : 280) * densityMult);
+  const baseFernCount = Math.round((isSocotra ? 115 : isRockies ? 340 : 280) * densityMult);
   const fernCount = baseFernCount + riparianReserve;
   const autumnGround = contract.season === 'autumn';
-  const fernFrondGeo = isRockies ? buildBunchgrassGeometry() : buildSwordFernGeometry();
+  const fernFrondGeo = isAridGrass ? buildBunchgrassGeometry() : buildSwordFernGeometry();
   const fernMat = createGroundCoverMaterial(
-    isRockies ? (autumnGround ? 'ground_bunchgrass_autumn' : 'ground_bunchgrass') : 'ground_sword_fern',
+    isAridGrass ? (autumnGround || isSocotra ? 'ground_bunchgrass_autumn' : 'ground_bunchgrass') : 'ground_sword_fern',
     quality,
     groundWindUniforms,
     {
-      roughness: isRockies ? 0.86 : 0.70,
-      normalScale: isRockies ? 0.52 : 0.64,
-      alphaTest: isRockies ? 0.32 : 0.34,
-      swayScale: isRockies ? 1.15 : 0.88,
-      sssStrength: isRockies ? 0.16 : 0.44,
-      baseAo: isRockies ? 0.60 : 0.68,
-      tint: isRockies ? (autumnGround ? '#e6d7a4' : '#c2b688') : '#e6f2dc',
+      roughness: isAridGrass ? 0.86 : 0.70,
+      normalScale: isAridGrass ? 0.52 : 0.64,
+      alphaTest: isAridGrass ? 0.32 : 0.34,
+      swayScale: isAridGrass ? 1.15 : 0.88,
+      sssStrength: isAridGrass ? 0.16 : 0.44,
+      baseAo: isAridGrass ? 0.60 : 0.68,
+      tint: isSocotra ? '#dcc896' : isRockies ? (autumnGround ? '#e6d7a4' : '#c2b688') : '#e6f2dc',
     }
   );
   const fernInst = new THREE.InstancedMesh(fernFrondGeo, fernMat, fernCount);
@@ -3514,10 +3614,10 @@ export function buildEnvironment(
     dummy.updateMatrix();
     fernInst.setMatrixAt(fIdx, dummy.matrix);
 
-    if (isRockies) {
+    if (isAridGrass) {
       // Sun-cured golden ochre & dusty sage bunchgrass variation (keeps straw richly colored without HDR blowout)
-      if (rand() > 0.34) {
-        fernColor.setHSL(0.11 + (rand() - 0.5) * 0.03, 0.32 + rand() * 0.16, 0.62 + rand() * 0.16);
+      if (isSocotra || rand() > 0.34) {
+        fernColor.setHSL(0.11 + (rand() - 0.5) * 0.03, 0.30 + rand() * 0.16, 0.64 + rand() * 0.16);
       } else {
         fernColor.setHSL(0.24 + (rand() - 0.5) * 0.04, 0.22 + rand() * 0.12, 0.56 + rand() * 0.15);
       }
@@ -3564,7 +3664,9 @@ export function buildEnvironment(
   group.add(fernInst);
 
   // 6a. One lead shrub per biome, with the overlaps the habitats actually share.
-  const shrubCount = Math.round((isRockies ? 78 : contract.site === 'coastal_town' ? 68 : 135) * densityMult);
+  const shrubCount = isSocotra
+    ? 0
+    : Math.round((isRockies ? 78 : contract.site === 'coastal_town' ? 68 : 135) * densityMult);
   const shrubGeo = buildSalalShrubGeometry();
   type ShrubKind = 'salal' | 'grape' | 'huckleberry' | 'snowberry' | 'currant';
   const shrubTexture: Record<ShrubKind, GroundCoverSprigId> = {
@@ -3656,7 +3758,7 @@ export function buildEnvironment(
   });
 
   // 6b. Rooted Botanical Wildflower Clumps (Oxeye daisies, lupines & buttercups on coast; Arrowleaf Balsamroot & mountain lupine in Rockies)
-  const flowerCount = Math.round((isRockies ? 115 : 95) * densityMult);
+  const flowerCount = isSocotra ? 0 : Math.round((isRockies ? 115 : 95) * densityMult);
   const flowerGeo = buildWildflowerClumpGeometry();
   const flowerMat = createGroundCoverMaterial(
     isRockies
@@ -3716,7 +3818,7 @@ export function buildEnvironment(
   const rockGeoA = buildSculptedBoulderGeometry(1.0, rockDetail, 0);
   const rockGeoB = buildSculptedBoulderGeometry(1.0, rockDetail, 1);
   const rockMat = createGroundedRockMat(
-    isRockies ? '#d2ccbe' : '#9ba499',
+    isSocotra ? '#e2d9c6' : isRockies ? '#d2ccbe' : '#9ba499',
     quality,
     contract.site,
     contract.weather,
@@ -3919,32 +4021,174 @@ export function buildEnvironment(
     };
   };
 
-  const bgTreeCount = Math.round((contract.site === 'kootenay_rockies' ? 115 : 195) * (quality === 'high' ? 1.25 : 1.0));
-  // Full-height tapered conifer trunk spine visible inside the translucent evergreen bough whorls!
-  const bgTrunkGeo = new THREE.CylinderGeometry(0.08, 0.46, 18.5, 6);
-  bgTrunkGeo.translate(0, 9.25, 0);
-  const bgBarkPbr = pbrAssets.getPbrSet('pine_bark', 'standard', { repeatX: 1, repeatY: 6 });
-  const bgTrunkMat = new THREE.MeshStandardMaterial({
-    map: bgBarkPbr.map,
-    color: '#8f725d',
-    roughness: 0.95,
-  });
-  applyBgTreeFadeShader(bgTrunkMat);
+  const bgTreeCount = isSocotra
+    ? 26
+    : Math.round((contract.site === 'kootenay_rockies' ? 115 : 195) * (quality === 'high' ? 1.25 : 1.0));
 
-  // Alpha-tested botanical evergreen bough-whorl crown geometry (replaces smooth paper cones in 1 instanced draw call!)
-  const bgCrownAssets = buildBackdropConiferCrownAssets(quality);
-  const bgFolGeo = bgCrownAssets.geometry;
-  const bgFolMat = new THREE.MeshStandardMaterial({
-    map: bgCrownAssets.map,
-    color: '#ffffff',
-    vertexColors: true,
-    side: THREE.DoubleSide,
-    alphaTest: 0.38,
-    roughness: 0.88,
-    metalness: 0.02,
-    envMapIntensity: quality === 'high' ? 0.34 : 0.65,
-  });
-  applyBgTreeFadeShader(bgFolMat, false);
+  let bgTrunkGeo: THREE.BufferGeometry;
+  let bgTrunkMat: THREE.MeshStandardMaterial;
+  let bgFolGeo: THREE.BufferGeometry;
+  let bgFolMat: THREE.MeshStandardMaterial;
+
+  if (isSocotra) {
+    // Sparse Socotra backdrop Dragon Trees: pale stout trunk + upturned umbrella forks + wide flat mushroom cap
+    const parts: THREE.BufferGeometry[] = [];
+    const stem = new THREE.CylinderGeometry(0.28, 0.42, 4.4, 7);
+    stem.translate(0, 2.2, 0);
+    parts.push(stem);
+    for (let b = 0; b < 6; b++) {
+      const a = (b / 6) * Math.PI * 2;
+      const rib = new THREE.CylinderGeometry(0.11, 0.19, 3.6, 5);
+      rib.translate(0, 1.8, 0);
+      rib.rotateZ(-0.68);
+      rib.rotateY(a);
+      rib.translate(0, 3.9, 0);
+      parts.push(rib);
+    }
+    // Merge trunk + ribs into one non-indexed geometry
+    const totalVerts = parts.reduce((sum, g) => sum + (g.index ? g.index.count : g.attributes.position.count), 0);
+    const mergedPos = new Float32Array(totalVerts * 3);
+    const mergedNorm = new Float32Array(totalVerts * 3);
+    const mergedUv = new Float32Array(totalVerts * 2);
+    let vCursor = 0;
+    for (const part of parts) {
+      const nonIdx = part.index ? part.toNonIndexed() : part;
+      const p = nonIdx.attributes.position;
+      const n = nonIdx.attributes.normal;
+      const u = nonIdx.attributes.uv;
+      for (let vi = 0; vi < p.count; vi++) {
+        mergedPos[vCursor * 3] = p.getX(vi);
+        mergedPos[vCursor * 3 + 1] = p.getY(vi);
+        mergedPos[vCursor * 3 + 2] = p.getZ(vi);
+        mergedNorm[vCursor * 3] = n.getX(vi);
+        mergedNorm[vCursor * 3 + 1] = n.getY(vi);
+        mergedNorm[vCursor * 3 + 2] = n.getZ(vi);
+        mergedUv[vCursor * 2] = u ? u.getX(vi) : 0;
+        mergedUv[vCursor * 2 + 1] = u ? u.getY(vi) : 0;
+        vCursor++;
+      }
+      if (nonIdx !== part) nonIdx.dispose();
+      part.dispose();
+    }
+    bgTrunkGeo = new THREE.BufferGeometry();
+    bgTrunkGeo.setAttribute('position', new THREE.BufferAttribute(mergedPos, 3));
+    bgTrunkGeo.setAttribute('normal', new THREE.BufferAttribute(mergedNorm, 3));
+    bgTrunkGeo.setAttribute('uv', new THREE.BufferAttribute(mergedUv, 2));
+
+    const dragonBark = pbrAssets.getPbrSet('dragon_tree_bark', 'standard', { repeatX: 1, repeatY: 3 });
+    bgTrunkMat = new THREE.MeshStandardMaterial({
+      map: dragonBark.map,
+      color: '#d4ccc0',
+      roughness: 0.92,
+    });
+    applyBgTreeFadeShader(bgTrunkMat);
+
+    // Botanical alpha-tested umbrella dome built from real dragon_tree sword-rosette sprig cards!
+    const cardPos: number[] = [];
+    const cardNorm: number[] = [];
+    const cardUv: number[] = [];
+    const cardCol: number[] = [];
+    const cardIdx: number[] = [];
+    const pushQuad = (
+      cx: number,
+      cy: number,
+      cz: number,
+      yaw: number,
+      tilt: number,
+      w: number,
+      h: number,
+      shade: number
+    ) => {
+      const baseV = cardPos.length / 3;
+      const hw = w * 0.5;
+      const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+      const ct = Math.cos(tilt), st = Math.sin(tilt);
+      // Local quad anchored at bottom center (0, 0, 0), standing upward along +Y tilted outward by `tilt`
+      const corners: Array<[number, number, number, number]> = [
+        [-hw, 0, 0, 0],
+        [hw, 0, 1, 0],
+        [hw, h, 1, 1],
+        [-hw, h, 0, 1],
+      ];
+      for (const [lx, ly, u, v] of corners) {
+        // Tilt backward/outward in local YZ plane then rotate around Y by yaw
+        const ty = ly * ct;
+        const tz = ly * st;
+        const wx = lx * cyw + tz * syw + cx;
+        const wy = ty + cy;
+        const wz = -lx * syw + tz * cyw + cz;
+        cardPos.push(wx, wy, wz);
+        cardNorm.push(0, 1, 0);
+        cardUv.push(u, v);
+        const vertShade = shade * (0.68 + v * 0.38);
+        cardCol.push(0.62 * vertShade, 0.72 * vertShade, 0.60 * vertShade);
+      }
+      cardIdx.push(baseV, baseV + 1, baseV + 2, baseV, baseV + 2, baseV + 3);
+    };
+    // Outer ring of 10 crossed rosette tufts around the umbrella rim + inner ring of 6 + center apex
+    for (let r = 0; r < 10; r++) {
+      const a = (r / 10) * Math.PI * 2;
+      const rx = Math.cos(a) * 2.55;
+      const rz = Math.sin(a) * 2.55;
+      pushQuad(rx, 6.25, rz, a, 0.32, 2.35, 2.05, 0.92);
+      pushQuad(rx, 6.25, rz, a + Math.PI * 0.5, 0.12, 2.25, 1.95, 0.86);
+    }
+    for (let r = 0; r < 6; r++) {
+      const a = (r / 6) * Math.PI * 2 + 0.35;
+      const rx = Math.cos(a) * 1.25;
+      const rz = Math.sin(a) * 1.25;
+      pushQuad(rx, 6.75, rz, a, 0.18, 2.45, 2.15, 1.0);
+      pushQuad(rx, 6.75, rz, a + Math.PI * 0.5, 0.08, 2.35, 2.05, 0.96);
+    }
+    pushQuad(0, 7.05, 0, 0.2, 0.05, 2.5, 2.2, 1.04);
+    pushQuad(0, 7.05, 0, 1.77, 0.05, 2.5, 2.2, 1.02);
+
+    bgFolGeo = new THREE.BufferGeometry();
+    bgFolGeo.setAttribute('position', new THREE.Float32BufferAttribute(cardPos, 3));
+    bgFolGeo.setAttribute('normal', new THREE.Float32BufferAttribute(cardNorm, 3));
+    bgFolGeo.setAttribute('uv', new THREE.Float32BufferAttribute(cardUv, 2));
+    bgFolGeo.setAttribute('color', new THREE.Float32BufferAttribute(cardCol, 3));
+    bgFolGeo.setIndex(cardIdx);
+    const dragonSprigTex = new THREE.TextureLoader().load('./assets/foliage/dragon_tree/sprig_512.webp');
+    dragonSprigTex.colorSpace = THREE.SRGBColorSpace;
+    bgFolMat = new THREE.MeshStandardMaterial({
+      map: dragonSprigTex,
+      color: '#ffffff',
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      alphaTest: 0.36,
+      roughness: 0.9,
+      metalness: 0.02,
+      envMapIntensity: quality === 'high' ? 0.32 : 0.55,
+    });
+    applyBgTreeFadeShader(bgFolMat, false);
+  } else {
+    // Full-height tapered conifer trunk spine visible inside the translucent evergreen bough whorls!
+    bgTrunkGeo = new THREE.CylinderGeometry(0.08, 0.46, 18.5, 6);
+    bgTrunkGeo.translate(0, 9.25, 0);
+    const bgBarkPbr = pbrAssets.getPbrSet('pine_bark', 'standard', { repeatX: 1, repeatY: 6 });
+    bgTrunkMat = new THREE.MeshStandardMaterial({
+      map: bgBarkPbr.map,
+      color: '#8f725d',
+      roughness: 0.95,
+    });
+    applyBgTreeFadeShader(bgTrunkMat);
+
+    // Alpha-tested botanical evergreen bough-whorl crown geometry (replaces smooth paper cones in 1 instanced draw call!)
+    const bgCrownAssets = buildBackdropConiferCrownAssets(quality);
+    bgFolGeo = bgCrownAssets.geometry;
+    bgFolMat = new THREE.MeshStandardMaterial({
+      map: bgCrownAssets.map,
+      color: '#ffffff',
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      alphaTest: 0.38,
+      roughness: 0.88,
+      metalness: 0.02,
+      envMapIntensity: quality === 'high' ? 0.34 : 0.65,
+    });
+    applyBgTreeFadeShader(bgFolMat, false);
+  }
 
   const bgFadeArray = new Float32Array(bgTreeCount).fill(1);
   const bgFadeAttr = new THREE.InstancedBufferAttribute(bgFadeArray, 1);
@@ -3961,20 +4205,23 @@ export function buildEnvironment(
 
   const col = new THREE.Color();
   let tPlaced = 0;
-  for (let i = 0; i < bgTreeCount * 2 && tPlaced < bgTreeCount; i++) {
+  for (let i = 0; i < bgTreeCount * 4 && tPlaced < bgTreeCount; i++) {
     const angle = rand() * Math.PI * 2;
-    // Leave scenic ocean overlook gap on storm_bluff/pacific_headland and open mountain vistas in the Kootenays
+    // Leave scenic ocean overlook gap on storm_bluff/pacific_headland/socotra_island and open mountain vistas in the Kootenays
     if (contract.site === 'storm_bluff' && angle > 0.25 && angle < 1.35) continue;
     if (contract.site === 'pacific_headland' && angle > 0.15 && angle < 1.55) continue;
+    if (isSocotra && angle > -0.25 && angle < 1.95) continue;
     if (contract.site === 'kootenay_rockies' && angle > -1.75 && angle < -0.35 && rand() < 0.72) continue;
 
     const dist =
       (contract.site === 'coastal_town'
         ? 36
-        : contract.site === 'kootenay_rockies'
-          ? 30
-          : 25) +
-      rand() * 68;
+        : isSocotra
+          ? 34
+          : contract.site === 'kootenay_rockies'
+            ? 30
+            : 25) +
+      rand() * (isSocotra ? 52 : 68);
     const tx = Math.cos(angle) * dist;
     const tz = Math.sin(angle) * dist;
     // Keep the town street, homestead driveway, and meandering creek bed clear of backdrop forest trunks
@@ -3984,9 +4231,9 @@ export function buildEnvironment(
     if (isStandingInOcean(contract.site, tx, tz)) continue;
     if (coastalPath && coastalPath.isOnTrail(tx, tz, 1.3)) continue;
     const ty = getTerrainHeight(tx, tz, contract.site);
-    const scale = 0.72 + rand() * 0.95;
+    const scale = isSocotra ? 0.65 + rand() * 0.55 : 0.72 + rand() * 0.95;
     const sx = scale * (0.85 + rand() * 0.3);
-    const sy = scale * (0.85 + rand() * 0.45);
+    const sy = scale * (isSocotra ? 0.85 + rand() * 0.3 : 0.85 + rand() * 0.45);
     const sz = scale * (0.85 + rand() * 0.3);
 
     dummy.position.set(tx, ty - 0.5, tz);
@@ -4001,13 +4248,16 @@ export function buildEnvironment(
       x: tx,
       y: ty - 0.5,
       z: tz,
-      rMax: 3.75 * Math.max(sx, sz),
-      yMax: ty - 0.5 + 23.2 * sy,
+      rMax: (isSocotra ? 4.2 : 3.75) * Math.max(sx, sz),
+      yMax: ty - 0.5 + (isSocotra ? 9.2 : 23.2) * sy,
       fade: 1,
     });
 
     // Regional forest color modulation (multiplied over rich evergreen needle texture!)
-    if (contract.site === 'kootenay_rockies') {
+    if (isSocotra) {
+      const shade = 0.86 + rand() * 0.28;
+      col.setRGB(shade * 0.96, shade * 1.02, shade * 0.94);
+    } else if (contract.site === 'kootenay_rockies') {
       const rCol = rand();
       if (rCol < 0.24) {
         // Golden autumn Western Larch accents scattered across the foothills!

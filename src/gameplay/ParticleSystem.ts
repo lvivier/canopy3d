@@ -447,6 +447,14 @@ export class ParticleSystem {
   private getSiteDustPalette(): { core: string; haze: string; mote: string; dryMult: number } {
     const isRain = this.weather === 'light_rain';
     const isMist = this.weather === 'misty_fog';
+    if (this.site === 'socotra_island') {
+      return {
+        core: isRain ? '#a68866' : '#c99c6e',
+        haze: isRain ? '#bfa88a' : '#e2c59c',
+        mote: '#f2dec0',
+        dryMult: isRain ? 0.78 : 1.32,
+      };
+    }
     if (this.site === 'kootenay_rockies') {
       return {
         core: isRain ? '#8c7e6a' : '#bfa884',

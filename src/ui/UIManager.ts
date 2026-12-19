@@ -49,6 +49,7 @@ const SITE_NAMES: Record<SiteId, string> = {
   coastal_town: 'Coastal Town',
   pacific_headland: 'Pacific Headland',
   kootenay_rockies: 'East Kootenay Rockies',
+  socotra_island: 'Socotra Desert Island',
 };
 
 const WEATHER_NAMES: Record<WeatherId, string> = {

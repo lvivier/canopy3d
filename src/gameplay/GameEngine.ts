@@ -565,7 +565,8 @@ export class GameEngine {
     if (this.graphicsQuality === 'high') {
       this.postPipeline?.configureEnvironment(contract.site, contract.weather, env.sunDir);
       const envIntensityByWeather: Record<ContractSpec['weather'], number> = {
-        sunny_morning: contract.site === 'kootenay_rockies' ? 0.86 : 0.78,
+        sunny_morning:
+          contract.site === 'socotra_island' ? 0.9 : contract.site === 'kootenay_rockies' ? 0.86 : 0.78,
         misty_fog: 0.9,
         light_rain: 0.74,
         golden_hour: 0.84,
@@ -5194,7 +5195,7 @@ export class GameEngine {
       const baseWaterY =
         this.currentContract?.site === 'storm_bluff'
           ? -4.5
-          : this.currentContract?.site === 'pacific_headland'
+          : this.currentContract?.site === 'pacific_headland' || this.currentContract?.site === 'socotra_island'
             ? -4.2
             : 0.04;
       this.env.waterMesh.position.y = baseWaterY + Math.sin(this.elapsed * 1.8) * 0.02;

@@ -4,6 +4,7 @@ export type SpeciesId =
   | 'douglas_fir'
   | 'western_red_cedar'
   | 'yellow_cedar'
+  | 'eastern_white_cedar'
   | 'sitka_spruce'
   | 'bigleaf_maple'
   | 'red_alder'
@@ -37,7 +38,9 @@ export type SpeciesId =
   | 'chokecherry'
   | 'trembling_aspen'
   | 'swedish_columnar_aspen'
-  | 'windmill_palm';
+  | 'windmill_palm'
+  | 'dragon_tree'
+  | 'bottle_tree';
 
 export type SiteId =
   | 'coastal_homestead'
@@ -46,7 +49,8 @@ export type SiteId =
   | 'storm_bluff'
   | 'coastal_town'
   | 'pacific_headland'
-  | 'kootenay_rockies';
+  | 'kootenay_rockies'
+  | 'socotra_island';
 
 export type ToolId = 'prune' | 'fell' | 'wedge' | 'buck';
 
@@ -68,6 +72,7 @@ export interface SpeciesSpec {
     | 'furrowed'
     | 'fibrous'
     | 'yellow_cedar_flaky'
+    | 'eastern_cedar_shred'
     | 'scaly'
     | 'mossy'
     | 'smooth_lichen'
@@ -91,7 +96,9 @@ export interface SpeciesSpec {
     | 'cherry_lenticel'
     | 'aspen_eye'
     | 'birch_peeling_white'
-    | 'palm_fibrous';
+    | 'palm_fibrous'
+    | 'dragon_ringed'
+    | 'bottle_succulent';
   heartwoodColor: string;
   sapwoodColor: string;
   foliageColors: string[];
@@ -112,6 +119,7 @@ export interface SpeciesSpec {
     | 'spire'
     | 'sweeping_cone'
     | 'weeping_cedar_spire'
+    | 'arborvitae_column'
     | 'tiered_spruce'
     | 'broad_dome'
     | 'oval_upright'
@@ -142,7 +150,9 @@ export interface SpeciesSpec {
     | 'aspen_shimmer'
     | 'columnar_aspen'
     | 'elm_vase'
-    | 'palm_rosette';
+    | 'palm_rosette'
+    | 'dragon_umbrella'
+    | 'bottle_pachycaul';
 }
 
 export interface HazardSpec {

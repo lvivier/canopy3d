@@ -26,6 +26,7 @@ const SPRIGS = [
   // Group 1 — Coastal Conifers
   { id: 'western_red_cedar', src: 'sprig-western-red-cedar.jpg', key: 'magenta', normalStrength: 1.55 },
   { id: 'yellow_cedar', src: 'sprig-yellow-cedar.jpg', key: 'magenta', normalStrength: 1.55 },
+  { id: 'eastern_white_cedar', src: 'sprig-eastern-white-cedar.jpg', key: 'magenta', normalStrength: 1.55 },
   { id: 'sitka_spruce', src: 'sprig-sitka-spruce.jpg', key: 'magenta', normalStrength: 1.85 },
   { id: 'western_hemlock', src: 'sprig-western-hemlock.jpg', key: 'magenta', normalStrength: 1.5 },
   { id: 'california_redwood', src: 'sprig-california-redwood.jpg', key: 'magenta', normalStrength: 1.75 },
@@ -81,6 +82,9 @@ const SPRIGS = [
   { id: 'rhododendron_leaves', src: 'sprig-rhododendron-leaves.jpg', key: 'cyan', normalStrength: 1.5 },
   { id: 'windmill_palm', src: 'sprig-windmill-palm.jpg', key: 'magenta', normalStrength: 1.75 },
   { id: 'windmill_palm_dead', src: 'sprig-windmill-palm-dead.jpg', key: 'cyan', normalStrength: 1.85 },
+  { id: 'dragon_tree', src: 'sprig-dragon-tree.jpg', key: 'magenta', normalStrength: 1.65 },
+  { id: 'bottle_tree', src: 'sprig-bottle-tree.jpg', key: 'cyan', normalStrength: 1.45, preserveWhite: true },
+  { id: 'bottle_tree_autumn', src: 'sprig-bottle-tree-autumn.jpg', key: 'cyan', normalStrength: 1.45 },
   { id: 'weeping_birch', src: 'sprig-weeping-birch.jpg', key: 'magenta', normalStrength: 1.35 },
   { id: 'weeping_birch_autumn', src: 'sprig-weeping-birch-autumn.jpg', key: 'cyan', normalStrength: 1.35 },
   { id: 'paper_birch', src: 'sprig-paper-birch.jpg', key: 'magenta', normalStrength: 1.45 },

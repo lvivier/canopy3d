@@ -18,6 +18,7 @@ export type BotanicalSprigId =
   // Group 1 — Coastal Conifers
   | 'western_red_cedar'
   | 'yellow_cedar'
+  | 'eastern_white_cedar'
   | 'sitka_spruce'
   | 'western_hemlock'
   | 'california_redwood'
@@ -73,7 +74,10 @@ export type BotanicalSprigId =
   | 'rhododendron_leaves'
   // Group 6 — Coastal Town Ornamental Palms
   | 'windmill_palm'
-  | 'windmill_palm_dead';
+  | 'windmill_palm_dead'
+  | 'dragon_tree'
+  | 'bottle_tree'
+  | 'bottle_tree_autumn';
 
 interface ConiferHabitProfile {
   /** Base pitch (rad) at lower crown: negative tilts UPWARD, positive droops DOWNWARD */
@@ -228,6 +232,31 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
       drapeCountHigh: 7,
       drapePitch: 0.96,
       crossCountHigh: 6,
+    },
+  },
+  eastern_white_cedar: {
+    id: 'eastern_white_cedar',
+    anchor: 'bottom',
+    roughness: 0.78,
+    normalScale: 0.55,
+    sssStrength: 0.16,
+    flutterScale: 0.7,
+    alphaTest: 0.36,
+    twigColor: '#6a5340',
+    // Yellow-green arborvitae scale fans. Pale tints wash the sprig out to silver.
+    tintPalette: ['#c6d47a', '#b4c668', '#d0de88', '#a8ba5c', '#bcd070'],
+    coniferHabit: {
+      // Short flat sprays: nearly level lower fans, a mild lift into the narrow column
+      pitchLow: 0.02,
+      pitchHigh: -0.22,
+      archLow: -0.08,
+      archHigh: -0.18,
+      twigLiftLow: 0.04,
+      twigLiftHigh: 0.22,
+      cardScale: 1.05,
+      drapeCountHigh: 2,
+      drapePitch: 0.28,
+      crossCountHigh: 5,
     },
   },
   sitka_spruce: {
@@ -1122,6 +1151,30 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
     // Weathered coastal chestnut-taupe & sun-bleached straw dead palm skirt fronds
     tintPalette: ['#c4ae90', '#b59d7e', '#a89072', '#9c866b', '#cbb696'],
   },
+  dragon_tree: {
+    id: 'dragon_tree',
+    anchor: 'bottom',
+    roughness: 0.84,
+    normalScale: 0.62,
+    sssStrength: 0.14,
+    flutterScale: 0.28,
+    alphaTest: 0.36,
+    twigColor: '#a69f92',
+    // Dusty matte glaucous blue-green & arid olive-sage Dracaena sword rosettes
+    tintPalette: ['#a8ba9e', '#9ab092', '#b4c4aa', '#8ea488', '#a2b498'],
+  },
+  bottle_tree: {
+    id: 'bottle_tree',
+    anchor: 'bottom',
+    roughness: 0.64,
+    normalScale: 0.54,
+    sssStrength: 0.24,
+    flutterScale: 0.58,
+    alphaTest: 0.36,
+    twigColor: '#b59f94',
+    // Keep near-white so glossy dark-green spoon leaves and rosy-pink desert-rose blooms stay true to photo
+    tintPalette: ['#f4f2f0', '#eae6e2', '#f8f6f4', '#e4dfd9', '#f0ece8'],
+  },
 };
 
 function autumnFrom(
@@ -1178,6 +1231,7 @@ export const SPRIG_CONFIGS: Record<BotanicalSprigId, SprigAssetConfig> = {
   western_larch_autumn: autumnFrom(SPRIG_BASE.western_larch, 'western_larch_autumn', ['#e6c47e', '#f0cf88', '#d8b46e', '#f5d896', '#cca660']),
   weeping_birch_autumn: SPRIG_BASE.weeping_birch_autumn,
   california_red_oak_autumn: SPRIG_BASE.california_red_oak_autumn,
+  bottle_tree_autumn: autumnFrom(SPRIG_BASE.bottle_tree, 'bottle_tree_autumn', ['#f4d482', '#e8b65c', '#f8df96', '#dca04c', '#ecc66c']),
 };
 
 const AUTUMN_SPRIG: Partial<Record<SpeciesId, BotanicalSprigId>> = {
@@ -1198,6 +1252,7 @@ const AUTUMN_SPRIG: Partial<Record<SpeciesId, BotanicalSprigId>> = {
   chokecherry: 'chokecherry_autumn',
   trembling_aspen: 'trembling_aspen_autumn',
   western_larch: 'western_larch_autumn',
+  bottle_tree: 'bottle_tree_autumn',
 };
 
 export function speciesTurnsInAutumn(speciesId: SpeciesId): boolean {
@@ -1853,6 +1908,79 @@ export function buildBotanicalFoliageCluster(
         aoMax: 1.04,
         tint: pickTint(),
         normalTransferWeight: 0.55,
+      });
+    }
+  } else if (ctx.speciesId === 'dragon_tree') {
+    // Socotra Dragon Tree (Dracaena cinnabari): tight upright hemispherical spiky rosette
+    // of stiff sword leaves bristling upward from each dichotomous pale-gray terminal tip!
+    const coreCount = isHigh ? 4 : 3;
+    for (let k = 0; k < coreCount; k++) {
+      const a = baseYaw + (k / coreCount) * Math.PI + (rand() - 0.5) * 0.22;
+      appendCurvedSprigCard(cardBuf, {
+        origin: new THREE.Vector3(0, -scale * 0.08, 0),
+        yaw: a,
+        pitch: -1.16 + (rand() - 0.5) * 0.14,
+        roll: (rand() - 0.5) * 0.12,
+        width: scale * 1.18,
+        length: scale * 1.14,
+        archDroop: scale * 0.02,
+        cupDepth: scale * 0.05,
+        flipU: rand() < 0.5,
+        anchor: 'bottom',
+        aoCenter,
+        aoRadius: scale * 1.35,
+        aoMin: 0.62,
+        aoMax: 1.04,
+        tint: pickTint(),
+        normalTransferWeight: 0.62,
+      });
+    }
+    // Outer ring of slightly flared sword-leaf rosettes rounding out the umbrella cap
+    const rimCount = isHigh ? 4 : 3;
+    for (let k = 0; k < rimCount; k++) {
+      const a = baseYaw + ((k + 0.5) / rimCount) * Math.PI * 2 + (rand() - 0.5) * 0.24;
+      appendCurvedSprigCard(cardBuf, {
+        origin: new THREE.Vector3(Math.sin(a) * scale * 0.1, -scale * 0.05, Math.cos(a) * scale * 0.1),
+        yaw: a,
+        pitch: -0.76 + (rand() - 0.5) * 0.14,
+        roll: (rand() - 0.5) * 0.1,
+        width: scale * 1.08,
+        length: scale * 1.02,
+        archDroop: scale * 0.03,
+        cupDepth: scale * 0.06,
+        flipU: rand() < 0.5,
+        anchor: 'bottom',
+        aoCenter,
+        aoRadius: scale * 1.4,
+        aoMin: 0.58,
+        aoMax: 1.04,
+        tint: pickTint(),
+        normalTransferWeight: 0.64,
+      });
+    }
+  } else if (ctx.speciesId === 'bottle_tree') {
+    // Socotra Bottle Tree (Adenium obesum subsp. socotranum): compact upright rosette tuft of glossy
+    // spoon-shaped leaves crowned with rosy-pink desert-rose blooms (or warm golden leaves in autumn)
+    const count = isHigh ? 5 : 4;
+    for (let k = 0; k < count; k++) {
+      const a = baseYaw + (k / count) * Math.PI * 2 + (rand() - 0.5) * 0.25;
+      appendCurvedSprigCard(cardBuf, {
+        origin: new THREE.Vector3(Math.sin(a) * scale * 0.08, -scale * 0.06, Math.cos(a) * scale * 0.08),
+        yaw: a,
+        pitch: -0.96 + (rand() - 0.5) * 0.22,
+        roll: (rand() - 0.5) * 0.14,
+        width: scale * 1.06,
+        length: scale * 1.08,
+        archDroop: scale * 0.03,
+        cupDepth: scale * 0.05,
+        flipU: rand() < 0.5,
+        anchor: 'bottom',
+        aoCenter,
+        aoRadius: scale * 1.3,
+        aoMin: 0.68,
+        aoMax: 1.04,
+        tint: pickTint(),
+        normalTransferWeight: 0.58,
       });
     }
   } else if (cfg.coniferHabit) {

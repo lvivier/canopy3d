@@ -177,6 +177,33 @@ class TextureCache {
         bctx.stroke();
       }
       ctx.globalAlpha = 1;
+    } else if (spec.barkStyle === 'eastern_cedar_shred') {
+      // Eastern white cedar: fine gray fibrous shreds parted over reddish-brown inner bark
+      ctx.fillStyle = spec.barkSecondary;
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 220; i++) {
+        const x = rand() * size;
+        const w = 3 + rand() * 9;
+        ctx.strokeStyle = rand() > 0.35 ? spec.barkPrimary : '#6e6258';
+        ctx.globalAlpha = 0.55 + rand() * 0.4;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        let cx = x;
+        for (let y = 0; y <= size; y += 48) {
+          cx += (rand() - 0.5) * 6;
+          ctx.lineTo(cx, y);
+        }
+        ctx.stroke();
+
+        bctx.strokeStyle = rand() > 0.5 ? '#c4c4c4' : '#4a4a4a';
+        bctx.lineWidth = w;
+        bctx.beginPath();
+        bctx.moveTo(x, 0);
+        bctx.lineTo(cx, size);
+        bctx.stroke();
+      }
+      ctx.globalAlpha = 1;
     } else if (spec.barkStyle === 'yellow_cedar_flaky') {
       // Yellow Cedar: pale ashy silver-gray shredding vertical strips over warm tan inner fissures
       for (let i = 0; i < 160; i++) {
@@ -723,6 +750,60 @@ class TextureCache {
         bctx.beginPath();
         bctx.moveTo(x - len * 0.5, y - len * diag * 0.35);
         bctx.lineTo(x + len * 0.5, y + len * diag * 0.35);
+        bctx.stroke();
+      }
+    } else if (spec.barkStyle === 'dragon_ringed') {
+      // Socotra Dragon Tree: pale ash-gray horizontal leaf-scar rings + shallow vertical fissures + dried resin flecks
+      for (let i = 0; i < 64; i++) {
+        const y = (i / 64) * size + (rand() - 0.5) * 4;
+        ctx.strokeStyle = rand() > 0.45 ? 'rgba(123, 114, 103, 0.48)' : 'rgba(218, 212, 200, 0.45)';
+        ctx.lineWidth = 1.5 + rand() * 2.4;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(size, y + (rand() - 0.5) * 4);
+        ctx.stroke();
+
+        bctx.strokeStyle = rand() > 0.5 ? '#b4b4b4' : '#585858';
+        bctx.lineWidth = 2.0;
+        bctx.beginPath();
+        bctx.moveTo(0, y);
+        bctx.lineTo(size, y);
+        bctx.stroke();
+      }
+      for (let i = 0; i < 28; i++) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const h = 36 + rand() * 90;
+        ctx.strokeStyle = rand() > 0.72 ? 'rgba(110, 32, 28, 0.55)' : 'rgba(84, 77, 68, 0.55)';
+        ctx.lineWidth = 1.2 + rand() * 2.0;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + (rand() - 0.5) * 6, y + h);
+        ctx.stroke();
+      }
+    } else if (spec.barkStyle === 'bottle_succulent') {
+      // Socotra Bottle Tree: smooth satiny silvery-pink pachycaul skin with horizontal fold creases
+      for (let i = 0; i < 36; i++) {
+        const y = (i / 36) * size + (rand() - 0.5) * 8;
+        ctx.strokeStyle = rand() > 0.45 ? 'rgba(130, 106, 98, 0.45)' : 'rgba(226, 210, 202, 0.42)';
+        ctx.lineWidth = 2.0 + rand() * 3.5;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(
+          size * 0.33,
+          y + (rand() - 0.5) * 18,
+          size * 0.66,
+          y + (rand() - 0.5) * 18,
+          size,
+          y
+        );
+        ctx.stroke();
+
+        bctx.strokeStyle = rand() > 0.5 ? '#b8b8b8' : '#5e5e5e';
+        bctx.lineWidth = 3.0;
+        bctx.beginPath();
+        bctx.moveTo(0, y);
+        bctx.lineTo(size, y);
         bctx.stroke();
       }
     } else {

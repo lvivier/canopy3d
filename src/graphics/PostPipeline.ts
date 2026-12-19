@@ -18,9 +18,9 @@ interface AtmosphereProfile {
 }
 
 function getAtmosphereProfile(site: SiteId, weather: WeatherId): AtmosphereProfile {
-  const isDryAlpine = site === 'kootenay_rockies';
+  const isDryAlpine = site === 'kootenay_rockies' || site === 'socotra_island';
   const isMistyForest = site === 'misty_creek' || site === 'timber_ridge';
-  const isCoastalOpen = site === 'storm_bluff' || site === 'pacific_headland';
+  const isCoastalOpen = site === 'storm_bluff' || site === 'pacific_headland' || site === 'socotra_island';
 
   if (weather === 'golden_hour') {
     return {

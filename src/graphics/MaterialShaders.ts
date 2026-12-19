@@ -135,6 +135,7 @@ export function applyBarkSurfaceShader(
     pacific_headland: 0.58,
     coastal_town: 0.36,
     kootenay_rockies: 0.08,
+    socotra_island: 0.02,
   };
   const mossAmount = THREE.MathUtils.clamp(opts.mossAffinity * siteHumidity[opts.site], 0, 0.9);
   const wetness =
@@ -802,6 +803,7 @@ export function applyGroundedRockShader(
   weather: WeatherId
 ): void {
   const isRockies = site === 'kootenay_rockies';
+  const isSocotra = site === 'socotra_island';
   const siteMoss: Record<SiteId, number> = {
     misty_creek: 0.92,
     timber_ridge: 0.85,
@@ -810,12 +812,13 @@ export function applyGroundedRockShader(
     pacific_headland: 0.52,
     coastal_town: 0.44,
     kootenay_rockies: 0.16,
+    socotra_island: 0.02,
   };
   const mossAmt = siteMoss[site];
   const wetness =
     weather === 'light_rain' ? 0.78 : weather === 'coastal_gale' ? 0.52 : weather === 'misty_fog' ? 0.22 : 0.0;
-  const soilColor = isRockies ? '#62543d' : '#2e3325';
-  const mossColor = isRockies ? '#6f7354' : '#354f27';
+  const soilColor = isSocotra ? '#a8845c' : isRockies ? '#62543d' : '#2e3325';
+  const mossColor = isSocotra ? '#b8a888' : isRockies ? '#6f7354' : '#354f27';
 
   mat.customProgramCacheKey = () => `grounded-rock-${site}-${weather}`;
 

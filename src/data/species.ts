@@ -71,6 +71,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     crownShape: 'weeping_cedar_spire',
   },
 
+  eastern_white_cedar: {
+    id: 'eastern_white_cedar',
+    name: 'Eastern White Cedar',
+    latinName: 'Thuja occidentalis',
+    category: 'conifer',
+    description:
+      'Narrow northern arborvitae of cool swamps and limestone cliffs, with a slender bole, thin gray fibrous shreds over reddish inner bark, and dense flat sprays of yellow-green scale leaves held in a tight column.',
+    arboristTip:
+      'Light aromatic wood saws fast, and the narrow column hides a slender hinge. Keep the face modest and clear the short lower boughs before the stem commits.',
+    barkPrimary: '#8d8074',
+    barkSecondary: '#7a4a32',
+    barkStyle: 'eastern_cedar_shred',
+    heartwoodColor: '#c9a56a',
+    sapwoodColor: '#f3e6c8',
+    foliageColors: ['#7a9a3c', '#8aab48', '#6b8c34', '#9bb85a'],
+    woodDensity: 0.74,
+    timberValuePerMeter: 44,
+    heightRange: [11, 17],
+    radiusRatio: 0.026,
+    buttressFlare: 1.22,
+    crownShape: 'arborvitae_column',
+  },
+
   sitka_spruce: {
     id: 'sitka_spruce',
     name: 'Sitka Spruce',
@@ -852,6 +875,52 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     radiusRatio: 0.031,
     buttressFlare: 1.15,
     crownShape: 'palm_rosette',
+  },
+
+  dragon_tree: {
+    id: 'dragon_tree',
+    name: 'Dragon Tree',
+    latinName: 'Dracaena cinnabari',
+    category: 'deciduous',
+    description:
+      'Iconic umbrella-crowned dragon\'s blood tree of arid Socotra limestone plateaus, with a stout ash-gray bole, crimson resinous sap, densely forked upturned limbs, and bristling rosettes of sword-like blue-green leaves.',
+    arboristTip:
+      'Fibrous monocot trunk bleeds dark crimson resin and carries top-heavy umbrella weight high up. Clear the outer upturned forks before felling to keep the wide cap from rolling.',
+    barkPrimary: '#b7b0a4',
+    barkSecondary: '#7b7267',
+    barkStyle: 'dragon_ringed',
+    heartwoodColor: '#8c2320',
+    sapwoodColor: '#e8dcc6',
+    foliageColors: ['#4a6e4b', '#5d825a', '#3b5c3e', '#6f9169'],
+    woodDensity: 0.94,
+    timberValuePerMeter: 52,
+    heightRange: [7, 11],
+    radiusRatio: 0.044,
+    buttressFlare: 1.26,
+    crownShape: 'dragon_umbrella',
+  },
+
+  bottle_tree: {
+    id: 'bottle_tree',
+    name: 'Bottle Tree',
+    latinName: 'Adenium obesum subsp. socotranum',
+    category: 'deciduous',
+    description:
+      'Swollen succulent bottle tree of Socotra limestone cliffs, with a massive satiny silvery-pink water-storing bole, stubby splayed limbs, glossy spoon-shaped leaves crowned with rosy desert-rose blooms, and golden-ochre dry-season foliage.',
+    arboristTip:
+      'Soft spongy water-storing stem saws fast and holds heavy butt weight low. Clear the stubby upper forks first and watch for pinch in the thick fibrous belly.',
+    barkPrimary: '#c6b0a6',
+    barkSecondary: '#8c746a',
+    barkStyle: 'bottle_succulent',
+    heartwoodColor: '#dcc8a4',
+    sapwoodColor: '#f4ecd8',
+    foliageColors: ['#3f6a2e', '#52803c', '#e65a96', '#f4a4c4'],
+    woodDensity: 0.68,
+    timberValuePerMeter: 38,
+    heightRange: [4.8, 7.6],
+    radiusRatio: 0.145,
+    buttressFlare: 1.24,
+    crownShape: 'bottle_pachycaul',
   },
 };
 

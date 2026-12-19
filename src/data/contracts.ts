@@ -16,6 +16,7 @@ const SANDBOX_HEIGHT_BY_SPECIES: Record<SpeciesId, number> = {
   douglas_fir: 26,
   western_red_cedar: 22,
   yellow_cedar: 23.5,
+  eastern_white_cedar: 14,
   sitka_spruce: 23,
   bigleaf_maple: 18,
   red_alder: 16,
@@ -50,6 +51,8 @@ const SANDBOX_HEIGHT_BY_SPECIES: Record<SpeciesId, number> = {
   trembling_aspen: 17.5,
   swedish_columnar_aspen: 14,
   windmill_palm: 9.2,
+  dragon_tree: 8.5,
+  bottle_tree: 6.0,
 };
 
 function sandboxRng(seed: number): () => number {
@@ -64,6 +67,7 @@ function sandboxHazardsForSite(site: SiteId): HazardSpec[] {
   const isTown = site === 'coastal_town';
   const isHeadland = site === 'pacific_headland';
   const isKootenay = site === 'kootenay_rockies';
+  const isSocotra = site === 'socotra_island';
   return isTown
     ? [
         { id: 'sb-house', label: 'Craftsman House', type: 'house', x: -12.5, z: 3.5, radius: 5.5, rotation: 0.1 },
@@ -74,7 +78,12 @@ function sandboxHazardsForSite(site: SiteId): HazardSpec[] {
           { id: 'sb-gazebo', label: 'Headland Gazebo', type: 'gazebo', x: -11.5, z: -7.5, radius: 4.2, width: 6, depth: 6 },
           { id: 'sb-fence', label: 'Headland Trail Rail', type: 'fence', x: -5.5, z: 11.0, radius: 2.4, width: 8.5, depth: 1.2, rotation: 0.15 },
         ]
-      : isKootenay
+      : isSocotra
+        ? [
+            { id: 'sb-sap-dragon', label: 'Protected Young Dragon Tree', type: 'sapling', species: 'dragon_tree', x: -10.5, z: -7.5, radius: 2.6 },
+            { id: 'sb-fence', label: 'Plateau Trail Rail', type: 'fence', x: -5.5, z: 11.0, radius: 2.4, width: 8.5, depth: 1.2, rotation: 0.14 },
+          ]
+        : isKootenay
         ? [
             { id: 'sb-aframe', label: 'Kootenay A-Frame', type: 'aframe', x: -11.5, z: -7.5, radius: 5.2, rotation: 0.35 },
             { id: 'sb-fence', label: 'Split-Rail Fence', type: 'fence', x: -6.0, z: 11.0, radius: 2.4, width: 8.5, depth: 1.2, rotation: 0.12 },
@@ -542,8 +551,11 @@ export const ALWAYS_UNLOCKED_SPECIES: readonly SpeciesId[] = [
   'green_ash',
   'crabapple',
   'japanese_elm',
+  'dragon_tree',
+  'bottle_tree',
+  'eastern_white_cedar',
 ];
-export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland', 'kootenay_rockies', 'misty_creek'];
+export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland', 'kootenay_rockies', 'misty_creek', 'socotra_island'];
 
 /**
  * Free Cut species gate. When on, every species is selectable in Free Cut
@@ -583,6 +595,7 @@ const ALL_SANDBOX_SITES: readonly SiteId[] = [
   'coastal_town',
   'pacific_headland',
   'kootenay_rockies',
+  'socotra_island',
 ];
 
 /** Species the Free Cut setup and randomizer may use. */
@@ -713,6 +726,7 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
     douglas_fir: { site: 'timber_ridge', weather: 'golden_hour', windSpeed: 0.22 },
     western_red_cedar: { site: 'coastal_homestead', weather: 'golden_hour', windSpeed: 0.18 },
     yellow_cedar: { site: 'storm_bluff', weather: 'misty_fog', windSpeed: 0.34 },
+    eastern_white_cedar: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.16 },
     sitka_spruce: { site: 'coastal_homestead', weather: 'sunny_morning', windSpeed: 0.08 },
     bigleaf_maple: { site: 'misty_creek', weather: 'sunny_morning', windSpeed: 0.14 },
     red_alder: { site: 'misty_creek', weather: 'misty_fog', windSpeed: 0.12 },
@@ -729,6 +743,8 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
     crabapple: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.16 },
     japanese_elm: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.16 },
     windmill_palm: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.2 },
+    dragon_tree: { site: 'socotra_island', weather: 'sunny_morning', windSpeed: 0.2 },
+    bottle_tree: { site: 'socotra_island', weather: 'sunny_morning', windSpeed: 0.2 },
     arbutus: { site: 'pacific_headland', weather: 'sunny_morning', windSpeed: 0.2 },
     garry_oak: { site: 'pacific_headland', weather: 'sunny_morning', windSpeed: 0.2 },
     california_red_oak: { site: 'pacific_headland', weather: 'sunny_morning', windSpeed: 0.22 },

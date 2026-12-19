@@ -88,6 +88,16 @@ const SITE_ACOUSTICS: Record<SiteId, SiteAcousticProfile> = {
     surfGain: 0,
     canopyDensity: 0.55,
   },
+  socotra_island: {
+    // Open arid limestone coastal plateau: crisp dry air + distant turquoise Arabian Sea surf
+    reverbDecay: 0.68,
+    preDelay: 0.015,
+    reverbLowpass: 3500,
+    reverbWet: 0.13,
+    creekGain: 0,
+    surfGain: 0.068,
+    canopyDensity: 0.18,
+  },
 };
 
 /**
@@ -1089,11 +1099,14 @@ export class AudioEngine {
     const isStringy =
       id === 'western_red_cedar' ||
       id === 'yellow_cedar' ||
+      id === 'eastern_white_cedar' ||
       id === 'california_redwood' ||
       id === 'giant_sequoia' ||
       id === 'eucalyptus' ||
       id === 'western_hemlock' ||
-      id === 'windmill_palm';
+      id === 'windmill_palm' ||
+      id === 'dragon_tree' ||
+      id === 'bottle_tree';
     const isBrittlePop =
       id === 'trembling_aspen' ||
       id === 'swedish_columnar_aspen' ||

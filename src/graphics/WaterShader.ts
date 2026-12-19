@@ -41,9 +41,17 @@ function oceanResponse(windSpeed: number, waveAmp: number, flowSpeed: number, fo
 function createStandardOceanMaterial(cfg: WaterShaderConfig): AnimatedWaterMaterial {
   const isStorm = cfg.site === 'storm_bluff' || cfg.weather === 'coastal_gale';
   const shallowColor =
-    cfg.site === 'pacific_headland' ? new THREE.Color('#2f858d') : new THREE.Color('#2e5868');
+    cfg.site === 'socotra_island'
+      ? new THREE.Color('#34a6ab')
+      : cfg.site === 'pacific_headland'
+        ? new THREE.Color('#2f858d')
+        : new THREE.Color('#2e5868');
   const deepColor =
-    cfg.site === 'pacific_headland' ? new THREE.Color('#0c2f44') : new THREE.Color('#102330');
+    cfg.site === 'socotra_island'
+      ? new THREE.Color('#0a4663')
+      : cfg.site === 'pacific_headland'
+        ? new THREE.Color('#0c2f44')
+        : new THREE.Color('#102330');
   const waveAmp = isStorm ? 0.48 : 0.34;
   const flowSpeed = isStorm ? 1.25 : 0.72;
   const foamAmount = isStorm ? 0.58 : 0.26;
@@ -118,7 +126,7 @@ function createStandardOceanMaterial(cfg: WaterShaderConfig): AnimatedWaterMater
 }
 
 export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWaterMaterial {
-  const isOcean = cfg.site === 'storm_bluff' || cfg.site === 'pacific_headland';
+  const isOcean = cfg.site === 'storm_bluff' || cfg.site === 'pacific_headland' || cfg.site === 'socotra_island';
   if (isOcean && cfg.detail === 'standard') return createStandardOceanMaterial(cfg);
   const isStorm = cfg.site === 'storm_bluff' || cfg.weather === 'coastal_gale';
   const isCreek = cfg.site === 'misty_creek';
@@ -128,23 +136,29 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
     ? new THREE.Color('#4f8f7e')
     : isPond
       ? new THREE.Color('#276763')
-      : cfg.site === 'pacific_headland'
-        ? new THREE.Color('#2f858d')
-        : new THREE.Color('#2e5868');
+      : cfg.site === 'socotra_island'
+        ? new THREE.Color('#36a8ad')
+        : cfg.site === 'pacific_headland'
+          ? new THREE.Color('#2f858d')
+          : new THREE.Color('#2e5868');
 
   const deepColor = isCreek
     ? new THREE.Color('#193c44')
     : isPond
       ? new THREE.Color('#0f2d33')
-      : cfg.site === 'pacific_headland'
-        ? new THREE.Color('#0c2f44')
-        : new THREE.Color('#102330');
+      : cfg.site === 'socotra_island'
+        ? new THREE.Color('#0a4562')
+        : cfg.site === 'pacific_headland'
+          ? new THREE.Color('#0c2f44')
+          : new THREE.Color('#102330');
 
   const bedColor = isCreek
     ? new THREE.Color('#6a624f')
     : isPond
       ? new THREE.Color('#354336')
-      : new THREE.Color('#667164');
+      : cfg.site === 'socotra_island'
+        ? new THREE.Color('#d1be98')
+        : new THREE.Color('#667164');
 
   const waveScale = isOcean ? 0.14 : isCreek ? 0.65 : 1.45;
   const waveAmp = isStorm ? 0.48 : isOcean ? 0.34 : isCreek ? 0.24 : 0.20;
@@ -154,7 +168,7 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
       ? new THREE.Vector2(-0.72, -0.68).normalize()
       : new THREE.Vector2(0.4, 0.2).normalize();
   const flowSpeed = isCreek ? 1.55 : isStorm ? 1.25 : isOcean ? 0.72 : 0.42;
-  const causticStrength = isCreek ? 0.52 : isPond ? 0.34 : cfg.site === 'pacific_headland' ? 0.24 : 0.08;
+  const causticStrength = isCreek ? 0.52 : isPond ? 0.34 : cfg.site === 'socotra_island' ? 0.36 : cfg.site === 'pacific_headland' ? 0.24 : 0.08;
   const foamAmount = isStorm ? 0.58 : isCreek ? 0.34 : isOcean ? 0.26 : 0.05;
   const opacity = isOcean ? 0.96 : isCreek ? 0.88 : 0.92;
   const sunGlintStrength =

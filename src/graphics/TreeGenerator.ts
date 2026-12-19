@@ -443,6 +443,10 @@ function createFoliageCluster(
         // Lodgepole pine: compact paired-needle tufts on a narrow pole
         geo = new THREE.IcosahedronGeometry(scale * (0.4 + rand() * 0.16), 1);
         geo.scale(1.05, 0.58, 0.98);
+      } else if (spec.crownShape === 'arborvitae_column') {
+        // Eastern white cedar: small flat yellow-green scale fans on a narrow column
+        geo = new THREE.ConeGeometry(scale * (0.46 + rand() * 0.16), scale * 0.22, 6);
+        geo.scale(1.35, 0.42, 0.72);
       } else {
         // Douglas Fir: lush layered evergreen bough pads
         geo = new THREE.DodecahedronGeometry(scale * (0.5 + rand() * 0.26), 1);
@@ -944,6 +948,8 @@ export function buildTreeRuntime(
   const wideBole = isGarryOak || habit?.bole === 'wide_oak';
   const isSmokeTree = spec.species === 'smoke_tree';
   const isWindmillPalm = spec.species === 'windmill_palm';
+  const isDragonTree = spec.species === 'dragon_tree';
+  const isBottleTree = spec.species === 'bottle_tree';
   const isGiantSequoia = spec.species === 'giant_sequoia';
   const isYellowCedar = spec.species === 'yellow_cedar';
   const isSculpturalHardwood = isArbutus || wideBole;
@@ -962,7 +968,11 @@ export function buildTreeRuntime(
 
   const upperHeightEst = isSmokeTree
     ? Math.max(2.6, (spec.height - cutHeight) * 0.42)
-    : Math.max(4, spec.height - cutHeight);
+    : isDragonTree
+      ? Math.max(2.8, (spec.height - cutHeight) * 0.48)
+      : isBottleTree
+        ? Math.max(2.9, (spec.height - cutHeight) * 0.66)
+        : Math.max(4, spec.height - cutHeight);
   const trunkCircumference = 2 * Math.PI * baseRadius;
   const repeatX = isWindmillPalm ? 2 : Math.max(1, Math.round(trunkCircumference / 1.35));
   const repeatY = Math.max(2, Math.round(upperHeightEst / barkProfile.metersPerTileV));
@@ -1138,14 +1148,22 @@ export function buildTreeRuntime(
 
   const upperHeight = isSmokeTree
     ? Math.max(2.6, (spec.height - cutHeight) * 0.42)
-    : spec.height - cutHeight;
+    : isDragonTree
+      ? Math.max(2.8, (spec.height - cutHeight) * 0.48)
+      : isBottleTree
+        ? Math.max(2.9, (spec.height - cutHeight) * 0.66)
+        : spec.height - cutHeight;
   const leanDist = spec.leanStrength * spec.height * 0.09;
   const leanX = Math.cos(spec.leanAngle) * leanDist;
   const leanZ = Math.sin(spec.leanAngle) * leanDist;
 
   const trunkTopRadius = isWindmillPalm
     ? baseRadius * 1.12
-    : isGiantSequoia
+    : isDragonTree
+      ? baseRadius * 0.72
+      : isBottleTree
+        ? baseRadius * 0.62
+        : isGiantSequoia
       ? baseRadius * 0.34
       : wideBole
         ? baseRadius * 0.15
@@ -1232,6 +1250,15 @@ export function buildTreeRuntime(
       const bootRipple = 1 + collarSafe * 0.042 * Math.sin(localY * 18.5);
       return baseCurve * bootRipple;
     }
+    if (isBottleTree) {
+      // Iconic Socotra Adenium pachycaul bottle silhouette:
+      // Smooth continuous vase/flask swell from a stout caudex base (no sharp collar pinch),
+      // peaking in a bulbous water-storing belly (~1.18x baseRadius) and tapering into a rounded shoulder!
+      const collarSafe = THREE.MathUtils.smoothstep(localY, 0.32, 1.85);
+      const belly = Math.sin(Math.pow(t, 0.72) * Math.PI);
+      const shoulderTaper = THREE.MathUtils.lerp(baseRadius * 0.96, trunkTopRadius, Math.pow(t, 1.45));
+      return shoulderTaper + collarSafe * belly * baseRadius * 0.32;
+    }
     let r = THREE.MathUtils.lerp(
       baseRadius * 0.95,
       trunkTopRadius,
@@ -1280,10 +1307,10 @@ export function buildTreeRuntime(
     const segGroup = new THREE.Group();
     segGroup.position.copy(midCenter);
 
-    const radialSegs = sIdx === 0 ? (quality === 'high' ? 36 : 24) : isSculpturalHardwood ? 20 : 16;
+    const radialSegs = sIdx === 0 ? (quality === 'high' ? 36 : 24) : isSculpturalHardwood || isBottleTree ? 24 : 16;
     const segHeightSegs = Math.max(
-      isSculpturalHardwood || isWindmillPalm ? 10 : 4,
-      Math.round((segLen / upperHeight) * (isSculpturalHardwood || isWindmillPalm ? 34 : 16))
+      isSculpturalHardwood || isWindmillPalm || isBottleTree ? 12 : 4,
+      Math.round((segLen / upperHeight) * (isSculpturalHardwood || isWindmillPalm || isBottleTree ? 36 : 16))
     );
     const segGeo = new THREE.CylinderGeometry(rEnd, rStart, segLen, radialSegs, segHeightSegs, true);
     const pos = segGeo.attributes.position;
@@ -1310,6 +1337,16 @@ export function buildTreeRuntime(
         const ang = Math.atan2(vz, vx);
         const lump = 1 + 0.032 * Math.sin(ang * 5 + globalY * 9.0) * THREE.MathUtils.smoothstep(globalY, 1.0, 2.2);
         const swell = (curR / Math.max(0.01, linR)) * lump;
+        sx *= swell;
+        sz *= swell;
+      } else if (isBottleTree && globalY > 0.32) {
+        // Sculpted swollen pachycaul bottle belly with gentle organic succulent lobes
+        const linR = THREE.MathUtils.lerp(rStart, rEnd, (vy + segLen * 0.5) / Math.max(0.001, segLen));
+        const curR = getTrunkRadiusAt(globalY);
+        const ang = Math.atan2(vz, vx);
+        const lobeFade = THREE.MathUtils.smoothstep(globalY, 0.32, 1.85);
+        const lobes = 1 + lobeFade * (0.036 * Math.sin(ang * 3 + globalY * 1.1) + 0.018 * Math.cos(ang * 5 - globalY * 1.9));
+        const swell = (curR / Math.max(0.01, linR)) * lobes;
         sx *= swell;
         sz *= swell;
       } else if (isGiantSequoia && globalY > 1.05) {
@@ -1595,6 +1632,10 @@ export function buildTreeRuntime(
     ? habit.branchCount(spec.hazardBranches)
     : spec.species === 'windmill_palm'
       ? Math.max(6, spec.hazardBranches + 2)
+      : spec.species === 'dragon_tree'
+        ? Math.max(7, spec.hazardBranches + 3)
+      : spec.species === 'bottle_tree'
+        ? Math.max(6, spec.hazardBranches + 2)
       : spec.species === 'arbutus'
         ? Math.max(7, spec.hazardBranches + 3)
         : spec.species === 'garry_oak'
@@ -1617,7 +1658,7 @@ export function buildTreeRuntime(
           ? Math.max(9, spec.hazardBranches + 4)
           : spec.species === 'black_cottonwood' || spec.species === 'green_ash' || spec.species === 'japanese_elm'
             ? Math.max(8, spec.hazardBranches + 3)
-          : spec.species === 'engelmann_spruce' || spec.species === 'black_spruce'
+          : spec.species === 'engelmann_spruce' || spec.species === 'black_spruce' || spec.species === 'eastern_white_cedar'
             ? Math.max(12, spec.hazardBranches + 6)
           : spec.species === 'norfolk_island_pine'
             ? 10
@@ -1680,13 +1721,19 @@ export function buildTreeRuntime(
     } else if (isWindmillPalm) {
       // Windmill Palm has NO side branches on the stem — all prunable fronds ring the upper crown skirt!
       heightFrac = (isTarget ? 0.85 : 0.90) + (i / Math.max(1, totalInteractiveBranches)) * 0.06 + (rand() - 0.5) * 0.02;
+    } else if (isDragonTree) {
+      // Socotra Dragon Tree has a clean bare lower bole — outer upturned umbrella ribs fork off the upper shoulder
+      heightFrac = 0.80 + (i / Math.max(1, totalInteractiveBranches)) * 0.14 + (rand() - 0.5) * 0.02;
+    } else if (isBottleTree) {
+      // Socotra Bottle Tree sprouts short stubby limbs off the swollen flask shoulder
+      heightFrac = 0.70 + (i / Math.max(1, totalInteractiveBranches)) * 0.22 + (rand() - 0.5) * 0.03;
     } else if (isGiantSequoia) {
       // Ancient Giant Sequoias self-prune their soaring lower cathedral column before thick upper boughs emerge
       heightFrac = 0.34 + (i / Math.max(1, totalInteractiveBranches)) * 0.36 + (rand() - 0.5) * 0.03;
     }
 
     const minAttachY = isSmokeTree ? 0.34 : spec.height < 11 ? 1.2 : 2.0;
-    const rawAttachY = isWindmillPalm
+    const rawAttachY = isWindmillPalm || isDragonTree || isBottleTree
       ? Math.min(upperHeight - 0.12, upperHeight * heightFrac)
       : Math.max(minAttachY, upperHeight * Math.min(0.76, heightFrac));
     // Keep required hazard limbs on the remaining lower spar so top-down piecing never deadlocks pruning
@@ -1733,6 +1780,10 @@ export function buildTreeRuntime(
             ? 3.85
           : spec.species === 'paper_birch'
             ? 4.4
+          : spec.species === 'dragon_tree'
+            ? 3.2
+          : spec.species === 'bottle_tree'
+            ? 2.1
           : spec.species === 'arbutus'
             ? 5.1
             : spec.species === 'japanese_maple' || spec.species === 'smoke_tree'
@@ -1760,6 +1811,8 @@ export function buildTreeRuntime(
                           ? 3.5
                           : spec.species === 'yellow_cedar'
                             ? 2.65
+                            : spec.species === 'eastern_white_cedar'
+                              ? 2.15
                             : spec.species === 'engelmann_spruce'
                               ? 2.35
                               : spec.species === 'black_spruce'
@@ -1778,6 +1831,8 @@ export function buildTreeRuntime(
 
     const bRadius = isWindmillPalm
       ? 0.046
+      : isBottleTree
+        ? Math.max(0.095, Math.min(0.155, localTrunkR * 0.2))
       : Math.max(
           0.065,
           localTrunkR *
@@ -1810,6 +1865,7 @@ export function buildTreeRuntime(
     if (!habit) {
     if (spec.species === 'western_red_cedar') pitch = -0.18;
     else if (spec.species === 'yellow_cedar') pitch = -0.34 - rand() * 0.14;
+    else if (spec.species === 'eastern_white_cedar') pitch = -0.04 + rand() * 0.1;
     else if (spec.species === 'western_hemlock') pitch = -0.14;
     else if (spec.species === 'sitka_spruce') pitch = -0.05;
     else if (spec.species === 'bigleaf_maple') pitch = 0.32 + rand() * 0.22;
@@ -1845,6 +1901,10 @@ export function buildTreeRuntime(
     else if (spec.species === 'douglas_fir') pitch = 0.04 + (heightFrac - 0.18) * 0.36;
     else if (spec.species === 'windmill_palm')
       pitch = isTarget ? -0.98 - rand() * 0.28 : -0.18 - rand() * 0.24;
+    else if (spec.species === 'dragon_tree')
+      pitch = 0.62 + rand() * 0.12;
+    else if (spec.species === 'bottle_tree')
+      pitch = 0.54 + rand() * 0.18;
     else pitch = -0.06 + (heightFrac - 0.2) * 0.25;
     }
 
@@ -1855,8 +1915,8 @@ export function buildTreeRuntime(
     // Build segmented curved limb geometry
     const bMat = isTarget
       ? new THREE.MeshStandardMaterial({
-          color: '#6b5542',
-          roughness: 0.95,
+          color: isBottleTree ? '#b6a39a' : '#6b5542',
+          roughness: isBottleTree ? 0.78 : 0.95,
           metalness: 0.01,
         })
       : barkMat;
@@ -1879,6 +1939,79 @@ export function buildTreeRuntime(
         rand,
       });
       branchGroup.add(frondGroup);
+    } else if (isDragonTree) {
+      // Socotra Dragon Tree outer upturned dichotomous rib: thick pale sausage-like arm sweeping out then hooking skyward
+      const reach = Math.max(2.3, spec.height * (0.34 + rand() * 0.06));
+      const rise = Math.max(1.9, (spec.height - cutHeight - attachY) * (0.76 + rand() * 0.1));
+      const armR = Math.max(0.095, localTrunkR * 0.44);
+      const p0 = new THREE.Vector3(-localTrunkR * 0.25, 0, 0);
+      const p1 = new THREE.Vector3(reach * 0.34, rise * 0.26, (rand() - 0.5) * 0.18);
+      const p2 = new THREE.Vector3(reach * 0.68, rise * 0.58, (rand() - 0.5) * 0.24);
+      const mainGeo = buildTaperedSplineLimbGeometry([p0, p1, p2], armR, armR * 0.64, 10, 8, i * 2.1);
+      const mainMesh = new THREE.Mesh(mainGeo, bMat);
+      mainMesh.castShadow = true;
+      mainMesh.receiveShadow = true;
+      branchGroup.add(mainMesh);
+
+      // Dichotomous V-fork into two upturned rim tips, each crowned with a spiky sword-leaf rosette
+      for (const fSign of [-1, 1]) {
+        const fMid = p2.clone().add(new THREE.Vector3(reach * 0.18, rise * 0.22, fSign * reach * 0.14));
+        const fTip = p2.clone().add(new THREE.Vector3(reach * 0.30, rise * 0.42, fSign * reach * 0.24));
+        const forkGeo = buildTaperedSplineLimbGeometry([p2, fMid, fTip], armR * 0.62, armR * 0.36, 8, 7, i * 3.7 + fSign);
+        const forkMesh = new THREE.Mesh(forkGeo, bMat);
+        forkMesh.castShadow = true;
+        forkMesh.receiveShadow = true;
+        branchGroup.add(forkMesh);
+
+        const ros = createFoliageCluster(
+          speciesSpec,
+          Math.max(0.95, spec.height * 0.125),
+          rand,
+          isDeadwoodVisual,
+          botanicalCtx,
+          new THREE.Vector3(0.45, 0.85, fSign * 0.25).normalize(),
+          0.9
+        );
+        ros.position.copy(fTip);
+        branchGroup.add(ros);
+      }
+    } else if (isBottleTree) {
+      // Socotra Bottle Tree stubby splayed succulent arm: stout smooth limb elbowing out & up from the flask shoulder
+      const reach = Math.max(0.88, spec.height * (0.15 + rand() * 0.05));
+      const rise = Math.max(0.68, spec.height * (0.13 + rand() * 0.06));
+      const armR = bRadius;
+      const p0 = new THREE.Vector3(-localTrunkR * 0.35, 0, 0);
+      const p1 = new THREE.Vector3(reach * 0.48, rise * 0.36, (rand() - 0.5) * 0.14);
+      const p2 = new THREE.Vector3(reach * 0.88, rise * 0.78, (rand() - 0.5) * 0.18);
+      const mainGeo = buildTaperedSplineLimbGeometry([p0, p1, p2], armR, armR * 0.58, 9, 8, i * 2.5);
+      const mainMesh = new THREE.Mesh(mainGeo, bMat);
+      mainMesh.castShadow = true;
+      mainMesh.receiveShadow = true;
+      branchGroup.add(mainMesh);
+
+      // Fork into 2 short stubby upturned succulent tips; dried hazard stubs stay bare rather than sprouting conifer deadwood
+      for (const fSign of [-1, 1]) {
+        const fTip = p2.clone().add(new THREE.Vector3(reach * 0.24, rise * 0.34, fSign * reach * 0.2));
+        const forkGeo = buildTaperedSplineLimbGeometry([p2, fTip], armR * 0.56, armR * 0.32, 6, 7, i * 4.1 + fSign);
+        const forkMesh = new THREE.Mesh(forkGeo, bMat);
+        forkMesh.castShadow = true;
+        forkMesh.receiveShadow = true;
+        branchGroup.add(forkMesh);
+
+        if (!isDeadwoodVisual) {
+          const tuft = createFoliageCluster(
+            speciesSpec,
+            Math.max(0.76, spec.height * 0.135),
+            rand,
+            false,
+            botanicalCtx,
+            new THREE.Vector3(0.45, 0.85, fSign * 0.26).normalize(),
+            0.9
+          );
+          tuft.position.copy(fTip);
+          branchGroup.add(tuft);
+        }
+      }
     } else if (isArbutus) {
       // Sculptural contorted Pacific Madrone serpentine 3D spline limb (dips, elbows sideways, hooks skyward!)
       const zSign = rand() > 0.5 ? 1 : -1;
@@ -2109,6 +2242,8 @@ export function buildTreeRuntime(
           ? pitch + 0.34
           : spec.species === 'yellow_cedar'
             ? pitch - 0.24
+            : spec.species === 'eastern_white_cedar'
+              ? pitch + 0.16
             : spec.species === 'giant_sequoia'
               ? pitch + 0.32
             : spec.species === 'douglas_fir'
@@ -2293,9 +2428,11 @@ export function buildTreeRuntime(
         ? 0.42
         : spec.species === 'lodgepole_pine'
           ? 0.46
-          : spec.species === 'black_spruce'
-            ? 0.4
-            : spec.species === 'norfolk_island_pine'
+      : spec.species === 'black_spruce'
+        ? 0.4
+        : spec.species === 'eastern_white_cedar'
+          ? 0.36
+        : spec.species === 'norfolk_island_pine'
               ? 0.38
               : 0.52;
     const crownStartY = upperHeight * startFrac;
@@ -2330,8 +2467,10 @@ export function buildTreeRuntime(
       const crownWidth =
         spec.species === 'california_redwood'
           ? 0.205
-          : spec.species === 'yellow_cedar'
+            : spec.species === 'yellow_cedar'
             ? 0.168
+            : spec.species === 'eastern_white_cedar'
+              ? 0.125
             : spec.species === 'engelmann_spruce'
               ? 0.145
               : spec.species === 'black_spruce'
@@ -2360,6 +2499,8 @@ export function buildTreeRuntime(
               ? reach * THREE.MathUtils.lerp(-0.18, 0.14, crownT)
               : spec.species === 'yellow_cedar'
                 ? reach * THREE.MathUtils.lerp(-0.38, -0.1, crownT)
+                : spec.species === 'eastern_white_cedar'
+                  ? reach * THREE.MathUtils.lerp(-0.04, 0.16, crownT)
                 : spec.species === 'western_hemlock'
                 ? reach * THREE.MathUtils.lerp(-0.22, -0.02, crownT)
                 : spec.species === 'california_redwood'
@@ -3227,6 +3368,190 @@ export function buildTreeRuntime(
     const topSeg = findSegmentForY(upperHeight);
     palmCrownGroup.position.sub(topSeg.group.position);
     topSeg.group.add(palmCrownGroup);
+  } else if (isDragonTree) {
+    // Socotra Dragon Tree (Dracaena cinnabari): iconic inverted-umbrella skeleton of multi-tiered
+    // dichotomous pale-gray upturned forks supporting a dense, gently domed mushroom cap of spiky rosettes!
+    const apexPos = getTrunkCenterAt(upperHeight);
+    const apexR = getTrunkRadiusAt(upperHeight);
+    const crownRise = Math.max(2.6, spec.height - cutHeight - upperHeight);
+    const umbrellaR = Math.max(2.9, spec.height * 0.44);
+    const dragonCrownGroup = new THREE.Group();
+    dragonCrownGroup.position.copy(apexPos);
+
+    // Smooth dome height profile of the mushroom/umbrella cap
+    const capYAt = (rNorm: number): number => {
+      const clamped = Math.min(1.05, Math.max(0, rNorm));
+      return crownRise * (0.76 + 0.26 * Math.cos(clamped * Math.PI * 0.48));
+    };
+
+    const addDragonLimb = (pts: THREE.Vector3[], r0: number, r1: number, seedOff: number) => {
+      const geo = buildTaperedSplineLimbGeometry(pts, r0, r1, 9, 7, seedOff);
+      const mesh = new THREE.Mesh(geo, barkMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      dragonCrownGroup.add(mesh);
+    };
+
+    // Tier 1: 6 stout primary ascending ribs radiating from the top of the bare trunk
+    const t1Count = 6;
+    const t1BaseAz = rand() * Math.PI * 2;
+    const t2Nodes: Array<{ pos: THREE.Vector3; az: number; r: number; rad: number }> = [];
+
+    for (let k = 0; k < t1Count; k++) {
+      const az = t1BaseAz + (k / t1Count) * Math.PI * 2 + (rand() - 0.5) * 0.16;
+      const r1 = umbrellaR * (0.30 + rand() * 0.06);
+      const y1 = crownRise * (0.34 + rand() * 0.06);
+      const p0 = new THREE.Vector3(0, -0.18, 0);
+      const pMid = new THREE.Vector3(Math.cos(az) * r1 * 0.52, y1 * 0.56, Math.sin(az) * r1 * 0.52);
+      const p1 = new THREE.Vector3(Math.cos(az) * r1, y1, Math.sin(az) * r1);
+      addDragonLimb([p0, pMid, p1], apexR * 0.58, apexR * 0.36, k * 1.9);
+
+      // Tier 2: each primary rib splits dichotomously into 2 wider upturned forks
+      for (const s of [-1, 1]) {
+        const az2 = az + s * (0.34 + rand() * 0.08);
+        const r2 = umbrellaR * (0.66 + rand() * 0.08);
+        const y2 = crownRise * (0.66 + rand() * 0.06);
+        const qMid = p1.clone().lerp(new THREE.Vector3(Math.cos(az2) * r2, y2, Math.sin(az2) * r2), 0.52);
+        qMid.y -= crownRise * 0.04;
+        const q2 = new THREE.Vector3(Math.cos(az2) * r2, y2, Math.sin(az2) * r2);
+        addDragonLimb([p1, qMid, q2], apexR * 0.34, apexR * 0.21, k * 5.3 + s);
+        t2Nodes.push({ pos: q2, az: az2, r: r2, rad: apexR * 0.20 });
+      }
+
+      // Add an inner upright branch off every other primary rib to support the central dome
+      if (k % 2 === 0) {
+        const azIn = az + (rand() - 0.5) * 0.28;
+        const rIn = umbrellaR * (0.24 + rand() * 0.08);
+        const yIn = crownRise * (0.72 + rand() * 0.05);
+        const qInMid = p1.clone().lerp(new THREE.Vector3(Math.cos(azIn) * rIn, yIn, Math.sin(azIn) * rIn), 0.5);
+        const qIn = new THREE.Vector3(Math.cos(azIn) * rIn, yIn, Math.sin(azIn) * rIn);
+        addDragonLimb([p1, qInMid, qIn], apexR * 0.30, apexR * 0.18, k * 7.1);
+        t2Nodes.push({ pos: qIn, az: azIn, r: rIn, rad: apexR * 0.18 });
+      }
+    }
+
+    // Tier 3: each Tier 2 node forks into 2-3 stout upturned stubs landing cleanly on the domed umbrella cap,
+    // each capped with a dense bristling blue-green sword-leaf rosette!
+    const rosScaleBase = Math.max(1.16, spec.height * 0.148);
+    for (let n = 0; n < t2Nodes.length; n++) {
+      const node = t2Nodes[n]!;
+      const isInner = node.r < umbrellaR * 0.42;
+      const forkOffsets = isInner ? [-0.55, 0.55] : [-0.28, 0.02, 0.28];
+      for (let f = 0; f < forkOffsets.length; f++) {
+        const fAz = node.az + forkOffsets[f]! + (rand() - 0.5) * 0.1;
+        const rTarget = isInner
+          ? umbrellaR * (0.14 + rand() * 0.26)
+          : umbrellaR * (f === 1 ? 0.78 + rand() * 0.08 : 0.94 + rand() * 0.08);
+        const yTarget = capYAt(rTarget / umbrellaR) + (rand() - 0.5) * 0.14;
+        const tip = new THREE.Vector3(Math.cos(fAz) * rTarget, yTarget, Math.sin(fAz) * rTarget);
+        const mid = node.pos.clone().lerp(tip, 0.55);
+        mid.y -= crownRise * 0.03;
+        addDragonLimb([node.pos, mid, tip], node.rad, node.rad * 0.55, n * 4.3 + f);
+
+        const outDir = new THREE.Vector3(tip.x * 0.35, 1.0, tip.z * 0.35).normalize();
+        const ros = createFoliageCluster(
+          speciesSpec,
+          rosScaleBase * (isInner ? 1.18 : 1.05 + rand() * 0.14),
+          rand,
+          false,
+          botanicalCtx,
+          outDir,
+          0.95
+        );
+        ros.position.copy(tip);
+        dragonCrownGroup.add(ros);
+      }
+    }
+
+    // Center crown apex rosette capping the very top of the dome cleanly
+    const centerTip = new THREE.Vector3(0, capYAt(0.02), 0);
+    const centerRos = createFoliageCluster(
+      speciesSpec,
+      rosScaleBase * 1.25,
+      rand,
+      false,
+      botanicalCtx,
+      new THREE.Vector3(0, 1, 0),
+      1.0
+    );
+    centerRos.position.copy(centerTip);
+    dragonCrownGroup.add(centerRos);
+
+    const topSeg = findSegmentForY(upperHeight);
+    dragonCrownGroup.position.sub(topSeg.group.position);
+    topSeg.group.add(dragonCrownGroup);
+  } else if (isBottleTree) {
+    // Socotra Bottle Tree (Adenium obesum subsp. socotranum): rounded swollen pachycaul bottle shoulder
+    // sprouting stubby, crooked, pale silvery-pink succulent limbs capped with glossy leaf & pink desert-rose tufts!
+    const apexPos = getTrunkCenterAt(upperHeight);
+    const apexR = getTrunkRadiusAt(upperHeight);
+    const crownRise = Math.max(1.5, spec.height - cutHeight - upperHeight);
+    const bottleCrownGroup = new THREE.Group();
+    bottleCrownGroup.position.copy(apexPos);
+
+    // Smooth rounded pachycaul crown dome sealing the top of the bottle shoulder
+    const capGeo = new THREE.SphereGeometry(apexR * 1.02, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62);
+    capGeo.scale(1.0, 0.72, 1.0);
+    const capMesh = new THREE.Mesh(capGeo, barkMat);
+    capMesh.position.y = -apexR * 0.12;
+    capMesh.castShadow = true;
+    capMesh.receiveShadow = true;
+    bottleCrownGroup.add(capMesh);
+
+    const addStubLimb = (pts: THREE.Vector3[], r0: number, r1: number, seedOff: number) => {
+      const geo = buildTaperedSplineLimbGeometry(pts, r0, r1, 8, 8, seedOff);
+      const mesh = new THREE.Mesh(geo, barkMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      bottleCrownGroup.add(mesh);
+    };
+
+    // 7 stubby crooked succulent limbs rising & splaying compactly from the rounded bottle shoulder
+    const limbCount = 7;
+    const baseAz = rand() * Math.PI * 2;
+    const tuftScaleBase = Math.max(0.8, spec.height * 0.142);
+    for (let k = 0; k < limbCount; k++) {
+      const isCenter = k === 0;
+      const az = baseAz + ((k - 1) / (limbCount - 1)) * Math.PI * 2 + (rand() - 0.5) * 0.32;
+      const startR = isCenter ? apexR * 0.1 : apexR * (0.44 + rand() * 0.16);
+      const reach = isCenter ? spec.height * 0.06 : spec.height * (0.14 + rand() * 0.07);
+      const rise = crownRise * (isCenter ? 0.64 : 0.42 + rand() * 0.22);
+      const p0 = new THREE.Vector3(Math.cos(az) * startR, -0.16, Math.sin(az) * startR);
+      const pMid = new THREE.Vector3(
+        Math.cos(az + (rand() - 0.5) * 0.26) * (startR + reach * 0.54),
+        rise * 0.56,
+        Math.sin(az + (rand() - 0.5) * 0.26) * (startR + reach * 0.54)
+      );
+      const p1 = new THREE.Vector3(Math.cos(az) * (startR + reach), rise, Math.sin(az) * (startR + reach));
+      const r0 = apexR * (isCenter ? 0.42 : 0.34 + rand() * 0.07);
+      addStubLimb([p0, pMid, p1], r0, r0 * 0.56, k * 2.3);
+
+      // Each stubby arm forks into 2-3 short thick succulent tips crowned with rosette tufts
+      const twigs = isCenter ? 3 : 2 + (k % 2);
+      for (let tIdx = 0; tIdx < twigs; tIdx++) {
+        const spreadAz = az + (tIdx - (twigs - 1) * 0.5) * 0.68 + (rand() - 0.5) * 0.22;
+        const tLen = spec.height * (0.075 + rand() * 0.04);
+        const tRise = crownRise * (0.24 + rand() * 0.15);
+        const tip = p1.clone().add(new THREE.Vector3(Math.cos(spreadAz) * tLen, tRise, Math.sin(spreadAz) * tLen));
+        addStubLimb([p1, tip], r0 * 0.54, r0 * 0.26, k * 5.7 + tIdx);
+
+        const tuft = createFoliageCluster(
+          speciesSpec,
+          tuftScaleBase * (0.92 + rand() * 0.24),
+          rand,
+          false,
+          botanicalCtx,
+          new THREE.Vector3(Math.cos(spreadAz) * 0.45, 0.88, Math.sin(spreadAz) * 0.45).normalize(),
+          0.95
+        );
+        tuft.position.copy(tip);
+        bottleCrownGroup.add(tuft);
+      }
+    }
+
+    const topSeg = findSegmentForY(upperHeight);
+    bottleCrownGroup.position.sub(topSeg.group.position);
+    topSeg.group.add(bottleCrownGroup);
   } else {
     // Deciduous upper dome (tuned for wild hardwoods + ornamental garden trees + coastal broadleafs)
     const domeCenter = getTrunkCenterAt(
