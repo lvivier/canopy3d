@@ -1640,7 +1640,9 @@ export function buildTreeRuntime(
         ? Math.max(7, spec.hazardBranches + 3)
         : spec.species === 'garry_oak'
           ? Math.max(8, spec.hazardBranches + 4)
-        : spec.species === 'bigleaf_maple' || spec.species === 'weeping_willow'
+        : spec.species === 'bigleaf_maple' ||
+            spec.species === 'weeping_willow' ||
+            spec.species === 'english_holly'
           ? Math.max(10, spec.hazardBranches + 5)
       : spec.species === 'japanese_maple' ||
           spec.species === 'lilac' ||
@@ -1702,6 +1704,9 @@ export function buildTreeRuntime(
     } else if (spec.species === 'japanese_elm') {
       // Clear street bole, then ascending limbs that form the vase
       heightFrac = 0.3 + (i / Math.max(1, totalInteractiveBranches)) * 0.34 + (rand() - 0.5) * 0.03;
+    } else if (spec.species === 'english_holly') {
+      // Dense pyramidal broadleaf evergreen: limbs clothe the bole from low skirt into mid-crown
+      heightFrac = 0.22 + (i / Math.max(1, totalInteractiveBranches)) * 0.52 + (rand() - 0.5) * 0.03;
     } else if (spec.species === 'norfolk_island_pine') {
       // Two lower whorls of five, the tiers a player can prune
       const whorl = Math.floor(i / 5);
@@ -1793,6 +1798,8 @@ export function buildTreeRuntime(
                   spec.species === 'rhododendron' ||
                   spec.species === 'chokecherry'
                 ? 3.7
+                : spec.species === 'english_holly'
+                  ? 3.05
                 : spec.species === 'eucalyptus'
                   ? 3.9
                   : spec.species === 'trembling_aspen'
@@ -1885,6 +1892,7 @@ export function buildTreeRuntime(
       pitch = (heightFrac < 0.34 ? 0.02 : 0.14) + (rand() - 0.38) * 0.32;
     else if (spec.species === 'arbutus') pitch = (heightFrac < 0.36 ? -0.12 : 0.12) + (rand() - 0.35) * 0.45;
     else if (spec.species === 'rhododendron') pitch = 0.36 + rand() * 0.22;
+    else if (spec.species === 'english_holly') pitch = 0.22 + (heightFrac - 0.22) * 0.36 + (rand() - 0.5) * 0.12;
     else if (spec.species === 'chokecherry') pitch = 0.4 + rand() * 0.2;
     else if (spec.species === 'trembling_aspen') pitch = 0.46 + rand() * 0.2;
     else if (spec.species === 'eucalyptus') pitch = 0.38 + rand() * 0.22;
@@ -1926,7 +1934,7 @@ export function buildTreeRuntime(
       (speciesSpec.category === 'deciduous' ? 1.55 : 1.25) *
       (bLength / 3.2) *
       (habit?.limbFoliageMul ?? 1) *
-      (spec.species === 'black_cottonwood' ? 0.5 : spec.species === 'green_ash' ? 0.82 : spec.species === 'japanese_elm' ? 0.7 : spec.species === 'paper_birch' ? 0.88 : 1);
+      (spec.species === 'black_cottonwood' ? 0.5 : spec.species === 'green_ash' ? 0.82 : spec.species === 'japanese_elm' ? 0.7 : spec.species === 'paper_birch' ? 0.88 : spec.species === 'english_holly' ? 1.15 : 1);
     const branchOutHint = new THREE.Vector3(1, 0, 0);
     const branchHFrac = THREE.MathUtils.clamp((attachY / Math.max(1, upperHeight) - 0.15) / 0.8, 0, 0.72);
 
@@ -3565,6 +3573,8 @@ export function buildTreeRuntime(
               ? 0.7
             : spec.species === 'paper_birch'
               ? 0.66
+            : spec.species === 'english_holly'
+              ? 0.66
             : spec.species === 'eucalyptus' || spec.species === 'black_cottonwood'
               ? 0.88
               : 0.86))
@@ -3584,7 +3594,7 @@ export function buildTreeRuntime(
               spec.species === 'paper_birch' ||
               spec.species === 'crabapple'
             ? 13
-            : spec.species === 'green_ash'
+            : spec.species === 'green_ash' || spec.species === 'english_holly'
               ? 14
               : spec.species === 'japanese_elm'
                 ? 12
@@ -3608,7 +3618,7 @@ export function buildTreeRuntime(
                     ? 0.25
                     : spec.species === 'paper_birch'
                       ? 0.28
-                    : spec.species === 'eucalyptus'
+                    : spec.species === 'eucalyptus' || spec.species === 'english_holly'
                       ? 0.24
                       : spec.species === 'white_poplar'
                         ? 0.22
@@ -3641,6 +3651,8 @@ export function buildTreeRuntime(
                 ? 1.2
               : spec.species === 'japanese_elm'
                 ? 0.92
+              : spec.species === 'english_holly'
+                ? Math.max(1.05, spec.height * 0.135)
               : spec.species === 'japanese_maple' ||
                   spec.species === 'lilac' ||
                   spec.species === 'smoke_tree' ||
@@ -3658,6 +3670,8 @@ export function buildTreeRuntime(
         ? habit.domeHorizTaper(phi)
         : spec.species === 'weeping_birch'
           ? Math.pow(Math.max(0.18, Math.sin(phi)), 1.32)
+          : spec.species === 'english_holly'
+            ? Math.pow(Math.max(0.16, Math.sin(phi)), 1.38)
           : spec.species === 'japanese_elm'
             ? Math.max(0.2, Math.cos(phi) * Math.cos(phi))
             : Math.sin(phi);
@@ -3687,6 +3701,8 @@ export function buildTreeRuntime(
                       ? 0.95
                     : spec.species === 'crabapple'
                       ? 0.88
+                    : spec.species === 'english_holly'
+                      ? 1.18
                     : 0.72));
       const pz = domeCenter.z + horizTaper * Math.sin(theta) * r;
       const outDir = new THREE.Vector3(px - domeCenter.x, 0, pz - domeCenter.z).normalize();

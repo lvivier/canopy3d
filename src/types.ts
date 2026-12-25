@@ -26,6 +26,7 @@ export type SpeciesId =
   | 'california_redwood'
   | 'giant_sequoia'
   | 'rhododendron'
+  | 'english_holly'
   | 'eucalyptus'
   | 'ponderosa_pine'
   | 'western_larch'
@@ -435,6 +436,10 @@ export interface GameHUDState {
   graphicsQuality: GraphicsQuality;
   /** Which hand holds the ghost saw. */
   sawHand: SawHand;
+  /** Slow side-angle replay of each felling. */
+  fallReplayEnabled: boolean;
+  /** A felling replay is on screen right now. */
+  fallReplayActive: boolean;
   cameraAngleDeg: number;
   /** Contract progress */
   completedContracts: Record<string, { stars: number; score: number; earnings: number }>;

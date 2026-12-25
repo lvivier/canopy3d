@@ -59,6 +59,10 @@ const CUT_LINGER_SECONDS = 1.8;
 const STORAGE_KEY = 'canopy3d_save_v1';
 const QUALITY_STORAGE_KEY = 'canopy3d_graphics_quality_v1';
 const SAW_HAND_STORAGE_KEY = 'canopy3d_saw_hand_v1';
+const FALL_REPLAY_STORAGE_KEY = 'canopy3d_fall_replay_v1';
+/** Slow the drop so the arc reads as a replay, without stretching a tall stem forever. */
+const FALL_REPLAY_TIME_SCALE = 0.34;
+const FALL_REPLAY_HOLD_SECONDS = 1.45;
 
 interface LivePostPipeline {
   setSize(width: number, height: number, pixelRatio: number): void;
@@ -90,6 +94,15 @@ export class GameEngine {
   private currentContract: ContractSpec | null = null;
   private graphicsQuality: GraphicsQuality = 'high';
   private sawHand: SawHand = 'right';
+  private fallReplayEnabled = true;
+  private fallReplay: {
+    treeId: string;
+    timeScale: number;
+    holdLeft: number;
+    sideAzimuth: number;
+  } | null = null;
+  /** Fall whose kerf linger has not yet handed the camera to the replay. */
+  private pendingFallReplay: TreeRuntime | null = null;
   private postPipeline: LivePostPipeline | null = null;
   private postPipelineLoading: Promise<void> | null = null;
   private litContract: ContractSpec | null = null;
@@ -255,6 +268,7 @@ export class GameEngine {
     this.loadProgress();
     this.graphicsQuality = this.loadGraphicsQuality();
     this.sawHand = this.loadSawHand();
+    this.fallReplayEnabled = this.loadFallReplayEnabled();
 
     // Renderer setup with rich filmic tone mapping & crisp shadows
     this.renderer = new THREE.WebGLRenderer({
@@ -457,6 +471,30 @@ export class GameEngine {
     return isTouchUi() ? 'standard' : 'high';
   }
 
+  private loadFallReplayEnabled(): boolean {
+    try {
+      const saved = localStorage.getItem(FALL_REPLAY_STORAGE_KEY);
+      if (saved === 'off') return false;
+      if (saved === 'on') return true;
+    } catch {
+      // ignore
+    }
+    return true;
+  }
+
+  public setFallReplayEnabled(enabled: boolean): void {
+    if (this.fallReplayEnabled === enabled) return;
+    this.audio.init();
+    this.audio.playClick();
+    this.fallReplayEnabled = enabled;
+    try {
+      localStorage.setItem(FALL_REPLAY_STORAGE_KEY, enabled ? 'on' : 'off');
+    } catch {
+      // ignore
+    }
+    this.emitHUD();
+  }
+
   private loadSawHand(): SawHand {
     try {
       const saved = localStorage.getItem(SAW_HAND_STORAGE_KEY);
@@ -621,6 +659,8 @@ export class GameEngine {
     this.cuttingTopCut = null;
     this.cuttingTrunkStage = 'none';
     this.cutAdmire = null;
+    this.pendingFallReplay = null;
+    this.endFallReplay(false);
     this.activeWedgeAnim = null;
     this.audio.setSawActive('none');
     this.audio.stopTreeFallSound();
@@ -873,6 +913,7 @@ export class GameEngine {
   /** Stay on a finished tree, then carry the camera to whatever is left. */
   private lingerOnFinishedTree(treeId: string): void {
     if (this.contractFinished || this.jobFailed) return;
+    if (this.fallReplay || this.pendingFallReplay) return;
     const hasNext = this.trees.some((t) => !t.completed && t.spec.id !== treeId);
     if (!hasNext) return;
     this.holdCutViewThen(() => this.focusNextIncompleteTree(treeId), CUT_LINGER_SECONDS);
@@ -1731,6 +1772,8 @@ export class GameEngine {
   }
 
   private focusCameraForCurrentState(immediate: boolean): void {
+    // The felling replay owns the lens from the kerf linger through the landing hold.
+    if (this.fallReplay || this.pendingFallReplay) return;
     this.cutAdmire = null;
     const tree = this.getActiveTree();
     if (!tree) return;
@@ -1750,6 +1793,130 @@ export class GameEngine {
    */
   private holdCutViewThen(run: () => void, seconds: number): void {
     this.cutAdmire = { due: this.elapsed + seconds, run };
+  }
+
+  private shortestAngleDelta(from: number, to: number): number {
+    return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  }
+
+  /** Side bearing that keeps the falling stem in profile, preferring the clearer stance. */
+  private fallReplaySideAzimuth(tree: TreeRuntime): number {
+    const fall = tree.actualFallDirection;
+    const sideA = fall + Math.PI * 0.5;
+    const sideB = fall - Math.PI * 0.5;
+    const current = (this.cameraCtrl.getAzimuthDeg() * Math.PI) / 180;
+    const score = (side: number): number => {
+      const dist = Math.max(30, tree.currentHeight * 1.7);
+      const polar = 1.12;
+      const horiz = dist * Math.sin(polar);
+      const cx = tree.spec.x + horiz * Math.cos(side);
+      const cz = tree.spec.z + horiz * Math.sin(side);
+      let nearest = 40;
+      for (const other of this.trees) {
+        if (other.spec.id === tree.spec.id) continue;
+        nearest = Math.min(nearest, Math.hypot(cx - other.spec.x, cz - other.spec.z));
+      }
+      const turn = Math.abs(this.shortestAngleDelta(current, side));
+      return nearest - turn * 3;
+    };
+    return score(sideA) >= score(sideB) ? sideA : sideB;
+  }
+
+  private beginFallReplay(tree: TreeRuntime): void {
+    if (tree.stage !== 'falling' && tree.stage !== 'fallen') return;
+    this.pendingFallReplay = null;
+    this.cutAdmire = null;
+    this.fallReplay = {
+      treeId: tree.spec.id,
+      timeScale: FALL_REPLAY_TIME_SCALE,
+      holdLeft: 0,
+      sideAzimuth: this.fallReplaySideAzimuth(tree),
+    };
+    this.cameraCtrl.setInputLocked(true);
+    this.applyFallReplayCamera(tree, true);
+    this.emitHUD();
+  }
+
+  private applyFallReplayCamera(tree: TreeRuntime, immediate: boolean): void {
+    const replay = this.fallReplay;
+    if (!replay) return;
+    const h = tree.currentHeight;
+    const fall = tree.actualFallDirection;
+    const rest = Math.PI / 2 - 0.02;
+    const progress = THREE.MathUtils.clamp(tree.fallAngle / rest, 0, 1);
+    const along = THREE.MathUtils.lerp(0.42, 0.55, progress);
+    const reach = Math.sin(tree.fallAngle) * h * along;
+    const target = new THREE.Vector3(
+      tree.spec.x + Math.cos(fall) * reach,
+      Math.max(2.4, Math.cos(tree.fallAngle) * h * along * 0.88),
+      tree.spec.z + Math.sin(fall) * reach
+    );
+    // Far enough that the crown stays in front of the lens instead of swallowing it.
+    const distance = THREE.MathUtils.lerp(Math.max(30, h * 1.7), Math.max(38, h * 2.05), progress);
+    const polar = THREE.MathUtils.lerp(1.12, 0.98, progress);
+    const azimuth = replay.sideAzimuth + progress * 0.18;
+    this.cameraCtrl.focusOn(target, distance, polar, azimuth);
+    if (immediate) this.cameraCtrl.applyImmediate();
+  }
+
+  private updateFallReplay(dt: number): void {
+    const replay = this.fallReplay;
+    if (!replay) return;
+    const tree = this.trees.find((t) => t.spec.id === replay.treeId);
+    if (!tree) {
+      this.endFallReplay(false);
+      return;
+    }
+    if (tree.stage === 'falling') {
+      this.applyFallReplayCamera(tree, false);
+      return;
+    }
+    this.applyFallReplayCamera(tree, false);
+    replay.holdLeft += dt;
+    if (replay.holdLeft >= FALL_REPLAY_HOLD_SECONDS) this.endFallReplay(true);
+  }
+
+  private skipFallReplay(): void {
+    if (!this.fallReplay) return;
+    const tree = this.trees.find((t) => t.spec.id === this.fallReplay?.treeId);
+    this.endFallReplay(false);
+    if (tree && tree.stage === 'falling') {
+      const fallH = tree.currentHeight;
+      this.cameraCtrl.focusOn(
+        new THREE.Vector3(
+          tree.spec.x + Math.cos(tree.actualFallDirection) * fallH * 0.35,
+          fallH * 0.22,
+          tree.spec.z + Math.sin(tree.actualFallDirection) * fallH * 0.35
+        ),
+        Math.max(25, fallH * 1.38),
+        1.05,
+        tree.actualFallDirection + Math.PI * 0.52
+      );
+    } else {
+      this.focusCameraForCurrentState(false);
+    }
+    this.emitHUD();
+  }
+
+  private endFallReplay(restoreCamera: boolean): void {
+    if (!this.fallReplay) {
+      this.cameraCtrl.setInputLocked(false);
+      return;
+    }
+    const treeId = this.fallReplay.treeId;
+    this.fallReplay = null;
+    this.pendingFallReplay = null;
+    this.cameraCtrl.setInputLocked(false);
+    if (restoreCamera) {
+      const tree = this.trees.find((t) => t.spec.id === treeId);
+      if (tree && tree.completed && !this.treeRequiresBuck(tree)) {
+        this.focusCameraForCurrentState(false);
+        this.lingerOnFinishedTree(tree.spec.id);
+      } else {
+        this.focusCameraForCurrentState(false);
+      }
+    }
+    if (this.jobFailed && this.failureDelay <= 0) this.failureDelay = 0.55;
   }
 
   private playPendingCutAdmire(): void {
@@ -2118,6 +2285,10 @@ export class GameEngine {
         this.skipIntroToFocus();
         return;
       }
+      if (this.fallReplay) {
+        this.skipFallReplay();
+        return;
+      }
       const now = performance.now();
       this.leftGesture = {
         pointerId: e.pointerId,
@@ -2180,6 +2351,12 @@ export class GameEngine {
         this.skipIntroToFocus();
         return;
       }
+      if (this.fallReplay && (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter')) {
+        e.preventDefault();
+        this.skipFallReplay();
+        return;
+      }
+      if (this.fallReplay || this.pendingFallReplay) return;
       if (e.key === '1') this.setTool('prune');
       else if (e.key === '2') this.setTool('fell');
       else if (e.key === '3') this.setTool('wedge');
@@ -2879,11 +3056,17 @@ export class GameEngine {
       this.showToast('TIMBER!! Watch her come down!', 'good');
     }
 
-    // A short look at the open kerf, then pull wide so the fall is the shot.
+    // A short look at the open kerf, then the replay camera takes the fall.
     const fallH = tree.currentHeight;
     const tx = tree.spec.x + Math.cos(tree.actualFallDirection) * fallH * 0.35;
     const tz = tree.spec.z + Math.sin(tree.actualFallDirection) * fallH * 0.35;
+    this.pendingFallReplay = this.fallReplayEnabled ? tree : null;
     this.holdCutViewThen(() => {
+      this.pendingFallReplay = null;
+      if (this.fallReplayEnabled && (tree.stage === 'falling' || tree.stage === 'fallen')) {
+        this.beginFallReplay(tree);
+        return;
+      }
       this.cameraCtrl.focusOn(
         new THREE.Vector3(tx, fallH * 0.22, tz),
         Math.max(25, fallH * 1.38),
@@ -4902,6 +5085,9 @@ export class GameEngine {
       if (this.cameraCtrl.isIntroPlaying()) {
         promptText = `Site Survey · ${contract.title}`;
         subPromptText = introSkipHint();
+      } else if (this.fallReplay) {
+        promptText = 'REPLAY';
+        subPromptText = 'Click to skip';
       } else if (this.activeTool === 'prune') {
         const rem = Math.max(0, tree.spec.hazardBranches - tree.prunedTargetCount);
         if (rem > 0) {
@@ -5124,6 +5310,8 @@ export class GameEngine {
       muted: this.audio.isMuted(),
       graphicsQuality: this.graphicsQuality,
       sawHand: this.sawHand,
+      fallReplayEnabled: this.fallReplayEnabled,
+      fallReplayActive: this.fallReplay !== null,
       cameraAngleDeg: this.cameraCtrl.getAzimuthDeg(),
       completedContracts: this.completedContracts,
       totalEarnings: this.totalEarnings,
@@ -5148,7 +5336,8 @@ export class GameEngine {
     }
     this.elapsed += dt;
 
-    this.cameraCtrl.setKeyboardEnabled(this.screen === 'playing' && !this.gameplayPaused);
+    this.cameraCtrl.setKeyboardEnabled(this.screen === 'playing' && !this.gameplayPaused && !this.fallReplay);
+    this.updateFallReplay(dt);
     this.cameraCtrl.update(dt);
     this.updateSawCursor(frameDt);
     const chainsawIdling =
@@ -5161,18 +5350,21 @@ export class GameEngine {
     this.audio.update(dt);
 
     if (this.screen === 'playing' && !this.gameplayPaused) {
+      const simDt = this.fallReplay && this.trees.some((t) => t.spec.id === this.fallReplay?.treeId && t.stage === 'falling')
+        ? dt * this.fallReplay.timeScale
+        : dt;
       this.updateCutAdmire();
       this.commitStationaryLeftHold();
       this.updateCutting(dt);
       this.updateWedgeAnimation(dt);
-      this.updateFallingPhysics(dt);
-      this.updateStemSettle(dt);
-      if (this.jobFailed && this.failureDelay > 0) {
+      this.updateFallingPhysics(simDt);
+      this.updateStemSettle(simDt);
+      if (!this.fallReplay && this.jobFailed && this.failureDelay > 0) {
         this.failureDelay -= dt;
         if (this.failureDelay <= 0) {
           this.presentJobFailure();
         }
-      } else if (this.contractFinished && this.completionDelay > 0) {
+      } else if (!this.fallReplay && this.contractFinished && this.completionDelay > 0) {
         this.completionDelay -= dt;
         if (this.completionDelay <= 0) {
           this.finalizeContractDebrief();
@@ -5187,7 +5379,11 @@ export class GameEngine {
     this.foliageWindUniforms.uWindStrength.value = activeWindSpeed;
     this.foliageWindUniforms.uWindDir.value.set(Math.cos(activeWindAngle), Math.sin(activeWindAngle));
 
-    this.particles.update(dt, this.elapsed, activeWindSpeed, activeWindAngle);
+    const particleDt =
+      this.fallReplay && this.trees.some((t) => t.spec.id === this.fallReplay?.treeId && t.stage === 'falling')
+        ? dt * this.fallReplay.timeScale
+        : dt;
+    this.particles.update(this.gameplayPaused ? 0 : particleDt, this.elapsed, activeWindSpeed, activeWindAngle);
     this.env?.updateEffects(this.elapsed, activeWindSpeed, activeWindAngle);
 
     // Subtle Y shimmer on water in Standard mode (High uses animated GLSL Beer-Lambert waves)

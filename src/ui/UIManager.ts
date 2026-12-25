@@ -567,6 +567,13 @@ export class UIManager {
               </div>
             </div>
             <div class="hud-menu-setting-row">
+              <span class="hud-menu-setting-label">Fall replay</span>
+              <div class="quality-segmented" role="group" aria-label="Fall replay">
+                <button type="button" class="quality-opt" data-fall-replay="on" aria-pressed="false">On</button>
+                <button type="button" class="quality-opt" data-fall-replay="off" aria-pressed="false">Off</button>
+              </div>
+            </div>
+            <div class="hud-menu-setting-row">
               <span class="hud-menu-setting-label">Graphics detail</span>
               <div class="quality-segmented" role="group" aria-label="Graphics Detail">
                 <button type="button" class="quality-opt" data-hud-quality="standard" aria-pressed="false">Standard</button>
@@ -580,6 +587,12 @@ export class UIManager {
       </div>
       <div class="hud-menu-backdrop" id="hud-menu-backdrop" hidden></div>
 
+      <div class="fall-replay" id="hud-fall-replay" hidden>
+        <div class="fall-replay-bar fall-replay-bar-top"></div>
+        <div class="fall-replay-badge"><span class="fall-replay-dot"></span>Replay</div>
+        <div class="fall-replay-skip">Click to skip</div>
+        <div class="fall-replay-bar fall-replay-bar-bottom"></div>
+      </div>
       <div class="hud-playfield" id="hud-playfield">
       <div class="hud-top-left">
         <div class="hud-card contract-hud-card" id="contract-hud-card">
@@ -720,6 +733,12 @@ export class UIManager {
       btn.addEventListener('click', () => {
         const hand = btn.dataset.sawHand as SawHand | undefined;
         if (hand) this.engine.setSawHand(hand);
+      });
+    });
+    hud.querySelectorAll<HTMLButtonElement>('[data-fall-replay]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const choice = btn.dataset.fallReplay;
+        if (choice === 'on' || choice === 'off') this.engine.setFallReplayEnabled(choice === 'on');
       });
     });
     hud.querySelector('#btn-menu-restart')?.addEventListener('click', () => {
@@ -926,6 +945,14 @@ export class UIManager {
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    hud.querySelectorAll<HTMLButtonElement>('[data-fall-replay]').forEach((btn) => {
+      const active = (btn.dataset.fallReplay === 'on') === state.fallReplayEnabled;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const replayEl = hud.querySelector('#hud-fall-replay') as HTMLElement | null;
+    if (replayEl) replayEl.hidden = !state.fallReplayActive;
+    hud.classList.toggle('fall-replay-active', state.fallReplayActive);
 
     // Active Species Card
     const spCard = hud.querySelector('#hud-species-card') as HTMLElement;

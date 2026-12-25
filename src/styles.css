@@ -578,6 +578,73 @@ body,
   pointer-events: none;
 }
 
+.fall-replay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.fall-replay-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8.5vh;
+  background: #05070a;
+}
+
+.fall-replay-bar-top { top: 0; }
+.fall-replay-bar-bottom { bottom: 0; }
+
+.fall-replay-badge {
+  position: absolute;
+  top: calc(8.5vh + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(8, 10, 12, 0.72);
+  color: #f8fafc;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.fall-replay-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.28);
+}
+
+.fall-replay-skip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(8.5vh + 16px);
+  transform: translateX(-50%);
+  color: rgba(248, 250, 252, 0.82);
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+}
+
+.hud-layer.fall-replay-active .hud-top-left,
+.hud-layer.fall-replay-active .hud-top-right,
+.hud-layer.fall-replay-active .hud-bottom,
+.hud-layer.fall-replay-active .hud-cut-gauge,
+.hud-layer.fall-replay-active .hud-toast {
+  opacity: 0;
+}
+
+.fall-replay-active ~ #canopy-boot-perf,
+body:has(.fall-replay-active) #canopy-boot-perf {
+  opacity: 0;
+}
+
 .hud-card {
   pointer-events: auto;
   background: var(--bg-glass);

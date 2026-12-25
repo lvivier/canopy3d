@@ -1126,7 +1126,8 @@ export class AudioEngine {
       id === 'lilac' ||
       id === 'green_ash' ||
       id === 'crabapple' ||
-      id === 'japanese_elm';
+      id === 'japanese_elm' ||
+      id === 'english_holly';
     const isGiant =
       id === 'giant_sequoia' ||
       id === 'california_redwood' ||

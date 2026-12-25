@@ -72,6 +72,7 @@ export type BotanicalSprigId =
   | 'smoke_tree_autumn'
   | 'rhododendron'
   | 'rhododendron_leaves'
+  | 'english_holly'
   // Group 6 — Coastal Town Ornamental Palms
   | 'windmill_palm'
   | 'windmill_palm_dead'
@@ -1034,6 +1035,29 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
         highBloomChance: 0.78,
         bloomPitchLift: -0.22,
       },
+    },
+  },
+  english_holly: {
+    id: 'english_holly',
+    anchor: 'bottom',
+    roughness: 0.76,
+    normalScale: 0.54,
+    sssStrength: 0.12,
+    flutterScale: 0.58,
+    alphaTest: 0.36,
+    twigColor: '#4c5238',
+    // Restrained dark-neutral tints prevent sunlit specular silvering while keeping crimson berries vivid
+    tintPalette: ['#c4ccc0', '#b8c2b4', '#ccd4c8', '#aeb8aa', '#bec8ba'],
+    broadleafHabit: {
+      horizCountHigh: 12,
+      topCountHigh: 7,
+      pitchMin: -0.34,
+      pitchMax: 0.16,
+      topPitchMin: -0.92,
+      topPitchMax: -0.44,
+      cardScale: 0.92,
+      archDroop: 0.12,
+      tierSpread: 0.24,
     },
   },
   rhododendron_leaves: {

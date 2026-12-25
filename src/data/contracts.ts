@@ -38,6 +38,7 @@ const SANDBOX_HEIGHT_BY_SPECIES: Record<SpeciesId, number> = {
   california_redwood: 28,
   giant_sequoia: 35,
   rhododendron: 7.2,
+  english_holly: 10.5,
   eucalyptus: 23,
   ponderosa_pine: 24,
   western_larch: 25,
@@ -554,6 +555,7 @@ export const ALWAYS_UNLOCKED_SPECIES: readonly SpeciesId[] = [
   'dragon_tree',
   'bottle_tree',
   'eastern_white_cedar',
+  'english_holly',
 ];
 export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland', 'kootenay_rockies', 'misty_creek', 'socotra_island'];
 
@@ -749,6 +751,7 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
     garry_oak: { site: 'pacific_headland', weather: 'sunny_morning', windSpeed: 0.2 },
     california_red_oak: { site: 'pacific_headland', weather: 'sunny_morning', windSpeed: 0.22 },
     rhododendron: { site: 'pacific_headland', weather: 'misty_fog', windSpeed: 0.28 },
+    english_holly: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.16 },
     california_redwood: { site: 'pacific_headland', weather: 'misty_fog', windSpeed: 0.28 },
     giant_sequoia: { site: 'timber_ridge', weather: 'golden_hour', windSpeed: 0.22 },
     eucalyptus: { site: 'pacific_headland', weather: 'golden_hour', windSpeed: 0.46 },

@@ -80,6 +80,7 @@ const SPRIGS = [
   { id: 'smoke_tree_autumn', src: 'sprig-smoke-tree-autumn.jpg', key: 'cyan', normalStrength: 1.35 },
   { id: 'rhododendron', src: 'sprig-rhododendron.jpg', key: 'cyan', normalStrength: 1.55 },
   { id: 'rhododendron_leaves', src: 'sprig-rhododendron-leaves.jpg', key: 'cyan', normalStrength: 1.5 },
+  { id: 'english_holly', src: 'sprig-english-holly.jpg', key: 'cyan', normalStrength: 1.5, preserveWhite: true },
   { id: 'windmill_palm', src: 'sprig-windmill-palm.jpg', key: 'magenta', normalStrength: 1.75 },
   { id: 'windmill_palm_dead', src: 'sprig-windmill-palm-dead.jpg', key: 'cyan', normalStrength: 1.85 },
   { id: 'dragon_tree', src: 'sprig-dragon-tree.jpg', key: 'magenta', normalStrength: 1.65 },

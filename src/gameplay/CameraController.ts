@@ -64,6 +64,8 @@ export class CameraController {
   } | null = null;
 
   private keyboardEnabled = false;
+  /** Felling replay owns the lens; orbit, zoom, and keys wait until it ends. */
+  private inputLocked = false;
   private heldKeys = new Set<'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown' | 'ZoomIn' | 'ZoomOut'>();
   /** World height of the ground at a point. Keeps the lens above hillsides. */
   private groundHeight: ((x: number, z: number) => number) | null = null;
@@ -79,6 +81,8 @@ export class CameraController {
     this.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 
     this.domElement.addEventListener('pointerdown', (e) => {
+      if (this.inputLocked) return;
+
       if (e.pointerType === 'touch') {
         this.upsertTouchPointer(e);
         if (this.activeTouches.size >= 2) {
@@ -156,6 +160,7 @@ export class CameraController {
       'wheel',
       (e) => {
         e.preventDefault();
+        if (this.inputLocked) return;
         if (this.intro) this.cancelIntro(false);
         const delta = e.ctrlKey ? e.deltaY * 0.018 : Math.sign(e.deltaY) * 0.11;
         const factor = e.ctrlKey ? Math.exp(-delta) : 1 + delta;
@@ -187,6 +192,7 @@ export class CameraController {
 
       const camKey = resolveCameraKey(e);
       if (!camKey) return;
+      if (this.inputLocked) return;
 
       e.preventDefault();
       if (this.intro) this.cancelIntro(false);
@@ -235,6 +241,19 @@ export class CameraController {
     }
   }
 
+  public setInputLocked(locked: boolean): void {
+    this.inputLocked = locked;
+    if (locked) {
+      this.isOrbiting = false;
+      this.heldKeys.clear();
+      this.domElement.style.cursor = '';
+    }
+  }
+
+  public isInputLocked(): boolean {
+    return this.inputLocked;
+  }
+
   public setMultiTouchBeginListener(listener: (() => void) | null): void {
     this.onMultiTouchBegin = listener;
   }
@@ -253,6 +272,7 @@ export class CameraController {
 
   /** Left-button drag orbit. The caller decides when a press has become a drag. */
   public beginDragOrbit(clientX: number, clientY: number): void {
+    if (this.inputLocked) return;
     if (this.intro) this.cancelIntro(false);
     this.isOrbiting = true;
     this.lastX = clientX;
@@ -406,6 +426,7 @@ export class CameraController {
   }
 
   public orbitStep(deltaAzimuth: number): void {
+    if (this.inputLocked) return;
     if (this.intro) this.cancelIntro(false);
     this.desiredAzimuth += deltaAzimuth;
   }

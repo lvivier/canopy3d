@@ -19,6 +19,7 @@ export type PbrTextureId =
   | 'black_cottonwood_bark'
   | 'green_ash_bark'
   | 'crabapple_bark'
+  | 'english_holly_bark'
   | 'japanese_elm_bark'
   | 'swedish_columnar_aspen_bark'
   | 'weeping_birch_bark'
@@ -308,6 +309,16 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     metersPerTileV: 1.2,
     mossAffinity: 0.45,
     wetSheen: 0.7,
+  },
+  english_holly: {
+    textureId: 'english_holly_bark',
+    tint: '#f6f7f4',
+    normalScale: 0.88,
+    roughness: 0.82,
+    aoIntensity: 0.58,
+    metersPerTileV: 1.5,
+    mossAffinity: 0.22,
+    wetSheen: 0.68,
   },
   eucalyptus: {
     textureId: 'bark_willow',

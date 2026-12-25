@@ -154,6 +154,13 @@
       "arm": "assets/textures/crabapple_bark/arm.webp",
       "source": "Generated + Delighted PBR Extractor"
     },
+    "english_holly_bark": {
+      "diff": "assets/textures/english_holly_bark/diff.webp",
+      "diff1k": "assets/textures/english_holly_bark/diff_1k.webp",
+      "nor": "assets/textures/english_holly_bark/nor.webp",
+      "arm": "assets/textures/english_holly_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
     "japanese_elm_bark": {
       "diff": "assets/textures/japanese_elm_bark/diff.webp",
       "diff1k": "assets/textures/japanese_elm_bark/diff_1k.webp",

@@ -578,6 +578,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     crownShape: 'rhody_bloom',
   },
 
+  english_holly: {
+    id: 'english_holly',
+    name: 'English Holly',
+    latinName: 'Ilex aquifolium',
+    category: 'deciduous',
+    description:
+      'Dense pyramidal broadleaf evergreen of Pacific Northwest yards and coastal woods, with smooth silvery-gray bark, glossy spiny dark-green leaves, and bright scarlet winter berries.',
+    arboristTip:
+      'Very dense, ivory-white hardwood saws slowly and packs prickly limbs tight down the bole. Clear lower boughs cleanly at the collar and watch for heavy crown weight.',
+    barkPrimary: '#a6a8a5',
+    barkSecondary: '#737673',
+    barkStyle: 'smooth_lichen',
+    heartwoodColor: '#e6dec8',
+    sapwoodColor: '#f5f1e4',
+    foliageColors: ['#1e4522', '#26542a', '#16361a', '#c92020'],
+    woodDensity: 1.24,
+    timberValuePerMeter: 56,
+    heightRange: [8, 13.5],
+    radiusRatio: 0.032,
+    buttressFlare: 1.18,
+    crownShape: 'oval_upright',
+  },
+
   eucalyptus: {
     id: 'eucalyptus',
     name: 'Eucalyptus',
