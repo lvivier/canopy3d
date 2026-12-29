@@ -20,6 +20,7 @@ const OUT_ROOT = path.resolve('public/assets/foliage');
 const SPRIGS = [
   { id: 'japanese_maple', src: 'sprig-japanese-maple.jpg', key: 'cyan', normalStrength: 1.35 },
   { id: 'douglas_fir', src: 'sprig-douglas-fir.jpg', key: 'magenta', normalStrength: 1.85 },
+  { id: 'grand_fir', src: 'sprig-grand-fir.jpg', key: 'magenta', normalStrength: 1.75 },
   { id: 'weeping_willow', src: 'sprig-weeping-willow.jpg', key: 'magenta', normalStrength: 1.45 },
   { id: 'deadwood', src: 'sprig-deadwood.jpg', key: 'cyan', normalStrength: 1.9 },
   { id: 'deadwood_conifer', src: 'sprig-deadwood-conifer.jpg', key: 'cyan', normalStrength: 1.9 },
@@ -29,6 +30,7 @@ const SPRIGS = [
   { id: 'eastern_white_cedar', src: 'sprig-eastern-white-cedar.jpg', key: 'magenta', normalStrength: 1.55 },
   { id: 'sitka_spruce', src: 'sprig-sitka-spruce.jpg', key: 'magenta', normalStrength: 1.85 },
   { id: 'western_hemlock', src: 'sprig-western-hemlock.jpg', key: 'magenta', normalStrength: 1.5 },
+  { id: 'western_yew', src: 'sprig-western-yew.jpg', key: 'magenta', normalStrength: 1.65 },
   { id: 'california_redwood', src: 'sprig-california-redwood.jpg', key: 'magenta', normalStrength: 1.75 },
   { id: 'giant_sequoia', src: 'sprig-giant-sequoia.jpg', key: 'magenta', normalStrength: 1.65 },
   // Group 2 — Interior & Alpine Conifers
@@ -41,6 +43,7 @@ const SPRIGS = [
   { id: 'norfolk_island_pine', src: 'sprig-norfolk-island-pine.jpg', key: 'magenta', normalStrength: 1.6 },
   { id: 'western_white_pine', src: 'sprig-western-white-pine.jpg', key: 'magenta', normalStrength: 1.55 },
   { id: 'lodgepole_pine', src: 'sprig-lodgepole-pine.jpg', key: 'magenta', normalStrength: 1.7 },
+  { id: 'rocky_mountain_juniper', src: 'sprig-rocky-mountain-juniper.jpg', key: 'magenta', normalStrength: 1.6, preserveWhite: true },
   // Group 3 — PNW Native Hardwoods
   { id: 'bigleaf_maple', src: 'sprig-bigleaf-maple.jpg', key: 'magenta', normalStrength: 1.4 },
   { id: 'bigleaf_maple_autumn', src: 'sprig-bigleaf-maple-autumn.jpg', key: 'cyan', normalStrength: 1.4 },

@@ -7,6 +7,7 @@ export type BotanicalSprigId =
   | 'japanese_maple'
   | 'japanese_maple_autumn'
   | 'douglas_fir'
+  | 'grand_fir'
   | 'weeping_willow'
   | 'weeping_willow_autumn'
   | 'weeping_birch'
@@ -21,6 +22,7 @@ export type BotanicalSprigId =
   | 'eastern_white_cedar'
   | 'sitka_spruce'
   | 'western_hemlock'
+  | 'western_yew'
   | 'california_redwood'
   | 'giant_sequoia'
   // Group 2 — Interior & Alpine Conifers
@@ -33,6 +35,7 @@ export type BotanicalSprigId =
   | 'norfolk_island_pine'
   | 'western_white_pine'
   | 'lodgepole_pine'
+  | 'rocky_mountain_juniper'
   // Group 3 — PNW Native Hardwoods
   | 'bigleaf_maple'
   | 'bigleaf_maple_autumn'
@@ -184,6 +187,31 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
       crossCountHigh: 6,
     },
   },
+  grand_fir: {
+    id: 'grand_fir',
+    anchor: 'bottom',
+    roughness: 0.74,
+    normalScale: 0.65,
+    sssStrength: 0.26,
+    flutterScale: 0.58,
+    alphaTest: 0.36,
+    twigColor: '#584432',
+    // Deep glossy emerald two-ranked true fir needles without washing to silver
+    tintPalette: ['#e6f2e2', '#d8ead4', '#eef6e6', '#cde2cb', '#dfeedb'],
+    coniferHabit: {
+      // Flat comb-like horizontal-to-gently-drooping lower sprays lifting into a full spire
+      pitchLow: 0.08,
+      pitchHigh: -0.44,
+      archLow: 0.14,
+      archHigh: -0.18,
+      twigLiftLow: -0.04,
+      twigLiftHigh: 0.26,
+      cardScale: 1.08,
+      drapeCountHigh: 2,
+      drapePitch: 0.32,
+      crossCountHigh: 6,
+    },
+  },
   // Group 1 — Coastal Conifers
   western_red_cedar: {
     id: 'western_red_cedar',
@@ -305,6 +333,31 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
       cardScale: 1.18,
       drapeCountHigh: 4,
       drapePitch: 0.62,
+      crossCountHigh: 5,
+    },
+  },
+  western_yew: {
+    id: 'western_yew',
+    anchor: 'bottom',
+    roughness: 0.84,
+    normalScale: 0.64,
+    sssStrength: 0.16,
+    flutterScale: 0.74,
+    alphaTest: 0.35,
+    twigColor: '#5c3c2c',
+    // Deep forest yellow-green yew needles with glowing scarlet arils; neutral-rich tint prevents washout while keeping berries red
+    tintPalette: ['#aebaa6', '#a2b09a', '#b8c4b0', '#96a690', '#a8b6a0'],
+    coniferHabit: {
+      // Wide, open flat-to-gently-drooping feathery understory sprays
+      pitchLow: 0.16,
+      pitchHigh: -0.18,
+      archLow: 0.26,
+      archHigh: 0.1,
+      twigLiftLow: -0.1,
+      twigLiftHigh: 0.08,
+      cardScale: 1.15,
+      drapeCountHigh: 3,
+      drapePitch: 0.48,
       crossCountHigh: 5,
     },
   },
@@ -535,6 +588,31 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
       twigLiftLow: 0.02,
       twigLiftHigh: 0.22,
       cardScale: 0.96,
+      crossCountHigh: 6,
+    },
+  },
+  rocky_mountain_juniper: {
+    id: 'rocky_mountain_juniper',
+    anchor: 'bottom',
+    roughness: 0.86,
+    normalScale: 0.62,
+    sssStrength: 0.12,
+    flutterScale: 0.62,
+    alphaTest: 0.36,
+    twigColor: '#7a5238',
+    // Glaucous blue-green scale foliage with frosty powder-blue berry cones; deeper tint prevents bright-sun washout
+    tintPalette: ['#7ea49a', '#70968c', '#8ab0a4', '#668a82', '#789e94'],
+    coniferHabit: {
+      // Compact, feathery ascending dryland juniper sprays
+      pitchLow: 0.04,
+      pitchHigh: -0.34,
+      archLow: -0.1,
+      archHigh: -0.22,
+      twigLiftLow: 0.02,
+      twigLiftHigh: 0.26,
+      cardScale: 1.08,
+      drapeCountHigh: 2,
+      drapePitch: 0.32,
       crossCountHigh: 6,
     },
   },

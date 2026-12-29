@@ -1664,7 +1664,7 @@ export function buildTreeRuntime(
             ? Math.max(12, spec.hazardBranches + 6)
           : spec.species === 'norfolk_island_pine'
             ? 10
-            : spec.species === 'lodgepole_pine'
+            : spec.species === 'lodgepole_pine' || spec.species === 'rocky_mountain_juniper' || spec.species === 'western_yew'
               ? Math.max(10, spec.hazardBranches + 4)
               : Math.max(11, spec.hazardBranches + 5);
 
@@ -1828,7 +1828,13 @@ export function buildTreeRuntime(
                                 ? 2.3
                               : spec.species === 'lodgepole_pine'
                                 ? 2.5
-                                : 3.2);
+                                : spec.species === 'rocky_mountain_juniper'
+                                  ? 2.35
+                                : spec.species === 'western_yew'
+                                  ? 2.85
+                                : spec.species === 'grand_fir'
+                                  ? 3.05
+                                  : 3.2);
     const bLength = isWindmillPalm
       ? (isTarget ? 1.62 + rand() * 0.26 : 1.78 + rand() * 0.26) * Math.max(0.84, spec.height / 9.2)
       : widthSpread *
@@ -1906,7 +1912,10 @@ export function buildTreeRuntime(
     else if (spec.species === 'norfolk_island_pine') pitch = 0.03;
     else if (spec.species === 'western_white_pine') pitch = 0.04 + rand() * 0.08;
     else if (spec.species === 'lodgepole_pine') pitch = 0.02 + rand() * 0.1;
+    else if (spec.species === 'rocky_mountain_juniper') pitch = 0.08 + (heightFrac - 0.2) * 0.26;
+    else if (spec.species === 'western_yew') pitch = -0.1 + (heightFrac - 0.25) * 0.24;
     else if (spec.species === 'douglas_fir') pitch = 0.04 + (heightFrac - 0.18) * 0.36;
+    else if (spec.species === 'grand_fir') pitch = -0.1 + (heightFrac - 0.18) * 0.32;
     else if (spec.species === 'windmill_palm')
       pitch = isTarget ? -0.98 - rand() * 0.28 : -0.18 - rand() * 0.24;
     else if (spec.species === 'dragon_tree')
@@ -2256,6 +2265,8 @@ export function buildTreeRuntime(
               ? pitch + 0.32
             : spec.species === 'douglas_fir'
               ? pitch + 0.22
+            : spec.species === 'grand_fir'
+              ? pitch + 0.18
             : spec.species === 'weeping_willow'
               ? pitch - 0.55
               : spec.species === 'weeping_birch'
@@ -2282,6 +2293,10 @@ export function buildTreeRuntime(
                     ? pitch + 0.04
                     : spec.species === 'lodgepole_pine'
                       ? pitch + 0.05
+                      : spec.species === 'rocky_mountain_juniper'
+                        ? pitch + 0.14
+                      : spec.species === 'western_yew'
+                        ? pitch - 0.12
                       : pitch - 0.08;
 
       const seg2Geo = new THREE.CylinderGeometry(bRadius * 0.26, bRadius * 0.64, seg2Len, 6);
@@ -2438,11 +2453,15 @@ export function buildTreeRuntime(
           ? 0.46
       : spec.species === 'black_spruce'
         ? 0.4
-        : spec.species === 'eastern_white_cedar'
+        : spec.species === 'eastern_white_cedar' || spec.species === 'rocky_mountain_juniper'
           ? 0.36
+        : spec.species === 'western_yew'
+          ? 0.42
         : spec.species === 'norfolk_island_pine'
               ? 0.38
-              : 0.52;
+              : spec.species === 'grand_fir'
+                ? 0.44
+                : 0.52;
     const crownStartY = upperHeight * startFrac;
     const crownZoneSpan = Math.max(0.1, groundLimbCutoffY - crownStartY);
     // Group all crown foliage overlapping the sawlog bucking zone into 4 cohesive
@@ -2485,7 +2504,13 @@ export function buildTreeRuntime(
                 ? 0.11
               : spec.species === 'lodgepole_pine'
                 ? 0.168
-                : 0.24;
+                : spec.species === 'rocky_mountain_juniper'
+                  ? 0.21
+                : spec.species === 'western_yew'
+                  ? 0.245
+                : spec.species === 'grand_fir'
+                  ? 0.215
+                  : 0.24;
       const crownRadius = spec.species === 'black_spruce'
         ? spec.height * 0.105 * (0.28 + 0.95 * Math.sin(crownT * Math.PI * 0.78)) + 0.35
         : spec.species === 'norfolk_island_pine'
@@ -2501,6 +2526,8 @@ export function buildTreeRuntime(
       const boughVertLift = (reach: number) =>
         spec.species === 'douglas_fir'
           ? reach * THREE.MathUtils.lerp(0.16, 0.44, crownT)
+          : spec.species === 'grand_fir'
+            ? reach * THREE.MathUtils.lerp(-0.08, 0.28, crownT)
           : spec.species === 'sitka_spruce'
             ? reach * THREE.MathUtils.lerp(0.06, 0.32, crownT)
             : spec.species === 'western_red_cedar'
@@ -2529,6 +2556,10 @@ export function buildTreeRuntime(
                             ? reach * THREE.MathUtils.lerp(-0.02, 0.22, crownT)
                             : spec.species === 'lodgepole_pine'
                               ? reach * THREE.MathUtils.lerp(0.04, 0.18, crownT)
+                              : spec.species === 'rocky_mountain_juniper'
+                                ? reach * THREE.MathUtils.lerp(0.02, 0.24, crownT)
+                              : spec.species === 'western_yew'
+                                ? reach * THREE.MathUtils.lerp(-0.18, 0.06, crownT)
                               : spec.species === 'norfolk_island_pine'
                                 ? reach * 0.02
                               : -0.1;

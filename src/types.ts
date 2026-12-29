@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 export type SpeciesId =
   | 'douglas_fir'
+  | 'grand_fir'
   | 'western_red_cedar'
   | 'yellow_cedar'
   | 'eastern_white_cedar'
@@ -9,6 +10,7 @@ export type SpeciesId =
   | 'bigleaf_maple'
   | 'red_alder'
   | 'western_hemlock'
+  | 'western_yew'
   | 'weeping_willow'
   | 'weeping_birch'
   | 'paper_birch'
@@ -36,6 +38,7 @@ export type SpeciesId =
   | 'norfolk_island_pine'
   | 'western_white_pine'
   | 'lodgepole_pine'
+  | 'rocky_mountain_juniper'
   | 'chokecherry'
   | 'trembling_aspen'
   | 'swedish_columnar_aspen'

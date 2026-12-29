@@ -1100,6 +1100,7 @@ export class AudioEngine {
       id === 'western_red_cedar' ||
       id === 'yellow_cedar' ||
       id === 'eastern_white_cedar' ||
+      id === 'rocky_mountain_juniper' ||
       id === 'california_redwood' ||
       id === 'giant_sequoia' ||
       id === 'eucalyptus' ||
@@ -1127,11 +1128,13 @@ export class AudioEngine {
       id === 'green_ash' ||
       id === 'crabapple' ||
       id === 'japanese_elm' ||
-      id === 'english_holly';
+      id === 'english_holly' ||
+      id === 'western_yew';
     const isGiant =
       id === 'giant_sequoia' ||
       id === 'california_redwood' ||
       id === 'douglas_fir' ||
+      id === 'grand_fir' ||
       id === 'western_larch';
 
     const woodPitch = isGiant
@@ -1156,7 +1159,7 @@ export class AudioEngine {
 
     const fiberStringiness = isStringy
       ? 1.0
-      : id === 'douglas_fir' || id === 'ponderosa_pine' || id === 'western_larch' || id === 'lodgepole_pine' || id === 'black_spruce' || id === 'norfolk_island_pine'
+      : id === 'douglas_fir' || id === 'grand_fir' || id === 'ponderosa_pine' || id === 'western_larch' || id === 'lodgepole_pine' || id === 'black_spruce' || id === 'norfolk_island_pine'
         ? 0.65
         : isDenseHardwood
           ? 0.55

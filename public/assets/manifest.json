@@ -84,6 +84,13 @@
       "arm": "assets/textures/sitka_spruce_bark/arm.webp",
       "source": "Generated + Delighted PBR Extractor"
     },
+    "grand_fir_bark": {
+      "diff": "assets/textures/grand_fir_bark/diff.webp",
+      "diff1k": "assets/textures/grand_fir_bark/diff_1k.webp",
+      "nor": "assets/textures/grand_fir_bark/nor.webp",
+      "arm": "assets/textures/grand_fir_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
     "engelmann_spruce_bark": {
       "diff": "assets/textures/engelmann_spruce_bark/diff.webp",
       "diff1k": "assets/textures/engelmann_spruce_bark/diff_1k.webp",
@@ -215,6 +222,20 @@
       "diff1k": "assets/textures/eastern_white_cedar_bark/diff_1k.webp",
       "nor": "assets/textures/eastern_white_cedar_bark/nor.webp",
       "arm": "assets/textures/eastern_white_cedar_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
+    "rocky_mountain_juniper_bark": {
+      "diff": "assets/textures/rocky_mountain_juniper_bark/diff.webp",
+      "diff1k": "assets/textures/rocky_mountain_juniper_bark/diff_1k.webp",
+      "nor": "assets/textures/rocky_mountain_juniper_bark/nor.webp",
+      "arm": "assets/textures/rocky_mountain_juniper_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
+    "western_yew_bark": {
+      "diff": "assets/textures/western_yew_bark/diff.webp",
+      "diff1k": "assets/textures/western_yew_bark/diff_1k.webp",
+      "nor": "assets/textures/western_yew_bark/nor.webp",
+      "arm": "assets/textures/western_yew_bark/arm.webp",
       "source": "Generated + Delighted PBR Extractor"
     },
     "weeping_birch_bark": {

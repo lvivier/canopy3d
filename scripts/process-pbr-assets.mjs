@@ -30,6 +30,7 @@ const POLYHAVEN_IDS = [
 
 const CUSTOM_TILES = [
   { id: 'sitka_spruce_bark', src: 'sitka-spruce-bark.jpg', mode: 'fissured_bark', seamless: true },
+  { id: 'grand_fir_bark', src: 'grand-fir-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'engelmann_spruce_bark', src: 'engelmann-spruce-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'black_spruce_bark', src: 'black-spruce-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'norfolk_island_pine_bark', src: 'norfolk-island-pine-bark.jpg', mode: 'fissured_bark', seamless: true },
@@ -49,6 +50,8 @@ const CUSTOM_TILES = [
   { id: 'giant_sequoia_bark', src: 'giant-sequoia-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'yellow_cedar_bark', src: 'yellow-cedar-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'eastern_white_cedar_bark', src: 'eastern-white-cedar-bark.jpg', mode: 'fissured_bark', seamless: true },
+  { id: 'rocky_mountain_juniper_bark', src: 'rocky-mountain-juniper-bark.jpg', mode: 'fissured_bark', seamless: true },
+  { id: 'western_yew_bark', src: 'western-yew-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'weeping_birch_bark', src: 'weeping-birch-bark.jpg', mode: 'aspen_eye', seamless: true },
   { id: 'paper_birch_bark', src: 'paper-birch-bark.jpg', mode: 'aspen_eye', seamless: true },
   { id: 'california_red_oak_bark', src: 'california-red-oak-bark.jpg', mode: 'fissured_bark', seamless: true },

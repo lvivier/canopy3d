@@ -24,6 +24,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     crownShape: 'spire',
   },
 
+  grand_fir: {
+    id: 'grand_fir',
+    name: 'Grand Fir',
+    latinName: 'Abies grandis',
+    category: 'conifer',
+    description:
+      'Towering Pacific Northwest true fir with ashy gray-brown plated bark, small resin blisters, and flat glossy two-ranked combs of deep emerald needles.',
+    arboristTip:
+      'Soft, light whitewood saws quickly and can hide interior heart rot on older stems—keep the face notch clean and do not thin your holding hinge below 10%.',
+    barkPrimary: '#766e66',
+    barkSecondary: '#47362a',
+    barkStyle: 'plated',
+    heartwoodColor: '#e2d2b4',
+    sapwoodColor: '#f3ead6',
+    foliageColors: ['#214c28', '#2c5e31', '#1a3f20', '#386f3b'],
+    woodDensity: 0.78,
+    timberValuePerMeter: 42,
+    heightRange: [20, 34],
+    radiusRatio: 0.025,
+    buttressFlare: 1.24,
+    crownShape: 'spire',
+  },
+
   western_red_cedar: {
     id: 'western_red_cedar',
     name: 'Western Red Cedar',
@@ -184,6 +207,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     radiusRatio: 0.021,
     buttressFlare: 1.18,
     droopingLeader: true,
+    crownShape: 'graceful_feathery',
+  },
+
+  western_yew: {
+    id: 'western_yew',
+    name: 'Western Yew',
+    latinName: 'Taxus brevifolia',
+    category: 'conifer',
+    description:
+      'Slow-growing understory conifer of mossy old-growth Pacific Northwest forests, prized for papery purplish-red flaking bark, flat feathery sprays of soft dark needles dotted with scarlet cup-shaped arils, and extraordinarily dense, elastic rose-orange bow wood.',
+    arboristTip:
+      'Dense, elastic bow wood pinches bars fast and resists wedges—clear the wide, low drooping limbs first and keep a sharp chain through the back cut.',
+    barkPrimary: '#6d3e34',
+    barkSecondary: '#9c5646',
+    barkStyle: 'scaly',
+    heartwoodColor: '#b55a36',
+    sapwoodColor: '#f0dfba',
+    foliageColors: ['#2a5228', '#366830', '#1f411e', '#457a3c'],
+    woodDensity: 1.32,
+    timberValuePerMeter: 112,
+    heightRange: [7, 13],
+    radiusRatio: 0.036,
+    buttressFlare: 1.35,
     crownShape: 'graceful_feathery',
   },
 
@@ -806,6 +852,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     radiusRatio: 0.02,
     buttressFlare: 1.12,
     crownShape: 'lodgepole_column',
+  },
+
+  rocky_mountain_juniper: {
+    id: 'rocky_mountain_juniper',
+    name: 'Rocky Mountain Juniper',
+    latinName: 'Juniperus scopulorum',
+    category: 'conifer',
+    description:
+      'Sturdy dryland conifer of the Rockies and interior bluffs, recognized by shredding silver-gray over cinnamon bark, feathery glaucous blue-green scale foliage, and frosty powder-blue berry cones.',
+    arboristTip:
+      'Dense, aromatic rose-red heartwood and low, twisted limbs resist clean cuts—clear the stout lower boughs first and keep your hinge thick against uneven canyon lean.',
+    barkPrimary: '#9d958c',
+    barkSecondary: '#7e482b',
+    barkStyle: 'eastern_cedar_shred',
+    heartwoodColor: '#8c4138',
+    sapwoodColor: '#ede0c0',
+    foliageColors: ['#5b7d72', '#6d8f84', '#496a60', '#7ca1b4'],
+    woodDensity: 1.02,
+    timberValuePerMeter: 58,
+    heightRange: [7, 13],
+    radiusRatio: 0.036,
+    buttressFlare: 1.32,
+    crownShape: 'sweeping_cone',
   },
 
   chokecherry: {

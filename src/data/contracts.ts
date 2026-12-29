@@ -14,6 +14,7 @@ const SANDBOX_WEATHER_OPTIONS: WeatherId[] = [
 
 const SANDBOX_HEIGHT_BY_SPECIES: Record<SpeciesId, number> = {
   douglas_fir: 26,
+  grand_fir: 27,
   western_red_cedar: 22,
   yellow_cedar: 23.5,
   eastern_white_cedar: 14,
@@ -21,6 +22,7 @@ const SANDBOX_HEIGHT_BY_SPECIES: Record<SpeciesId, number> = {
   bigleaf_maple: 18,
   red_alder: 16,
   western_hemlock: 22,
+  western_yew: 9.5,
   weeping_willow: 16.5,
   weeping_birch: 16.5,
   paper_birch: 16,
@@ -48,6 +50,7 @@ const SANDBOX_HEIGHT_BY_SPECIES: Record<SpeciesId, number> = {
   norfolk_island_pine: 8,
   western_white_pine: 26,
   lodgepole_pine: 22,
+  rocky_mountain_juniper: 10.5,
   chokecherry: 7.5,
   trembling_aspen: 17.5,
   swedish_columnar_aspen: 14,
@@ -556,8 +559,11 @@ export const ALWAYS_UNLOCKED_SPECIES: readonly SpeciesId[] = [
   'bottle_tree',
   'eastern_white_cedar',
   'english_holly',
+  'grand_fir',
+  'rocky_mountain_juniper',
+  'western_yew',
 ];
-export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland', 'kootenay_rockies', 'misty_creek', 'socotra_island'];
+export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland', 'kootenay_rockies', 'misty_creek', 'socotra_island', 'timber_ridge'];
 
 /**
  * Free Cut species gate. When on, every species is selectable in Free Cut
@@ -726,6 +732,7 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
 } {
   const defaults: Record<SpeciesId, { site: SiteId; weather: WeatherId; windSpeed: number }> = {
     douglas_fir: { site: 'timber_ridge', weather: 'golden_hour', windSpeed: 0.22 },
+    grand_fir: { site: 'timber_ridge', weather: 'golden_hour', windSpeed: 0.2 },
     western_red_cedar: { site: 'coastal_homestead', weather: 'golden_hour', windSpeed: 0.18 },
     yellow_cedar: { site: 'storm_bluff', weather: 'misty_fog', windSpeed: 0.34 },
     eastern_white_cedar: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.16 },
@@ -763,6 +770,8 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
     norfolk_island_pine: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.16 },
     western_white_pine: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.36 },
     lodgepole_pine: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.18 },
+    rocky_mountain_juniper: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.18 },
+    western_yew: { site: 'timber_ridge', weather: 'sunny_morning', windSpeed: 0.14 },
     chokecherry: { site: 'kootenay_rockies', weather: 'sunny_morning', windSpeed: 0.16 },
     trembling_aspen: { site: 'kootenay_rockies', weather: 'golden_hour', windSpeed: 0.28 },
     swedish_columnar_aspen: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.18 },

@@ -9,6 +9,7 @@ export type PbrTextureId =
   | 'bark_willow'
   | 'bark_brown_01'
   | 'sitka_spruce_bark'
+  | 'grand_fir_bark'
   | 'engelmann_spruce_bark'
   | 'black_spruce_bark'
   | 'norfolk_island_pine_bark'
@@ -31,6 +32,8 @@ export type PbrTextureId =
   | 'giant_sequoia_bark'
   | 'yellow_cedar_bark'
   | 'eastern_white_cedar_bark'
+  | 'rocky_mountain_juniper_bark'
+  | 'western_yew_bark'
   | 'sawn_end_grain'
   | 'leaves_forest_ground'
   | 'grass_path_3'
@@ -69,6 +72,16 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     metersPerTileV: 2.2,
     mossAffinity: 0.42,
     wetSheen: 0.6,
+  },
+  grand_fir: {
+    textureId: 'grand_fir_bark',
+    tint: '#f2eee8',
+    normalScale: 1.38,
+    roughness: 0.92,
+    aoIntensity: 0.76,
+    metersPerTileV: 2.0,
+    mossAffinity: 0.46,
+    wetSheen: 0.58,
   },
   western_red_cedar: {
     textureId: 'japanese_cedar_bark',
@@ -409,6 +422,26 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     metersPerTileV: 1.4,
     mossAffinity: 0.08,
     wetSheen: 0.48,
+  },
+  rocky_mountain_juniper: {
+    textureId: 'rocky_mountain_juniper_bark',
+    tint: '#f4f0eb',
+    normalScale: 1.32,
+    roughness: 0.92,
+    aoIntensity: 0.72,
+    metersPerTileV: 1.5,
+    mossAffinity: 0.08,
+    wetSheen: 0.42,
+  },
+  western_yew: {
+    textureId: 'western_yew_bark',
+    tint: '#f3ece8',
+    normalScale: 1.35,
+    roughness: 0.88,
+    aoIntensity: 0.74,
+    metersPerTileV: 1.45,
+    mossAffinity: 0.36,
+    wetSheen: 0.52,
   },
   chokecherry: {
     textureId: 'bark_brown_01',
