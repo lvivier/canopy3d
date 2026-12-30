@@ -45,6 +45,7 @@ const CUSTOM_TILES = [
   { id: 'japanese_elm_bark', src: 'japanese-elm-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'swedish_columnar_aspen_bark', src: 'swedish-columnar-aspen-bark.jpg', mode: 'aspen_eye', seamless: true },
   { id: 'windmill_palm_bark', src: 'windmill-palm-bark.jpg', mode: 'fissured_bark', seamless: true, brighten: 1.62 },
+  { id: 'coconut_palm_bark', src: 'coconut-palm-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'dragon_tree_bark', src: 'dragon-tree-bark.jpg', mode: 'fissured_bark', seamless: true },
   { id: 'bottle_tree_bark', src: 'bottle-tree-bark.jpg', mode: 'peeling_arbutus', seamless: true },
   { id: 'giant_sequoia_bark', src: 'giant-sequoia-bark.jpg', mode: 'fissured_bark', seamless: true },

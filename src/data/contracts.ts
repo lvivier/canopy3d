@@ -55,6 +55,7 @@ const SANDBOX_HEIGHT_BY_SPECIES: Record<SpeciesId, number> = {
   trembling_aspen: 17.5,
   swedish_columnar_aspen: 14,
   windmill_palm: 9.2,
+  coconut_palm: 18.5,
   dragon_tree: 8.5,
   bottle_tree: 6.0,
 };
@@ -559,11 +560,12 @@ export const ALWAYS_UNLOCKED_SPECIES: readonly SpeciesId[] = [
   'bottle_tree',
   'eastern_white_cedar',
   'english_holly',
+  'coconut_palm',
   'grand_fir',
   'rocky_mountain_juniper',
   'western_yew',
 ];
-export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland', 'kootenay_rockies', 'misty_creek', 'socotra_island', 'timber_ridge'];
+export const ALWAYS_UNLOCKED_SITES: readonly SiteId[] = ['coastal_town', 'pacific_headland', 'kootenay_rockies', 'misty_creek', 'socotra_island', 'timber_ridge', 'storm_bluff'];
 
 /**
  * Free Cut species gate. When on, every species is selectable in Free Cut
@@ -752,6 +754,7 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
     crabapple: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.16 },
     japanese_elm: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.16 },
     windmill_palm: { site: 'coastal_town', weather: 'sunny_morning', windSpeed: 0.2 },
+    coconut_palm: { site: 'storm_bluff', weather: 'sunny_morning', windSpeed: 0.26 },
     dragon_tree: { site: 'socotra_island', weather: 'sunny_morning', windSpeed: 0.2 },
     bottle_tree: { site: 'socotra_island', weather: 'sunny_morning', windSpeed: 0.2 },
     arbutus: { site: 'pacific_headland', weather: 'sunny_morning', windSpeed: 0.2 },
@@ -863,7 +866,7 @@ export function createSandboxContract(opts: {
     windAngle: 0.7,
     unlockedTools: ['prune', 'fell', 'wedge', 'buck'],
     briefing:
-      'Practice freely with all tools unlocked! Prune hazard limbs to shift lean, cut face notches and back cuts, use wedges, aim the drop zone, and buck sawlogs.',
+      'Practice freely with all tools unlocked! Prune limbs to shift lean, cut face notches and back cuts, use wedges, aim the drop zone, and buck sawlogs.',
     tips: [
       'Switch tools anytime along the bottom dock.',
       'Drag or right-click to orbit, scroll to zoom.',

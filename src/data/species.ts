@@ -969,6 +969,29 @@ export const PNW_SPECIES: Record<SpeciesId, SpeciesSpec> = {
     crownShape: 'palm_rosette',
   },
 
+  coconut_palm: {
+    id: 'coconut_palm',
+    name: 'Coconut Palm',
+    latinName: 'Cocos nucifera',
+    category: 'deciduous',
+    description:
+      'Tall tropical feather palm of storm coasts, with a slender gray-brown ringed trunk, a crown of long arching pinnate fronds, and a hanging skirt of older weathered leaves.',
+    arboristTip:
+      'The fibrous monocot stem cuts stringy and the crown sits high. Clear the heavy lower fronds first so the leaning bole does not roll toward the drop side.',
+    barkPrimary: '#8a8176',
+    barkSecondary: '#5c564e',
+    barkStyle: 'dragon_ringed',
+    heartwoodColor: '#c4a882',
+    sapwoodColor: '#e6d3b0',
+    foliageColors: ['#3f7a28', '#5a9434', '#2f641e', '#c4a24a'],
+    woodDensity: 0.82,
+    timberValuePerMeter: 22,
+    heightRange: [14, 26],
+    radiusRatio: 0.016,
+    buttressFlare: 1.22,
+    crownShape: 'palm_rosette',
+  },
+
   dragon_tree: {
     id: 'dragon_tree',
     name: 'Dragon Tree',

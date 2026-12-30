@@ -3434,7 +3434,8 @@ export class GameEngine {
           penalties.push(`Left ${missed} hazard branch(es) unpruned on ${t.speciesSpec.name}`);
         }
       }
-      if (t.prunedHealthyPenaltyCount > 0) {
+      // Keeping healthy limbs intact is a pruning-job rule. Felling jobs may take any limb that corrects lean.
+      if (t.spec.task === 'prune_only' && t.prunedHealthyPenaltyCount > 0) {
         accuracyPoints -= t.prunedHealthyPenaltyCount * 10;
         safetyBonus = Math.max(0, safetyBonus - t.prunedHealthyPenaltyCount * 35);
         penalties.push(`Cut ${t.prunedHealthyPenaltyCount} healthy branch(es) (not hazard limbs)`);
@@ -3608,8 +3609,10 @@ export class GameEngine {
             ? 'Limbing Fallen Bough...'
             : b.isTarget
               ? 'Pruning Hazard Limb'
-              : 'Caution: Healthy Limb!',
-          isGroundLimbing || b.isTarget ? 'good' : 'warn'
+              : tree.spec.task === 'prune_only'
+                ? 'Caution: Healthy Limb!'
+                : 'Pruning Limb',
+          isGroundLimbing || b.isTarget || tree.spec.task !== 'prune_only' ? 'good' : 'warn'
         );
       }
 
@@ -3674,10 +3677,12 @@ export class GameEngine {
             } else {
               this.showToast(`Clean collar cut! ${remaining} hazard limb(s) left on this tree.`, 'good');
             }
-          } else {
+          } else if (tree.spec.task === 'prune_only') {
             tree.prunedHealthyPenaltyCount++;
             this.showToast('Oops — healthy branch! Prune only hazard limbs with amber flags.', 'warn');
             this.audio.playWarningBuzz();
+          } else {
+            this.showToast('Limb removed. Lean updated.', 'good');
           }
         }
 
@@ -4867,14 +4872,19 @@ export class GameEngine {
             rMat.opacity = 0.62 + Math.sin(this.elapsed * 4.5) * 0.24;
             b.collarRing.scale.setScalar(1.06);
           } else if (this.activeTool === 'prune') {
+            const restrictedToHazards = tree.spec.task === 'prune_only';
             if (isHov) {
-              rMat.color.set(b.isTarget ? '#fef08a' : '#f87171');
+              rMat.color.set(b.isTarget ? '#fef08a' : restrictedToHazards ? '#f87171' : '#86efac');
               rMat.opacity = 0.98;
               b.collarRing.scale.setScalar(1.18 + Math.sin(this.elapsed * 10) * 0.08);
             } else if (b.isTarget) {
               rMat.color.set('#f59e0b');
               rMat.opacity = 0.55 + Math.sin(this.elapsed * 3.5) * 0.2;
               b.collarRing.scale.setScalar(1.0);
+            } else if (!restrictedToHazards) {
+              rMat.color.set('#7dd3fc');
+              rMat.opacity = 0.28;
+              b.collarRing.scale.setScalar(0.95);
             } else {
               rMat.opacity = 0.0;
             }
@@ -5090,15 +5100,22 @@ export class GameEngine {
         subPromptText = 'Click to skip';
       } else if (this.activeTool === 'prune') {
         const rem = Math.max(0, tree.spec.hazardBranches - tree.prunedTargetCount);
-        if (rem > 0) {
-          promptText = `Hover a hazard limb (amber flag) & hold Left-Click to prune (${rem} left)`;
+        if (tree.spec.task === 'prune_only') {
+          if (rem > 0) {
+            promptText = `Hover a hazard limb (amber flag) & hold Left-Click to prune (${rem} left)`;
+            subPromptText = this.hazardHighlight
+              ? 'Next hazard limb highlighted — release H to hide'
+              : 'Hold H to highlight the next hazard limb';
+          } else {
+            promptText = 'Tree cleanly pruned! Click another tree or inspect your work.';
+          }
+        } else if (rem > 0) {
+          promptText = `Prune flagged hazard limbs, or any limb that corrects lean (${rem} hazard left)`;
           subPromptText = this.hazardHighlight
             ? 'Next hazard limb highlighted — release H to hide'
             : 'Hold H to highlight the next hazard limb';
-        } else if (tree.spec.task === 'prune_and_fell') {
-          promptText = 'All hazard limbs cleared! Select the Chainsaw to fell this tree.';
         } else {
-          promptText = 'Tree cleanly pruned! Click another tree or inspect your work.';
+          promptText = 'Prune any limb that corrects lean, or select the Chainsaw to fell this tree.';
         }
       } else if (this.activeTool === 'fell') {
         const nextTopCut = this.getNextStandingTopCut(tree);

@@ -27,6 +27,7 @@ export type PbrTextureId =
   | 'paper_birch_bark'
   | 'california_red_oak_bark'
   | 'windmill_palm_bark'
+  | 'coconut_palm_bark'
   | 'dragon_tree_bark'
   | 'bottle_tree_bark'
   | 'giant_sequoia_bark'
@@ -482,6 +483,16 @@ export const SPECIES_BARK_PROFILES: Record<SpeciesId, SpeciesBarkProfile> = {
     metersPerTileV: 0.92,
     mossAffinity: 0.14,
     wetSheen: 0.25,
+  },
+  coconut_palm: {
+    textureId: 'coconut_palm_bark',
+    tint: '#ffffff',
+    normalScale: 1.18,
+    roughness: 0.9,
+    aoIntensity: 0.62,
+    metersPerTileV: 1.15,
+    mossAffinity: 0.04,
+    wetSheen: 0.32,
   },
   dragon_tree: {
     textureId: 'dragon_tree_bark',

@@ -1106,6 +1106,7 @@ export class AudioEngine {
       id === 'eucalyptus' ||
       id === 'western_hemlock' ||
       id === 'windmill_palm' ||
+      id === 'coconut_palm' ||
       id === 'dragon_tree' ||
       id === 'bottle_tree';
     const isBrittlePop =
@@ -1175,7 +1176,7 @@ export class AudioEngine {
       id === 'weeping_birch' ||
       id === 'paper_birch'
         ? 1.35
-        : id === 'windmill_palm'
+        : id === 'windmill_palm' || id === 'coconut_palm'
           ? 1.24
           : id === 'western_larch'
             ? 1.18
@@ -1192,6 +1193,8 @@ export class AudioEngine {
         ? 1.0
         : id === 'windmill_palm'
           ? 0.88
+          : id === 'coconut_palm'
+            ? 0.94
           : isConifer
             ? 0.25
             : 0.78;

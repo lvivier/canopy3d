@@ -189,6 +189,13 @@
       "arm": "assets/textures/windmill_palm_bark/arm.webp",
       "source": "Generated + Delighted PBR Extractor"
     },
+    "coconut_palm_bark": {
+      "diff": "assets/textures/coconut_palm_bark/diff.webp",
+      "diff1k": "assets/textures/coconut_palm_bark/diff_1k.webp",
+      "nor": "assets/textures/coconut_palm_bark/nor.webp",
+      "arm": "assets/textures/coconut_palm_bark/arm.webp",
+      "source": "Generated + Delighted PBR Extractor"
+    },
     "dragon_tree_bark": {
       "diff": "assets/textures/dragon_tree_bark/diff.webp",
       "diff1k": "assets/textures/dragon_tree_bark/diff_1k.webp",

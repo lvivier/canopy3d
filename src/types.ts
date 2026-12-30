@@ -43,6 +43,7 @@ export type SpeciesId =
   | 'trembling_aspen'
   | 'swedish_columnar_aspen'
   | 'windmill_palm'
+  | 'coconut_palm'
   | 'dragon_tree'
   | 'bottle_tree';
 

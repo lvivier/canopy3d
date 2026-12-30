@@ -79,6 +79,7 @@ export type BotanicalSprigId =
   // Group 6 — Coastal Town Ornamental Palms
   | 'windmill_palm'
   | 'windmill_palm_dead'
+  | 'coconut_palm'
   | 'dragon_tree'
   | 'bottle_tree'
   | 'bottle_tree_autumn';
@@ -904,19 +905,20 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
     alphaTest: 0.35,
     twigColor: '#a69e8e',
     // Powdery silver-blue & coastal sage-eucalyptus pendulous sickle leaves
-    tintPalette: ['#cde0dc', '#c2d8d6', '#d8e8e2', '#b8d0d0', '#cae0da'],
+    tintPalette: ['#b7d0cb', '#a8c4c0', '#c2d8d2', '#9bb8b6', '#b0ccc6'],
     broadleafHabit: {
-      horizCountHigh: 11,
-      topCountHigh: 6,
-      pitchMin: 0.24,
-      pitchMax: 0.68,
-      topPitchMin: 0.08,
-      topPitchMax: 0.44,
-      cardScale: 1.24,
-      archDroop: 0.42,
-      tierSpread: 0.28,
-      drapeCountHigh: 10,
-      drapeLengthMul: 1.52,
+      // Adult blue-gum sprays are narrow sickle leaves, not willow-sized banners.
+      horizCountHigh: 16,
+      topCountHigh: 9,
+      pitchMin: 0.16,
+      pitchMax: 0.52,
+      topPitchMin: 0.04,
+      topPitchMax: 0.36,
+      cardScale: 0.82,
+      archDroop: 0.3,
+      tierSpread: 0.22,
+      drapeCountHigh: 13,
+      drapeLengthMul: 1.18,
     },
   },
   chokecherry: {
@@ -1253,6 +1255,18 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
     // Weathered coastal chestnut-taupe & sun-bleached straw dead palm skirt fronds
     tintPalette: ['#c4ae90', '#b59d7e', '#a89072', '#9c866b', '#cbb696'],
   },
+  coconut_palm: {
+    id: 'coconut_palm',
+    anchor: 'bottom',
+    roughness: 0.5,
+    normalScale: 0.86,
+    sssStrength: 0.42,
+    flutterScale: 0.84,
+    alphaTest: 0.34,
+    twigColor: '#7a8a38',
+    // Keep the photo's tropical green; a pale wash turns pinnate leaflets chalky
+    tintPalette: ['#f4f8e6', '#e8f0d0', '#f0f5dc', '#dce8c2', '#f3ecc0'],
+  },
   dragon_tree: {
     id: 'dragon_tree',
     anchor: 'bottom',
@@ -1398,6 +1412,8 @@ export function getFoliageParticleSprite(
     id =
       speciesId === 'windmill_palm'
         ? 'windmill_palm_dead'
+        : speciesId === 'coconut_palm'
+          ? 'coconut_palm'
         : opts.category === 'conifer'
           ? 'deadwood_conifer'
           : 'deadwood';
@@ -1567,6 +1583,8 @@ export function createTreeBotanicalContext(
   const deadId: BotanicalSprigId =
     speciesId === 'windmill_palm'
       ? 'windmill_palm_dead'
+      : speciesId === 'coconut_palm'
+        ? 'coconut_palm'
       : category === 'conifer'
         ? 'deadwood_conifer'
         : 'deadwood';
@@ -2855,8 +2873,12 @@ export function buildPalmCrownRosette(
 
   const liveBuf = makeBuffer();
   const deadBuf = makeBuffer();
-  const livePalette = SPRIG_CONFIGS.windmill_palm.tintPalette;
-  const deadPalette = SPRIG_CONFIGS.windmill_palm_dead.tintPalette;
+  const featherPalm = ctx.speciesId === 'coconut_palm';
+  const livePalette = SPRIG_CONFIGS[featherPalm ? 'coconut_palm' : 'windmill_palm'].tintPalette;
+  const deadPalette = featherPalm
+    ? ['#c4a46a', '#b89558', '#a6844c', '#d2b57a', '#9a7844']
+    : SPRIG_CONFIGS.windmill_palm_dead.tintPalette;
+  const frondWidth = (len: number, spread: number) => len * (featherPalm ? 0.34 + spread * 0.08 : spread);
   const aoCenter = new THREE.Vector3(0, 0.18 * crownScale, 0);
   const aoRadius = 2.15 * crownScale;
 
@@ -2889,7 +2911,7 @@ export function buildPalmCrownRosette(
 
   // Shared dried-petiole material for skirt stems
   const deadPetioleMat = new THREE.MeshStandardMaterial({
-    color: SPRIG_CONFIGS.windmill_palm_dead.twigColor ?? '#7a6345',
+    color: featherPalm ? '#8a7044' : (SPRIG_CONFIGS.windmill_palm_dead.twigColor ?? '#7a6345'),
     roughness: 0.92,
     metalness: 0.01,
   });
@@ -2901,8 +2923,8 @@ export function buildPalmCrownRosette(
     const yOff = (-0.54 + (i / Math.max(1, skirtCount - 1)) * 0.32) * crownScale;
     const attachR = trunkTopRadius * 0.72;
     const origin = new THREE.Vector3(Math.sin(yaw) * attachR, yOff, Math.cos(yaw) * attachR);
-    const len = (1.32 + rand() * 0.34) * crownScale;
-    const width = len * (0.58 + rand() * 0.12);
+    const len = (featherPalm ? 1.85 + rand() * 0.4 : 1.32 + rand() * 0.34) * crownScale;
+    const width = frondWidth(len, 0.58 + rand() * 0.12);
     const pitch = 1.1 + rand() * 0.34; // tucked tightly downward along shaggy upper shaft (+63°..+82°)
     const tint = new THREE.Color(deadPalette[Math.floor(rand() * deadPalette.length)]);
 
@@ -2937,8 +2959,8 @@ export function buildPalmCrownRosette(
     const yOff = (-0.24 + (i / Math.max(1, lowerCount - 1)) * 0.28) * crownScale;
     const attachR = trunkTopRadius * 0.56;
     const origin = new THREE.Vector3(Math.sin(yaw) * attachR, yOff, Math.cos(yaw) * attachR);
-    const len = (2.06 + rand() * 0.44) * crownScale;
-    const width = len * (0.86 + rand() * 0.14);
+    const len = (featherPalm ? 2.85 + rand() * 0.5 : 2.06 + rand() * 0.44) * crownScale;
+    const width = frondWidth(len, 0.86 + rand() * 0.14);
     const pitch = 0.08 + rand() * 0.42; // spreading wide & gracefully bowing (+5°..+29°)
     const tint = new THREE.Color(livePalette[Math.floor(rand() * livePalette.length)]);
     // Subtle sun-bronzed olive warmth on oldest outer lower fans (matches reference photo!)
@@ -2975,8 +2997,8 @@ export function buildPalmCrownRosette(
     const yOff = (-0.04 + (i / Math.max(1, midCount - 1)) * 0.32) * crownScale;
     const attachR = trunkTopRadius * 0.44;
     const origin = new THREE.Vector3(Math.sin(yaw) * attachR, yOff, Math.cos(yaw) * attachR);
-    const len = (2.18 + rand() * 0.44) * crownScale;
-    const width = len * (0.88 + rand() * 0.12);
+    const len = (featherPalm ? 3.05 + rand() * 0.48 : 2.18 + rand() * 0.44) * crownScale;
+    const width = frondWidth(len, 0.88 + rand() * 0.12);
     const pitch = -0.62 + rand() * 0.58; // lush wide starburst (-35°..-2°)
     const tint = new THREE.Color(livePalette[Math.floor(rand() * (livePalette.length - 1))]);
 
@@ -3011,8 +3033,8 @@ export function buildPalmCrownRosette(
     const yOff = (0.14 + (i / Math.max(1, upperHaloCount - 1)) * 0.26) * crownScale;
     const attachR = trunkTopRadius * 0.28;
     const origin = new THREE.Vector3(Math.sin(yaw) * attachR, yOff, Math.cos(yaw) * attachR);
-    const len = (1.92 + rand() * 0.36) * crownScale;
-    const width = len * (0.84 + rand() * 0.12);
+    const len = (featherPalm ? 2.7 + rand() * 0.4 : 1.92 + rand() * 0.36) * crownScale;
+    const width = frondWidth(len, 0.84 + rand() * 0.12);
     const pitch = -1.12 + rand() * 0.48; // sweeping upward (-64°..-37°)
     const tint = new THREE.Color(livePalette[Math.floor(rand() * 3)]);
     tint.lerp(new THREE.Color('#eef7d4'), 0.08);
@@ -3048,8 +3070,8 @@ export function buildPalmCrownRosette(
     const yOff = (0.28 + (i / Math.max(1, topCount - 1)) * 0.22) * crownScale;
     const attachR = trunkTopRadius * 0.16;
     const origin = new THREE.Vector3(Math.sin(yaw) * attachR, yOff, Math.cos(yaw) * attachR);
-    const len = (1.62 + rand() * 0.34) * crownScale;
-    const width = len * (0.74 + rand() * 0.12);
+    const len = (featherPalm ? 2.25 + rand() * 0.36 : 1.62 + rand() * 0.34) * crownScale;
+    const width = frondWidth(len, 0.74 + rand() * 0.12);
     const pitch = -1.48 + rand() * 0.36; // steep upright spiky crest (-85°..-64°)
     const tint = new THREE.Color(livePalette[Math.floor(rand() * 3)]);
     tint.lerp(new THREE.Color('#eef7d4'), 0.16);
@@ -3112,11 +3134,14 @@ export function buildSinglePalmFrond(
   const { length, branchPitch, isDeadSkirt, rand } = opts;
   const group = new THREE.Group();
   const buf = makeBuffer();
+  const featherPalm = ctx.speciesId === 'coconut_palm';
   const palette = isDeadSkirt
-    ? SPRIG_CONFIGS.windmill_palm_dead.tintPalette
-    : SPRIG_CONFIGS.windmill_palm.tintPalette;
+    ? featherPalm
+      ? ['#c4a46a', '#b89558', '#a6844c', '#d2b57a']
+      : SPRIG_CONFIGS.windmill_palm_dead.tintPalette
+    : SPRIG_CONFIGS[featherPalm ? 'coconut_palm' : 'windmill_palm'].tintPalette;
   const tint = new THREE.Color(palette[Math.floor(rand() * palette.length)]);
-  const width = length * (isDeadSkirt ? 0.62 : 0.88);
+  const width = length * (featherPalm ? (isDeadSkirt ? 0.3 : 0.38) : isDeadSkirt ? 0.62 : 0.88);
   const archLift = (isDeadSkirt ? 0.05 : 0.14) * (length / 1.8);
   const archDroop = (isDeadSkirt ? 0.28 : 0.34) * (length / 1.8);
   const tipDroop = (isDeadSkirt ? 0.42 : 0.40) * (length / 1.8);
@@ -3161,7 +3186,7 @@ export function buildSinglePalmFrond(
   );
   const petMat = isDeadSkirt
     ? new THREE.MeshStandardMaterial({
-        color: SPRIG_CONFIGS.windmill_palm_dead.twigColor ?? '#7a6345',
+        color: featherPalm ? '#8a7044' : (SPRIG_CONFIGS.windmill_palm_dead.twigColor ?? '#7a6345'),
         roughness: 0.92,
         metalness: 0.01,
       })

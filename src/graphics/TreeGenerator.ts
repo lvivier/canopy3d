@@ -703,11 +703,11 @@ function createFoliageCluster(
     }
   } else if (spec.crownShape === 'eucalyptus_plume') {
     // Blue Gum Eucalyptus: airy silver-blue foliage tufts with pendulous hanging sickle-leaf drapes!
-    const tuftCount = isDeadwood ? 2 : 3 + Math.floor(rand() * 2);
+    const tuftCount = isDeadwood ? 2 : 4 + Math.floor(rand() * 2);
     for (let i = 0; i < tuftCount; i++) {
-      const r = scale * (0.48 + rand() * 0.25);
+      const r = scale * (0.32 + rand() * 0.16);
       const geo = new THREE.IcosahedronGeometry(r, 1);
-      geo.scale(1.12, 0.72, 1.12);
+      geo.scale(1.08, 0.62, 1.08);
       const mesh = new THREE.Mesh(
         geo,
         new THREE.MeshStandardMaterial({
@@ -726,12 +726,12 @@ function createFoliageCluster(
       mesh.receiveShadow = true;
       group.add(mesh);
     }
-    const drapeCount = isDeadwood ? 2 : 5 + Math.floor(rand() * 2);
+    const drapeCount = isDeadwood ? 2 : 6 + Math.floor(rand() * 2);
     for (let i = 0; i < drapeCount; i++) {
       const a = (i / drapeCount) * Math.PI * 2 + rand() * 0.5;
-      const rad = scale * (0.28 + rand() * 0.36);
-      const len = scale * (0.85 + rand() * 0.65);
-      const drapeGeo = new THREE.ConeGeometry(scale * (0.15 + rand() * 0.07), len, 5);
+      const rad = scale * (0.22 + rand() * 0.28);
+      const len = scale * (0.52 + rand() * 0.3);
+      const drapeGeo = new THREE.ConeGeometry(scale * (0.09 + rand() * 0.04), len, 5);
       drapeGeo.rotateX(Math.PI);
       drapeGeo.translate(0, -len * 0.5, 0);
       const drape = new THREE.Mesh(
@@ -948,6 +948,8 @@ export function buildTreeRuntime(
   const wideBole = isGarryOak || habit?.bole === 'wide_oak';
   const isSmokeTree = spec.species === 'smoke_tree';
   const isWindmillPalm = spec.species === 'windmill_palm';
+  const isCoconutPalm = spec.species === 'coconut_palm';
+  const isPalm = isWindmillPalm || isCoconutPalm;
   const isDragonTree = spec.species === 'dragon_tree';
   const isBottleTree = spec.species === 'bottle_tree';
   const isGiantSequoia = spec.species === 'giant_sequoia';
@@ -974,7 +976,7 @@ export function buildTreeRuntime(
         ? Math.max(2.9, (spec.height - cutHeight) * 0.66)
         : Math.max(4, spec.height - cutHeight);
   const trunkCircumference = 2 * Math.PI * baseRadius;
-  const repeatX = isWindmillPalm ? 2 : Math.max(1, Math.round(trunkCircumference / 1.35));
+  const repeatX = isPalm ? 2 : Math.max(1, Math.round(trunkCircumference / 1.35));
   const repeatY = Math.max(2, Math.round(upperHeightEst / barkProfile.metersPerTileV));
 
   const pbrBark = pbrAssets.getPbrSet(barkProfile.textureId, quality, {
@@ -1159,6 +1161,8 @@ export function buildTreeRuntime(
 
   const trunkTopRadius = isWindmillPalm
     ? baseRadius * 1.12
+    : isCoconutPalm
+      ? baseRadius * 0.74
     : isDragonTree
       ? baseRadius * 0.72
       : isBottleTree
@@ -1250,6 +1254,13 @@ export function buildTreeRuntime(
       const bootRipple = 1 + collarSafe * 0.042 * Math.sin(localY * 18.5);
       return baseCurve * bootRipple;
     }
+    if (isCoconutPalm) {
+      // Coconut palm: slight basal swell, slender ringed bole, gentle taper into the crown shaft
+      const basal = 1 + 0.18 * Math.pow(1 - t, 2.2);
+      const taper = THREE.MathUtils.lerp(0.98, 0.74, Math.pow(t, 0.9));
+      const ring = 1 + 0.03 * Math.sin(localY * 13.5);
+      return baseRadius * basal * taper * ring;
+    }
     if (isBottleTree) {
       // Iconic Socotra Adenium pachycaul bottle silhouette:
       // Smooth continuous vase/flask swell from a stout caudex base (no sharp collar pinch),
@@ -1309,8 +1320,8 @@ export function buildTreeRuntime(
 
     const radialSegs = sIdx === 0 ? (quality === 'high' ? 36 : 24) : isSculpturalHardwood || isBottleTree ? 24 : 16;
     const segHeightSegs = Math.max(
-      isSculpturalHardwood || isWindmillPalm || isBottleTree ? 12 : 4,
-      Math.round((segLen / upperHeight) * (isSculpturalHardwood || isWindmillPalm || isBottleTree ? 36 : 16))
+      isSculpturalHardwood || isPalm || isBottleTree ? 12 : 4,
+      Math.round((segLen / upperHeight) * (isSculpturalHardwood || isPalm || isBottleTree ? 36 : 16))
     );
     const segGeo = new THREE.CylinderGeometry(rEnd, rStart, segLen, radialSegs, segHeightSegs, true);
     const pos = segGeo.attributes.position;
@@ -1330,7 +1341,7 @@ export function buildTreeRuntime(
         const swell = (curR / Math.max(0.01, linR)) * (1 + (wideBole ? 0.065 : 0.045) * Math.sin(ang * 3 + globalY * 1.35 + madronePhaseA));
         sx *= swell;
         sz *= swell;
-      } else if (isWindmillPalm && globalY > 0.95) {
+      } else if (isPalm && globalY > 0.95) {
         // Apply organic cylindrical swell + overlapping fibrous leaf-base ring profile
         const linR = THREE.MathUtils.lerp(rStart, rEnd, (vy + segLen * 0.5) / Math.max(0.001, segLen));
         const curR = getTrunkRadiusAt(globalY);
@@ -1630,7 +1641,7 @@ export function buildTreeRuntime(
 
   const totalInteractiveBranches = habit
     ? habit.branchCount(spec.hazardBranches)
-    : spec.species === 'windmill_palm'
+    : isPalm
       ? Math.max(6, spec.hazardBranches + 2)
       : spec.species === 'dragon_tree'
         ? Math.max(7, spec.hazardBranches + 3)
@@ -1651,9 +1662,10 @@ export function buildTreeRuntime(
           spec.species === 'rhododendron' ||
           spec.species === 'chokecherry'
         ? Math.max(8, spec.hazardBranches + 4)
-        : spec.species === 'red_alder' ||
+        : spec.species === 'eucalyptus'
+        ? Math.max(10, spec.hazardBranches + 5)
+      : spec.species === 'red_alder' ||
             spec.species === 'white_poplar' ||
-            spec.species === 'eucalyptus' ||
             spec.species === 'trembling_aspen' ||
             spec.species === 'weeping_birch' ||
             spec.species === 'paper_birch'
@@ -1690,6 +1702,9 @@ export function buildTreeRuntime(
         : 0.18 + (i / totalInteractiveBranches) * 0.46 + (rand() - 0.5) * 0.035;
     if (habit) {
       heightFrac = habit.attachHeight(i, totalInteractiveBranches, rand);
+    } else if (spec.species === 'eucalyptus') {
+      // Mature blue gum: self-pruned lower bole, then ascending limbs into an open crown
+      heightFrac = 0.46 + (i / Math.max(1, totalInteractiveBranches)) * 0.36 + (rand() - 0.5) * 0.03;
     } else if (spec.species === 'black_cottonwood') {
       // Long clear floodplain bole, then a few heavy limbs in the upper crown
       heightFrac = 0.36 + (i / Math.max(1, totalInteractiveBranches)) * 0.36 + (rand() - 0.5) * 0.04;
@@ -1723,8 +1738,8 @@ export function buildTreeRuntime(
       // Low multi-stemmed Smoke Tree habit: branches sprout almost directly from near the ground collar!
       const smokeBands = [0.11, 0.16, 0.22, 0.28, 0.36, 0.44, 0.54, 0.20, 0.32, 0.48];
       heightFrac = smokeBands[i % smokeBands.length] + (rand() - 0.5) * 0.04;
-    } else if (isWindmillPalm) {
-      // Windmill Palm has NO side branches on the stem — all prunable fronds ring the upper crown skirt!
+    } else if (isPalm) {
+      // Palms have no side branches on the stem — prunable fronds ring the upper crown skirt
       heightFrac = (isTarget ? 0.85 : 0.90) + (i / Math.max(1, totalInteractiveBranches)) * 0.06 + (rand() - 0.5) * 0.02;
     } else if (isDragonTree) {
       // Socotra Dragon Tree has a clean bare lower bole — outer upturned umbrella ribs fork off the upper shoulder
@@ -1738,9 +1753,12 @@ export function buildTreeRuntime(
     }
 
     const minAttachY = isSmokeTree ? 0.34 : spec.height < 11 ? 1.2 : 2.0;
-    const rawAttachY = isWindmillPalm || isDragonTree || isBottleTree
+    const rawAttachY = isPalm || isDragonTree || isBottleTree
       ? Math.min(upperHeight - 0.12, upperHeight * heightFrac)
-      : Math.max(minAttachY, upperHeight * Math.min(0.76, heightFrac));
+      : Math.max(
+          minAttachY,
+          upperHeight * Math.min(spec.species === 'eucalyptus' ? 0.84 : 0.76, heightFrac)
+        );
     // Keep required hazard limbs on the remaining lower spar so top-down piecing never deadlocks pruning
     const attachY =
       isTarget && minStandingLocalY < Infinity
@@ -1801,7 +1819,7 @@ export function buildTreeRuntime(
                 : spec.species === 'english_holly'
                   ? 3.05
                 : spec.species === 'eucalyptus'
-                  ? 3.9
+                  ? 3.35
                   : spec.species === 'trembling_aspen'
                     ? 3.1
                     : spec.species === 'black_cottonwood'
@@ -1837,13 +1855,17 @@ export function buildTreeRuntime(
                                   : 3.2);
     const bLength = isWindmillPalm
       ? (isTarget ? 1.62 + rand() * 0.26 : 1.78 + rand() * 0.26) * Math.max(0.84, spec.height / 9.2)
+      : isCoconutPalm
+        ? (isTarget ? 2.35 + rand() * 0.32 : 2.85 + rand() * 0.42) * Math.max(0.92, spec.height / 18.5)
       : widthSpread *
         Math.max(0.55, sizeFactor) *
         Math.max(0.52, spec.height / 18) *
         (isTarget ? 1.18 : isSculpturalHardwood ? 0.86 + rand() * 0.44 : 0.92 + rand() * 0.25);
 
-    const bRadius = isWindmillPalm
-      ? 0.046
+    const bRadius = isPalm
+      ? isCoconutPalm
+        ? 0.052
+        : 0.046
       : isBottleTree
         ? Math.max(0.095, Math.min(0.155, localTrunkR * 0.2))
       : Math.max(
@@ -1857,6 +1879,10 @@ export function buildTreeRuntime(
                 ? isTarget
                   ? 0.46
                   : 0.44 + rand() * 0.14
+                : spec.species === 'eucalyptus'
+                  ? isTarget
+                    ? 0.36
+                    : 0.28
                 : isTarget
                   ? 0.42
                   : 0.34)
@@ -1901,7 +1927,7 @@ export function buildTreeRuntime(
     else if (spec.species === 'english_holly') pitch = 0.22 + (heightFrac - 0.22) * 0.36 + (rand() - 0.5) * 0.12;
     else if (spec.species === 'chokecherry') pitch = 0.4 + rand() * 0.2;
     else if (spec.species === 'trembling_aspen') pitch = 0.46 + rand() * 0.2;
-    else if (spec.species === 'eucalyptus') pitch = 0.38 + rand() * 0.22;
+    else if (spec.species === 'eucalyptus') pitch = 0.5 + rand() * 0.18;
     else if (spec.species === 'california_redwood') pitch = -0.1;
     else if (spec.species === 'giant_sequoia') pitch = -0.06 + rand() * 0.14;
     else if (spec.species === 'ponderosa_pine') pitch = 0.08 + rand() * 0.14;
@@ -1916,8 +1942,8 @@ export function buildTreeRuntime(
     else if (spec.species === 'western_yew') pitch = -0.1 + (heightFrac - 0.25) * 0.24;
     else if (spec.species === 'douglas_fir') pitch = 0.04 + (heightFrac - 0.18) * 0.36;
     else if (spec.species === 'grand_fir') pitch = -0.1 + (heightFrac - 0.18) * 0.32;
-    else if (spec.species === 'windmill_palm')
-      pitch = isTarget ? -0.98 - rand() * 0.28 : -0.18 - rand() * 0.24;
+    else if (isPalm)
+      pitch = isTarget ? -0.98 - rand() * 0.28 : isCoconutPalm ? -0.28 - rand() * 0.28 : -0.18 - rand() * 0.24;
     else if (spec.species === 'dragon_tree')
       pitch = 0.62 + rand() * 0.12;
     else if (spec.species === 'bottle_tree')
@@ -1925,7 +1951,7 @@ export function buildTreeRuntime(
     else pitch = -0.06 + (heightFrac - 0.2) * 0.25;
     }
 
-    if (isTarget && spec.task === 'prune_only' && !isWindmillPalm) {
+    if (isTarget && spec.task === 'prune_only' && !isPalm) {
       pitch -= 0.14; // overhanging / drooping hazard feel
     }
 
@@ -1943,11 +1969,11 @@ export function buildTreeRuntime(
       (speciesSpec.category === 'deciduous' ? 1.55 : 1.25) *
       (bLength / 3.2) *
       (habit?.limbFoliageMul ?? 1) *
-      (spec.species === 'black_cottonwood' ? 0.5 : spec.species === 'green_ash' ? 0.82 : spec.species === 'japanese_elm' ? 0.7 : spec.species === 'paper_birch' ? 0.88 : spec.species === 'english_holly' ? 1.15 : 1);
+      (spec.species === 'black_cottonwood' ? 0.5 : spec.species === 'eucalyptus' ? 0.74 : spec.species === 'green_ash' ? 0.82 : spec.species === 'japanese_elm' ? 0.7 : spec.species === 'paper_birch' ? 0.88 : spec.species === 'english_holly' ? 1.15 : 1);
     const branchOutHint = new THREE.Vector3(1, 0, 0);
     const branchHFrac = THREE.MathUtils.clamp((attachY / Math.max(1, upperHeight) - 0.15) / 0.8, 0, 0.72);
 
-    if (isWindmillPalm && botanicalCtx) {
+    if (isPalm && botanicalCtx) {
       // Single authentic arching palm frond (dried tawny skirt frond for targets, lower live fan otherwise)
       const frondGroup = buildSinglePalmFrond(botanicalCtx, {
         length: bLength,
@@ -2277,6 +2303,8 @@ export function buildTreeRuntime(
                 ? pitch - 0.1
                   : spec.species === 'bigleaf_maple'
                   ? pitch - 0.12
+                  : spec.species === 'eucalyptus'
+                    ? pitch + 0.08
                   : spec.species === 'black_cottonwood'
                     ? pitch - 0.14
                   : spec.species === 'green_ash'
@@ -2405,7 +2433,7 @@ export function buildTreeRuntime(
       colliderGeo,
       new THREE.MeshBasicMaterial({ visible: false })
     );
-    colliderMesh.rotation.z = isWindmillPalm ? pitch * 0.88 : pitch * 0.7;
+    colliderMesh.rotation.z = isPalm ? pitch * 0.88 : pitch * 0.7;
     const branchId = `${spec.id}-b-${i}`;
     colliderMesh.userData = { treeId: spec.id, branchId, part: 'branch' };
     branchGroup.add(colliderMesh);
@@ -3377,12 +3405,13 @@ export function buildTreeRuntime(
       boughGroup.position.sub(upperSeg.group.position);
       upperSeg.group.add(boughGroup);
     }
-  } else if (isWindmillPalm) {
-    // Windmill Palm (Trachycarpus fortunei): solitary shaggy trunk topped with a radiating starburst
-    // rosette of ~40 sculptural 3D pleated fan fronds + hanging tawny dead skirt fronds!
+  } else if (isPalm) {
+    // Palm crown: windmill fans, or coconut feather fronds, plus a hanging weathered skirt
     const apexPos = getTrunkCenterAt(upperHeight);
     const apexR = getTrunkRadiusAt(upperHeight);
-    const crownScale = Math.max(0.84, spec.height / 9.2);
+    const crownScale = isCoconutPalm
+      ? Math.max(0.95, spec.height / 16.2)
+      : Math.max(0.84, spec.height / 9.2);
     const palmCrownGroup = new THREE.Group();
     palmCrownGroup.position.copy(apexPos);
 
@@ -3606,7 +3635,9 @@ export function buildTreeRuntime(
               ? 0.66
             : spec.species === 'english_holly'
               ? 0.66
-            : spec.species === 'eucalyptus' || spec.species === 'black_cottonwood'
+            : spec.species === 'eucalyptus'
+              ? 0.8
+            : spec.species === 'black_cottonwood'
               ? 0.88
               : 0.86))
     );
@@ -3618,9 +3649,10 @@ export function buildTreeRuntime(
             spec.species === 'weeping_willow' ||
             spec.species === 'garry_oak'
           ? 16
+          : spec.species === 'eucalyptus'
+            ? 18
           : spec.species === 'white_poplar' ||
               spec.species === 'arbutus' ||
-              spec.species === 'eucalyptus' ||
               spec.species === 'weeping_birch' ||
               spec.species === 'paper_birch' ||
               spec.species === 'crabapple'
@@ -3649,7 +3681,9 @@ export function buildTreeRuntime(
                     ? 0.25
                     : spec.species === 'paper_birch'
                       ? 0.28
-                    : spec.species === 'eucalyptus' || spec.species === 'english_holly'
+                    : spec.species === 'eucalyptus'
+                      ? 0.2
+                    : spec.species === 'english_holly'
                       ? 0.24
                       : spec.species === 'white_poplar'
                         ? 0.22
@@ -3666,9 +3700,10 @@ export function buildTreeRuntime(
       habit?.domeFoliageScale ??
       (spec.species === 'bigleaf_maple' || spec.species === 'garry_oak'
         ? 2.1
-        : spec.species === 'weeping_willow' ||
-            spec.species === 'arbutus' ||
-            spec.species === 'eucalyptus'
+          : spec.species === 'eucalyptus'
+          ? 1.18
+          : spec.species === 'weeping_willow' ||
+            spec.species === 'arbutus'
           ? 1.65
           : spec.species === 'weeping_birch'
             ? 1.56
@@ -3703,6 +3738,8 @@ export function buildTreeRuntime(
           ? Math.pow(Math.max(0.18, Math.sin(phi)), 1.32)
           : spec.species === 'english_holly'
             ? Math.pow(Math.max(0.16, Math.sin(phi)), 1.38)
+          : spec.species === 'eucalyptus'
+            ? 0.4 + 0.6 * Math.sin(phi)
           : spec.species === 'japanese_elm'
             ? Math.max(0.2, Math.cos(phi) * Math.cos(phi))
             : Math.sin(phi);
@@ -3718,8 +3755,9 @@ export function buildTreeRuntime(
                 ? 0.56
                 : spec.species === 'weeping_birch'
                   ? 1.18
-                  : spec.species === 'white_poplar' ||
-                      spec.species === 'eucalyptus' ||
+                    : spec.species === 'eucalyptus'
+                    ? 1.2
+                    : spec.species === 'white_poplar' ||
                       spec.species === 'trembling_aspen'
                     ? 0.94
                     : spec.species === 'black_cottonwood'
