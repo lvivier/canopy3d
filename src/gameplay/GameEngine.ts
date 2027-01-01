@@ -214,7 +214,7 @@ export class GameEngine {
   private shadowLight: THREE.DirectionalLight | null = null;
   private shadowRefreshAccum = 1;
   private standardShadowKey = '';
-  private shadowFitPoints = Array.from({ length: 48 }, () => new THREE.Vector3());
+  private shadowFitPoints = Array.from({ length: 80 }, () => new THREE.Vector3());
   private shadowFitCenter = new THREE.Vector3();
   private shadowFitLocal = new THREE.Vector3();
   private shadowFitInv = new THREE.Matrix4();
@@ -1173,8 +1173,10 @@ export class GameEngine {
   }
 
   /**
-   * High keeps the wide 4096 map. Standard fits the 2048 map to the active tree,
-   * its drop zone, and nearby hazards, and opens that box up for the whole fall.
+   * Standard fits the 2048 map to the active tree, its drop zone, and nearby
+   * hazards, and opens that box up for the whole fall. High reuses that fit on
+   * the 4096 map, expanded to the camera target and nearby yard, and refreshes
+   * at 12 Hz so the followed frustum stays locked to the shadow update.
    */
   private refreshShadows(dt: number): void {
     const sun = this.env?.sunLight;
@@ -1191,6 +1193,7 @@ export class GameEngine {
     }
     for (const tree of this.trees) {
       if (tree.stage === 'falling') {
+        if (this.graphicsQuality === 'high') this.fitHighShadow(sun);
         sun.shadow.needsUpdate = true;
         return;
       }
@@ -1198,6 +1201,7 @@ export class GameEngine {
     this.shadowRefreshAccum += dt;
     if (this.shadowRefreshAccum >= 1 / 12) {
       this.shadowRefreshAccum = 0;
+      if (this.graphicsQuality === 'high') this.fitHighShadow(sun);
       sun.shadow.needsUpdate = true;
     }
   }
@@ -1345,6 +1349,207 @@ export class GameEngine {
     cam.top = maxY + pad;
     cam.near = Math.max(1, minDist - 12);
     cam.far = maxDist + 24;
+    cam.updateProjectionMatrix();
+  }
+
+  /**
+   * High keeps the 4096 map and the Standard fit, then grows the box to the
+   * camera target and the nearby yard. Texel snapping holds the shade still
+   * while the orbit camera moves between 12 Hz updates.
+   */
+  private fitHighShadow(sun: THREE.DirectionalLight): void {
+    const tree = this.getActiveTree();
+    const falling = !!tree && (tree.stage === 'falling' || tree.stage === 'fallen' || tree.stage === 'bucked');
+    const n = this.collectShadowFitPoints(tree, falling, true);
+    if (n === 0) return;
+    this.projectShadowFit(sun, n, 4.5, true);
+  }
+
+  private collectShadowFitPoints(tree: TreeRuntime | null, falling: boolean, includeYard: boolean): number {
+    const points = this.shadowFitPoints;
+    let n = 0;
+    const push = (x: number, y: number, z: number) => {
+      if (n >= points.length) return;
+      points[n].set(x, y, z);
+      n++;
+    };
+    const site = this.currentContract?.site ?? 'coastal_homestead';
+
+    if (tree) {
+      const worldBox = this.syncTreeOcclusionBox(tree);
+      if (!worldBox.isEmpty()) {
+        const { min, max } = worldBox;
+        push(min.x, min.y, min.z);
+        push(min.x, min.y, max.z);
+        push(min.x, max.y, min.z);
+        push(min.x, max.y, max.z);
+        push(max.x, min.y, min.z);
+        push(max.x, min.y, max.z);
+        push(max.x, max.y, min.z);
+        push(max.x, max.y, max.z);
+      } else {
+        const y = getTerrainHeight(tree.spec.x, tree.spec.z, site);
+        push(tree.spec.x, y, tree.spec.z);
+        push(tree.spec.x, y + tree.currentHeight, tree.spec.z);
+      }
+
+      if (falling) {
+        const dir = tree.actualFallDirection;
+        const reach = tree.currentHeight;
+        const side = Math.max(4, reach * (tree.speciesSpec.category === 'conifer' ? 0.22 : 0.4));
+        const tipX = tree.spec.x + Math.cos(dir) * reach;
+        const tipZ = tree.spec.z + Math.sin(dir) * reach;
+        const px = -Math.sin(dir);
+        const pz = Math.cos(dir);
+        const y = getTerrainHeight(tipX, tipZ, site);
+        push(tipX, y + 1.5, tipZ);
+        push(tipX + px * side, y + reach * 0.35, tipZ + pz * side);
+        push(tipX - px * side, y + 2, tipZ - pz * side);
+      }
+
+      const zone = tree.spec.dropZone;
+      if (zone) {
+        const cos = Math.cos(zone.angle);
+        const sin = Math.sin(zone.angle);
+        const px = -sin;
+        const pz = cos;
+        const y = getTerrainHeight(zone.x, zone.z, site);
+        for (const su of [-0.5, 0.5]) {
+          for (const sv of [-0.5, 0.5]) {
+            push(
+              zone.x + cos * su * zone.length + px * sv * zone.width,
+              y + 2,
+              zone.z + sin * su * zone.length + pz * sv * zone.width
+            );
+          }
+        }
+      }
+
+      const reach = tree.currentHeight + 8;
+      const reachSq = reach * reach;
+      for (const hazard of this.currentContract?.hazards ?? []) {
+        const dx = hazard.x - tree.spec.x;
+        const dz = hazard.z - tree.spec.z;
+        const nearZone = zone
+          ? Math.hypot(hazard.x - zone.x, hazard.z - zone.z) < Math.max(hazard.radius, 8) + 10
+          : false;
+        if (dx * dx + dz * dz > reachSq && !nearZone) continue;
+        const y = getTerrainHeight(hazard.x, hazard.z, site);
+        const hx = Math.max(hazard.radius, (hazard.width ?? 0) * 0.5);
+        const hz = Math.max(hazard.radius, (hazard.depth ?? 0) * 0.5);
+        push(hazard.x - hx, y + 4, hazard.z - hz);
+        push(hazard.x + hx, y + 6, hazard.z + hz);
+      }
+    }
+
+    if (includeYard) {
+      const target = this.cameraCtrl.getTarget();
+      const yard = 18;
+      const y = getTerrainHeight(target.x, target.z, site);
+      push(target.x, target.y, target.z);
+      push(target.x, y, target.z);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const x = target.x + sx * yard;
+          const z = target.z + sz * yard;
+          const gy = getTerrainHeight(x, z, site);
+          push(x, gy, z);
+          push(x, gy + 8, z);
+        }
+      }
+      for (const other of this.trees) {
+        if (tree && other.spec.id === tree.spec.id) continue;
+        const dx = other.spec.x - target.x;
+        const dz = other.spec.z - target.z;
+        if (dx * dx + dz * dz > 32 * 32) continue;
+        const gy = getTerrainHeight(other.spec.x, other.spec.z, site);
+        push(other.spec.x, gy, other.spec.z);
+        push(other.spec.x, gy + Math.min(other.currentHeight, 18), other.spec.z);
+      }
+      for (const hazard of this.currentContract?.hazards ?? []) {
+        const dx = hazard.x - target.x;
+        const dz = hazard.z - target.z;
+        if (dx * dx + dz * dz > 28 * 28) continue;
+        const gy = getTerrainHeight(hazard.x, hazard.z, site);
+        const hx = Math.max(hazard.radius, (hazard.width ?? 0) * 0.5);
+        const hz = Math.max(hazard.radius, (hazard.depth ?? 0) * 0.5);
+        push(hazard.x - hx, gy + 4, hazard.z - hz);
+        push(hazard.x + hx, gy + 6, hazard.z + hz);
+      }
+    }
+
+    return n;
+  }
+
+  private projectShadowFit(
+    sun: THREE.DirectionalLight,
+    n: number,
+    pad: number,
+    snapTexels: boolean
+  ): void {
+    const points = this.shadowFitPoints;
+    this.shadowFitCenter.set(0, 0, 0);
+    for (let i = 0; i < n; i++) this.shadowFitCenter.add(points[i]);
+    this.shadowFitCenter.multiplyScalar(1 / n);
+
+    const sunDir = this.env?.sunDir;
+    if (!sunDir) return;
+    sun.position.copy(sunDir).multiplyScalar(72).add(this.shadowFitCenter);
+    sun.target.position.copy(this.shadowFitCenter);
+    sun.updateMatrixWorld();
+    sun.target.updateMatrixWorld();
+
+    const cam = sun.shadow.camera as THREE.OrthographicCamera;
+    cam.position.copy(sun.position);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(this.shadowFitCenter);
+    cam.updateMatrixWorld();
+    this.shadowFitInv.copy(cam.matrixWorld).invert();
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let minDist = Infinity;
+    let maxDist = -Infinity;
+    for (let i = 0; i < n; i++) {
+      this.shadowFitLocal.copy(points[i]).applyMatrix4(this.shadowFitInv);
+      minX = Math.min(minX, this.shadowFitLocal.x);
+      maxX = Math.max(maxX, this.shadowFitLocal.x);
+      minY = Math.min(minY, this.shadowFitLocal.y);
+      maxY = Math.max(maxY, this.shadowFitLocal.y);
+      const dist = -this.shadowFitLocal.z;
+      minDist = Math.min(minDist, dist);
+      maxDist = Math.max(maxDist, dist);
+    }
+    cam.left = minX - pad;
+    cam.right = maxX + pad;
+    cam.bottom = minY - pad;
+    cam.top = maxY + pad;
+    cam.near = Math.max(1, minDist - 12);
+    cam.far = maxDist + 24;
+
+    if (snapTexels) {
+      const mapSize = Math.max(1, sun.shadow.mapSize.x);
+      const width = Math.max(1e-3, cam.right - cam.left);
+      const height = Math.max(1e-3, cam.top - cam.bottom);
+      const texelX = width / mapSize;
+      const texelY = height / mapSize;
+      this.shadowFitLocal.copy(this.shadowFitCenter).applyMatrix4(this.shadowFitInv);
+      const snappedX = Math.round(this.shadowFitLocal.x / texelX) * texelX;
+      const snappedY = Math.round(this.shadowFitLocal.y / texelY) * texelY;
+      const dx = snappedX - this.shadowFitLocal.x;
+      const dy = snappedY - this.shadowFitLocal.y;
+      cam.left += dx;
+      cam.right += dx;
+      cam.bottom += dy;
+      cam.top += dy;
+      cam.left = Math.round(cam.left / texelX) * texelX;
+      cam.bottom = Math.round(cam.bottom / texelY) * texelY;
+      cam.right = cam.left + Math.ceil(width / texelX) * texelX;
+      cam.top = cam.bottom + Math.ceil(height / texelY) * texelY;
+    }
+
     cam.updateProjectionMatrix();
   }
 
