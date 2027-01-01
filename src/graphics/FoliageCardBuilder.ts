@@ -1523,6 +1523,7 @@ function createTreeSprigMaterial(
     vertexColors: true,
     side: THREE.DoubleSide,
     alphaTest: cfg.alphaTest,
+    alphaToCoverage: true,
     roughness: cfg.roughness,
     metalness: 0.02,
     envMapIntensity: quality === 'high' ? 0.36 : 0.6,

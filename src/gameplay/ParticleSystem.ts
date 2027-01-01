@@ -734,6 +734,7 @@ export class ParticleSystem {
       map: sprite.map,
       color: '#ffffff',
       alphaTest: sprite.alphaTest,
+      alphaToCoverage: true,
       side: THREE.DoubleSide,
       roughness: 0.74,
       metalness: 0,

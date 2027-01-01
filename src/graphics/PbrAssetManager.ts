@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { GraphicsQuality, SiteId, SpeciesId, WeatherId } from '../types';
 
 export type PbrTextureId =
@@ -634,7 +634,7 @@ function assetUrl(relPath: string): string {
 
 class PbrAssetManager {
   private loader = new THREE.TextureLoader();
-  private rgbeLoader = new RGBELoader();
+  private hdrLoader = new HDRLoader();
   private texCache = new Map<string, THREE.Texture>();
   private texLoaded = new Set<string>();
   private texListeners = new Map<string, Array<() => void>>();
@@ -748,7 +748,7 @@ class PbrAssetManager {
 
     const url = assetUrl(`assets/hdri/${weather}.hdr`);
     const promise = new Promise<THREE.Texture | null>((resolve) => {
-      this.rgbeLoader.load(
+      this.hdrLoader.load(
         url,
         (hdrTex) => {
           try {

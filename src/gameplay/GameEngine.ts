@@ -225,7 +225,7 @@ export class GameEngine {
   private cursorProgressCb?: (visible: boolean, x: number, y: number, progress: number, label: string, tone: string) => void;
 
   // Loop & state
-  private clock = new THREE.Clock();
+  private timer = new THREE.Timer();
   private elapsed = 0;
   private animFrameId = 0;
   private hudListener: HUDListener;
@@ -280,7 +280,7 @@ export class GameEngine {
     this.renderer.setPixelRatio(initDpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = this.graphicsQuality === 'high' ? 1.14 : 1.24;
 
@@ -291,6 +291,7 @@ export class GameEngine {
     this.cameraCtrl = new CameraController(this.camera, canvas);
     this.particles = new ParticleSystem(this.scene);
     this.audio = createLazyAudio();
+    this.timer.connect(document);
 
     // Build reusable 3D aiming & cutting guides
     this.aimGuideGroup = new THREE.Group();
@@ -5346,7 +5347,8 @@ export class GameEngine {
 
   private loop = (): void => {
     this.animFrameId = requestAnimationFrame(this.loop);
-    let dt = Math.min(0.05, this.clock.getDelta());
+    this.timer.update();
+    let dt = Math.min(0.05, this.timer.getDelta());
     const frameDt = dt;
     if (this.screen === 'playing' && this.gameplayPaused) {
       dt = 0;
@@ -5446,6 +5448,7 @@ export class GameEngine {
 
   public dispose(): void {
     cancelAnimationFrame(this.animFrameId);
+    this.timer.dispose();
     this.audio.dispose();
     this.postPipeline?.dispose();
     pbrAssets.dispose();

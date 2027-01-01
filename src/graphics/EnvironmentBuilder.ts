@@ -1557,6 +1557,7 @@ function createGroundCoverMaterial(
     roughness: opts.roughness ?? 0.76,
     metalness: 0.0,
     alphaTest: opts.alphaTest ?? 0.34,
+    alphaToCoverage: true,
     side: THREE.DoubleSide,
     envMapIntensity: quality === 'high' ? 0.42 : 0.65,
   });
@@ -4157,6 +4158,7 @@ export function buildEnvironment(
       vertexColors: true,
       side: THREE.DoubleSide,
       alphaTest: 0.36,
+      alphaToCoverage: true,
       roughness: 0.9,
       metalness: 0.02,
       envMapIntensity: quality === 'high' ? 0.32 : 0.55,
@@ -4183,6 +4185,7 @@ export function buildEnvironment(
       vertexColors: true,
       side: THREE.DoubleSide,
       alphaTest: 0.38,
+      alphaToCoverage: true,
       roughness: 0.88,
       metalness: 0.02,
       envMapIntensity: quality === 'high' ? 0.34 : 0.65,
