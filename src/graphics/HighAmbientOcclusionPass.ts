@@ -28,6 +28,10 @@ export class HighAmbientOcclusionPass extends Pass {
   private readonly fsQuad: FullScreenQuad;
   sceneDepth: THREE.Texture | null = null;
 
+  public getSkipHiddenDepth(): THREE.Texture | null {
+    return this.aoBeauty.depthTexture;
+  }
+
   constructor(scene: THREE.Scene, camera: THREE.Camera, width: number, height: number) {
     super();
     this.scene = scene;

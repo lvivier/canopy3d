@@ -7,6 +7,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { SiteId, WeatherId } from '../types';
 import { HighAmbientOcclusionPass } from './HighAmbientOcclusionPass';
+import { ContactShadowPass } from './ContactShadowPass';
 
 interface AtmosphereProfile {
   godRayStrength: number;
@@ -579,6 +580,7 @@ class DepthKeepPass extends Pass {
   aoPass: HighAmbientOcclusionPass | null = null;
   cutFocusPass: CutFocusPass | null = null;
   depthBlitPass: DepthBlitPass | null = null;
+  contactPass: ContactShadowPass | null = null;
 
   constructor() {
     super();
@@ -594,6 +596,7 @@ class DepthKeepPass extends Pass {
     if (this.aoPass) this.aoPass.sceneDepth = this.depth;
     if (this.cutFocusPass) this.cutFocusPass.sceneDepth = this.depth;
     if (this.depthBlitPass) this.depthBlitPass.sceneDepth = this.depth;
+    if (this.contactPass) this.contactPass.sceneDepth = this.depth;
   }
 }
 
@@ -658,6 +661,7 @@ export class PostPipeline {
   private renderPass: RenderPass;
   private depthKeepPass: DepthKeepPass;
   private aoPass: HighAmbientOcclusionPass;
+  private contactPass: ContactShadowPass;
   private cutFocusPass: CutFocusPass;
   private atmospherePass: CanopyAtmospherePass;
   private bloomPass: UnrealBloomPass;
@@ -691,6 +695,7 @@ export class PostPipeline {
     this.renderPass = new RenderPass(scene, camera);
     this.depthKeepPass = new DepthKeepPass();
     this.aoPass = new HighAmbientOcclusionPass(scene, camera, Math.max(1, size.x), Math.max(1, size.y));
+    this.contactPass = new ContactShadowPass(camera);
     this.cutFocusPass = new CutFocusPass(scene, camera);
     this.atmospherePass = new CanopyAtmospherePass();
     this.bloomPass = new UnrealBloomPass(
@@ -706,6 +711,7 @@ export class PostPipeline {
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.depthKeepPass);
     this.composer.addPass(this.aoPass);
+    this.composer.addPass(this.contactPass);
     this.composer.addPass(this.depthBlitPass);
     this.composer.addPass(this.cutFocusPass);
     this.composer.addPass(this.atmospherePass);
@@ -717,10 +723,12 @@ export class PostPipeline {
     this.depthKeepPass.aoPass = this.aoPass;
     this.depthKeepPass.cutFocusPass = this.cutFocusPass;
     this.depthKeepPass.depthBlitPass = this.depthBlitPass;
+    this.depthKeepPass.contactPass = this.contactPass;
   }
 
   public configureEnvironment(site: SiteId, weather: WeatherId, sunDir: THREE.Vector3): void {
     this.sunWorldDir.copy(sunDir).normalize();
+    this.contactPass.sunDir.copy(this.sunWorldDir);
     const prof = getAtmosphereProfile(site, weather);
     this.atmospherePass.uniforms.uGodRayStrength.value = prof.godRayStrength;
     this.atmospherePass.uniforms.uGodRayDecay.value = prof.godRayDecay;
@@ -750,6 +758,7 @@ export class PostPipeline {
     this.debugDepth = on;
     this.depthBlitPass.enabled = on;
     this.aoPass.enabled = !on;
+    this.contactPass.enabled = !on;
     this.cutFocusPass.enabled = on ? false : this.cutFocusPass.enabled;
     this.atmospherePass.enabled = !on;
     this.bloomPass.enabled = !on;
@@ -790,12 +799,14 @@ export class PostPipeline {
     );
     this.atmospherePass.uniforms.uSunVisible.value = visible;
     this.atmospherePass.uniforms.uSunAlign.value = THREE.MathUtils.clamp(sunDot, -1, 1);
+    this.contactPass.skipHiddenDepth = this.aoPass.getSkipHiddenDepth();
 
     this.composer.render();
   }
 
   public dispose(): void {
     this.aoPass.dispose();
+    this.contactPass.dispose();
     this.cutFocusPass.dispose();
     this.depthBlitPass.dispose();
     this.composer.renderTarget1.depthTexture?.dispose();

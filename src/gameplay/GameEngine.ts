@@ -588,7 +588,7 @@ export class GameEngine {
     this.cameraCtrl.applyImmediate();
   }
 
-  public debugSetAuditView(view: 'establishing' | 'closeup' | 'grazing'): void {
+  public debugSetAuditView(view: 'establishing' | 'closeup' | 'grazing' | 'contact'): void {
     this.cameraCtrl.cancelIntro(false);
     const tree = this.getActiveTree();
     const tx = tree?.spec.x ?? 0;
@@ -596,6 +596,8 @@ export class GameEngine {
     const height = tree?.currentHeight ?? 14;
     if (view === 'closeup') {
       this.cameraCtrl.focusOn(new THREE.Vector3(tx, 2.15, tz), 7.4, 1.24, 0.52);
+    } else if (view === 'contact') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(tx, 0.42, tz), 4.6, 1.38, 0.58);
     } else if (view === 'grazing') {
       this.cameraCtrl.focusOn(new THREE.Vector3(tx * 0.35, 0.55, tz * 0.35), 15.5, 1.42, 1.08);
     } else {
