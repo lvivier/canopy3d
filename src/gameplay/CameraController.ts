@@ -69,6 +69,8 @@ export class CameraController {
   private heldKeys = new Set<'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown' | 'ZoomIn' | 'ZoomOut'>();
   /** World height of the ground at a point. Keeps the lens above hillsides. */
   private groundHeight: ((x: number, z: number) => number) | null = null;
+  /** Look-dev captures can pin the lens so orbit clamps do not hide the sky. */
+  private debugHold = false;
 
   constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
     this.camera = camera;
@@ -412,6 +414,7 @@ export class CameraController {
       this.intro = null;
       cb?.();
     }
+    this.debugHold = false;
     this.desiredTarget.copy(point);
     if (distance !== undefined) this.desiredDistance = THREE.MathUtils.clamp(distance, 6.5, 76);
     if (polar !== undefined) this.desiredPolar = THREE.MathUtils.clamp(polar, 0.28, 1.46);
@@ -467,6 +470,7 @@ export class CameraController {
   }
 
   public applyImmediate(): void {
+    this.debugHold = false;
     this.target.copy(this.desiredTarget);
     this.azimuth = this.desiredAzimuth;
     this.polar = this.desiredPolar;
@@ -474,7 +478,23 @@ export class CameraController {
     this.updateCameraTransform();
   }
 
+  public debugLookAt(
+    px: number,
+    py: number,
+    pz: number,
+    tx: number,
+    ty: number,
+    tz: number
+  ): void {
+    this.cancelIntro(false);
+    this.debugHold = true;
+    this.camera.position.set(px, py, pz);
+    this.camera.lookAt(tx, ty, tz);
+    this.camera.updateMatrixWorld();
+  }
+
   public update(dt: number): void {
+    if (this.debugHold) return;
     if (this.intro) {
       this.intro.elapsed += dt;
       const u = THREE.MathUtils.clamp(this.intro.elapsed / this.intro.duration, 0, 1);

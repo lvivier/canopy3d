@@ -8,6 +8,8 @@ import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { SiteId, WeatherId } from '../types';
 import { HighAmbientOcclusionPass } from './HighAmbientOcclusionPass';
 import { ContactShadowPass } from './ContactShadowPass';
+import { VolumetricCloudPass } from './VolumetricClouds';
+import { atmosphere } from './Atmosphere';
 
 interface AtmosphereProfile {
   godRayStrength: number;
@@ -581,6 +583,7 @@ class DepthKeepPass extends Pass {
   cutFocusPass: CutFocusPass | null = null;
   depthBlitPass: DepthBlitPass | null = null;
   contactPass: ContactShadowPass | null = null;
+  cloudPass: VolumetricCloudPass | null = null;
 
   constructor() {
     super();
@@ -597,6 +600,7 @@ class DepthKeepPass extends Pass {
     if (this.cutFocusPass) this.cutFocusPass.sceneDepth = this.depth;
     if (this.depthBlitPass) this.depthBlitPass.sceneDepth = this.depth;
     if (this.contactPass) this.contactPass.sceneDepth = this.depth;
+    if (this.cloudPass) this.cloudPass.sceneDepth = this.depth;
   }
 }
 
@@ -662,6 +666,7 @@ export class PostPipeline {
   private depthKeepPass: DepthKeepPass;
   private aoPass: HighAmbientOcclusionPass;
   private contactPass: ContactShadowPass;
+  private cloudPass: VolumetricCloudPass;
   private cutFocusPass: CutFocusPass;
   private atmospherePass: CanopyAtmospherePass;
   private bloomPass: UnrealBloomPass;
@@ -696,6 +701,7 @@ export class PostPipeline {
     this.depthKeepPass = new DepthKeepPass();
     this.aoPass = new HighAmbientOcclusionPass(scene, camera, Math.max(1, size.x), Math.max(1, size.y));
     this.contactPass = new ContactShadowPass(camera);
+    this.cloudPass = new VolumetricCloudPass(camera);
     this.cutFocusPass = new CutFocusPass(scene, camera);
     this.atmospherePass = new CanopyAtmospherePass();
     this.bloomPass = new UnrealBloomPass(
@@ -710,6 +716,7 @@ export class PostPipeline {
 
     this.composer.addPass(this.renderPass);
     this.composer.addPass(this.depthKeepPass);
+    this.composer.addPass(this.cloudPass);
     this.composer.addPass(this.aoPass);
     this.composer.addPass(this.contactPass);
     this.composer.addPass(this.depthBlitPass);
@@ -724,11 +731,24 @@ export class PostPipeline {
     this.depthKeepPass.cutFocusPass = this.cutFocusPass;
     this.depthKeepPass.depthBlitPass = this.depthBlitPass;
     this.depthKeepPass.contactPass = this.contactPass;
+    this.depthKeepPass.cloudPass = this.cloudPass;
   }
 
   public configureEnvironment(site: SiteId, weather: WeatherId, sunDir: THREE.Vector3): void {
     this.sunWorldDir.copy(sunDir).normalize();
     this.contactPass.sunDir.copy(this.sunWorldDir);
+    const sunColor = new THREE.Color(
+      weather === 'golden_hour'
+        ? '#ffd584'
+        : weather === 'misty_fog'
+          ? '#f0f4e8'
+          : weather === 'light_rain'
+            ? '#c2d3d8'
+            : weather === 'coastal_gale'
+              ? '#d8e3e6'
+              : '#fff4cf'
+    );
+    this.cloudPass.configure(weather, site, this.sunWorldDir, sunColor);
     const prof = getAtmosphereProfile(site, weather);
     this.atmospherePass.uniforms.uGodRayStrength.value = prof.godRayStrength;
     this.atmospherePass.uniforms.uGodRayDecay.value = prof.godRayDecay;
@@ -759,6 +779,7 @@ export class PostPipeline {
     this.depthBlitPass.enabled = on;
     this.aoPass.enabled = !on;
     this.contactPass.enabled = !on;
+    this.cloudPass.enabled = !on;
     this.cutFocusPass.enabled = on ? false : this.cutFocusPass.enabled;
     this.atmospherePass.enabled = !on;
     this.bloomPass.enabled = !on;
@@ -778,9 +799,12 @@ export class PostPipeline {
     const bufH = Math.max(1, Math.floor(height * pixelRatio));
     this.smaaPass.setSize(bufW, bufH);
     this.aoPass.setSize(bufW, bufH);
+    this.cloudPass.setSize(bufW, bufH);
   }
 
-  public render(camera: THREE.Camera): void {
+  public render(camera: THREE.Camera, elapsed = 0, windSpeed = 0.18): void {
+    atmosphere.bakeIfNeeded();
+    this.cloudPass.setTime(elapsed, windSpeed);
     // Project distant sun position into screen space for volumetric light shafts
     this._sunWorldPos.copy(camera.position).addScaledVector(this.sunWorldDir, 180);
     this._sunNdc.copy(this._sunWorldPos).project(camera);
@@ -807,6 +831,7 @@ export class PostPipeline {
   public dispose(): void {
     this.aoPass.dispose();
     this.contactPass.dispose();
+    this.cloudPass.dispose();
     this.cutFocusPass.dispose();
     this.depthBlitPass.dispose();
     this.composer.renderTarget1.depthTexture?.dispose();

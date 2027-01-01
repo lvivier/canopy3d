@@ -12,6 +12,12 @@ import {
   HEIGHT_FOG_GLSL,
   heightFogSceneDensity,
 } from './HeightFog';
+import {
+  ATMOSPHERE_GLSL,
+  atmosphere,
+  atmosphereUniformDefs,
+  syncAtmosphereUniforms,
+} from './Atmosphere';
 import { applyCreekBankTriplanarShader, applyGroundCoverShader, applyGroundedRockShader, applyTerrainDetailShader, FoliageWindUniforms } from './MaterialShaders';
 import {
   buildBackdropConiferCrownAssets,
@@ -343,6 +349,144 @@ function fillShoreDepth(geo: THREE.BufferGeometry, value: number): void {
   geo.setAttribute('aShoreDepth', new THREE.Float32BufferAttribute(depth, 1));
 }
 
+function createHighPhysicalSky(
+  weather: WeatherId,
+  site: SiteId,
+  sunDir: THREE.Vector3,
+  sunColor: THREE.Color,
+  fogColor: number,
+  fogDensity: number
+): {
+  skyMesh: THREE.Mesh;
+  updateSky: (elapsed: number, windSpeed: number) => void;
+} {
+  const uniforms: Record<string, THREE.IUniform> = {
+    uSunColor: { value: sunColor.clone() },
+    uSunDir: { value: sunDir },
+    uFogColor: { value: new THREE.Color(fogColor) },
+    uFogDensity: { value: fogDensity },
+    uFogFalloff: { value: 0.11 },
+    uFogBase: { value: -1.35 },
+    uFogSunAmount: { value: 0.26 },
+    uUsePano: { value: 0 },
+    uPano: { value: atmosphere.skyViewMap },
+    uPanoGrade: { value: new THREE.Color('#ffffff') },
+    uPanoHaze: { value: 0.2 },
+    uPanoYaw: { value: 0 },
+    uPanoHorizon: { value: 0.36 },
+    uHorizon: { value: new THREE.Color('#d8e9df') },
+    ...atmosphereUniformDefs(),
+  };
+
+  const useSkyPano = site === 'kootenay_rockies' || site === 'socotra_island';
+  if (useSkyPano) {
+    const panoFile = site === 'socotra_island' ? './assets/sky/socotra_island.webp' : './assets/sky/kootenay_rockies.webp';
+    const pano = new THREE.TextureLoader().load(panoFile);
+    pano.wrapS = THREE.RepeatWrapping;
+    pano.wrapT = THREE.ClampToEdgeWrapping;
+    pano.flipY = true;
+    pano.anisotropy = 8;
+    uniforms.uUsePano.value = 1;
+    uniforms.uPano.value = pano;
+    uniforms.uPanoYaw.value = site === 'socotra_island' ? 0.165 : 0.08;
+    uniforms.uPanoHorizon.value = site === 'socotra_island' ? 0.255 : 0.36;
+    uniforms.uPanoHaze.value =
+      weather === 'golden_hour' ? 0.38 : weather === 'sunny_morning' ? (site === 'socotra_island' ? 0.12 : 0.28) : 0.68;
+    const grade =
+      weather === 'golden_hour'
+        ? '#ffc48a'
+        : weather === 'sunny_morning'
+          ? '#ffffff'
+          : weather === 'misty_fog'
+            ? '#c9d4d0'
+            : '#b7c4c8';
+    (uniforms.uPanoGrade.value as THREE.Color).set(grade);
+    (uniforms.uHorizon.value as THREE.Color).set(weather === 'golden_hour' ? '#ebc192' : '#d8e9df');
+  }
+
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms,
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uSunColor;
+      uniform vec3 uSunDir;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      uniform float uFogFalloff;
+      uniform float uFogBase;
+      uniform float uFogSunAmount;
+      uniform float uUsePano;
+      uniform sampler2D uPano;
+      uniform vec3 uPanoGrade;
+      uniform float uPanoHaze;
+      uniform float uPanoYaw;
+      uniform float uPanoHorizon;
+      uniform vec3 uHorizon;
+      varying vec3 vWorldPos;
+      ${HEIGHT_FOG_GLSL}
+      ${ATMOSPHERE_GLSL}
+
+      void main() {
+        vec3 dir = normalize(vWorldPos - cameraPosition);
+        vec3 col = atmSampleSkyView(dir, uSunDir);
+        col += atmSunDisk(dir, uSunDir, uSunColor);
+
+        if (uUsePano > 0.5) {
+          float yaw = atan(dir.z, dir.x);
+          float u = fract(yaw * 0.15915494 + 0.5 + uPanoYaw);
+          float v = clamp(uPanoHorizon + dir.y * 0.72, 0.0, 1.0);
+          vec3 pano = texture2D(uPano, vec2(u, v)).rgb * uPanoGrade;
+          // Keep the photographed range / escarpment as a far plate. Physical sky
+          // takes the zenith so weather still lights the upper hemisphere.
+          float plate = 1.0 - smoothstep(0.16, 0.36, dir.y);
+          plate *= smoothstep(-0.16, -0.01, dir.y);
+          float haze = smoothstep(0.05, -0.08, dir.y);
+          pano = mix(pano, uHorizon, haze * uPanoHaze);
+          col = mix(col, pano, plate);
+        }
+
+        vec3 fogView = dir;
+        float skyFog = heightFogSkyFactor(fogView, uFogDensity, uFogFalloff, uFogBase, cameraPosition.y);
+        vec3 skyFogTint = heightFogTint(uFogColor, uSunColor, fogView, uSunDir, uFogSunAmount);
+        col = mix(col, skyFogTint, skyFog * (uAerialEnable > 0.5 ? 0.28 : 1.0));
+
+        gl_FragColor = vec4(col, 1.0);
+        ${DISPLAY_CURVE_FRAGMENT}
+      }
+    `,
+  });
+
+  const skyMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(220, useSkyPano ? 96 : 48, useSkyPano ? 48 : 28),
+    skyMat
+  );
+  markSkipScreenFx(skyMesh, { isSky: true });
+  return {
+    skyMesh,
+    updateSky: (_elapsed: number, _windSpeed: number) => {
+      const fog = getHeightFogParams();
+      uniforms.uFogDensity.value = fog.density;
+      uniforms.uFogFalloff.value = fog.falloff;
+      uniforms.uFogBase.value = fog.baseY;
+      uniforms.uFogSunAmount.value = fog.sunAmount;
+      (uniforms.uFogColor.value as THREE.Color).copy(fog.fogColor);
+      atmosphere.bakeIfNeeded();
+      uniforms.uTransmittanceLut.value = atmosphere.transmittanceMap;
+      uniforms.uSkyViewLut.value = atmosphere.skyViewMap;
+      syncAtmosphereUniforms(uniforms);
+    },
+  };
+}
+
 function createSkyDome(
   weather: WeatherId,
   site: SiteId,
@@ -446,6 +590,20 @@ function createSkyDome(
   const skyHorizon = new THREE.Color(p.horizon);
   const sunColor = new THREE.Color(p.sun);
 
+  if (quality === 'high') {
+    const highSky = createHighPhysicalSky(weather, site, sunDir, sunColor, p.fog, p.density);
+    return {
+      skyMesh: highSky.skyMesh,
+      sunDir,
+      fogColor: p.fog,
+      fogDensity: p.density,
+      skyTop,
+      skyHorizon,
+      sunColor,
+      updateSky: highSky.updateSky,
+    };
+  }
+
   const uniforms: Record<string, { value: unknown }> = {
     uTop: { value: skyTop.clone() },
     uMid: { value: new THREE.Color(p.mid) },
@@ -454,7 +612,7 @@ function createSkyDome(
     uSunDir: { value: sunDir },
     uSunGlow: { value: p.sunGlow },
     uTime: { value: 0 },
-    uCloudCover: { value: quality === 'high' ? p.cloudCover : 0.0 },
+    uCloudCover: { value: 0.0 },
     uCloudTint: { value: new THREE.Color(p.cloudTint) },
     uCloudDark: { value: new THREE.Color(p.cloudDark) },
     uFogColor: { value: new THREE.Color(p.fog) },

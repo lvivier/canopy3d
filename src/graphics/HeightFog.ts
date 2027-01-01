@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { SiteId, WeatherId } from '../types';
+import {
+  ATMOSPHERE_GLSL,
+  atmosphere,
+  ensureAtmosphereUniforms,
+  syncAtmosphereUniforms,
+} from './Atmosphere';
 
 export interface HeightFogParams {
   density: number;
@@ -173,6 +179,7 @@ function fogParsFragment(): string {
 	uniform vec3 fogSunColor;
 	uniform float fogSunAmount;
 	${HEIGHT_FOG_GLSL}
+	${ATMOSPHERE_GLSL}
 #endif
 `;
 }
@@ -183,7 +190,12 @@ function fogFragment(): string {
 	#ifdef FOG_EXP2
 		float fogFactor = heightFogFactor(cameraPosition, vFogWorldPos, fogDensity, fogHeightFalloff, fogHeightBase);
 		vec3 fogTint = heightFogTint(fogColor, fogSunColor, vFogWorldPos - cameraPosition, fogSunDir, fogSunAmount);
-		gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTint, fogFactor);
+		float distFog = length(vFogWorldPos - cameraPosition);
+		float farW = smoothstep(62.0, 128.0, distFog);
+		float nearFog = fogFactor * (uAerialEnable > 0.5 ? (1.0 - farW * 0.82) : 1.0);
+		gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTint, nearFog);
+		gl_FragColor.rgb = applyAerialPerspective(gl_FragColor.rgb, cameraPosition, vFogWorldPos);
+		gl_FragColor.rgb *= cloudShadowAt(vFogWorldPos);
 	#else
 		float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
 		gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
@@ -218,6 +230,7 @@ export function installHeightFogChunks(): void {
 
   const fogLib = THREE.UniformsLib.fog as Record<string, THREE.IUniform>;
   ensureFogUniformDefs(fogLib);
+  ensureAtmosphereUniforms(fogLib);
   fogLib.fogHeightFalloff.value = state.falloff;
   fogLib.fogHeightBase.value = state.baseY;
   fogLib.fogSunAmount.value = state.sunAmount;
@@ -226,6 +239,7 @@ export function installHeightFogChunks(): void {
 
   for (const lib of Object.values(THREE.ShaderLib)) {
     ensureFogUniformDefs(lib.uniforms as Record<string, THREE.IUniform>);
+    ensureAtmosphereUniforms(lib.uniforms as Record<string, THREE.IUniform>);
   }
   chunksInstalled = true;
 }
@@ -237,6 +251,7 @@ function applyFogUniforms(uniforms: Record<string, THREE.IUniform> | undefined):
   if (uniforms.fogSunAmount) uniforms.fogSunAmount.value = state.sunAmount;
   if (uniforms.fogSunDir?.value instanceof THREE.Vector3) uniforms.fogSunDir.value.copy(state.sunDir);
   if (uniforms.fogSunColor?.value instanceof THREE.Color) uniforms.fogSunColor.value.copy(state.sunColor);
+  syncAtmosphereUniforms(uniforms);
 }
 
 /** Three.js uploads FogExp2 density/color. Height-fog extras ride along on compiled programs. */
@@ -262,13 +277,15 @@ export function syncHeightFogMaterials(renderer: THREE.WebGLRenderer, scene: THR
 }
 
 export function heightFogCustomUniforms(): Record<string, THREE.IUniform> {
-  return {
+  const uniforms: Record<string, THREE.IUniform> = {
     uFogFalloff: { value: state.falloff },
     uFogBase: { value: state.baseY },
     uFogSunAmount: { value: state.sunAmount },
     uFogSunDir: { value: state.sunDir.clone() },
     uFogSunColor: { value: state.sunColor.clone() },
   };
+  ensureAtmosphereUniforms(uniforms);
+  return uniforms;
 }
 
 export function syncHeightFogCustomUniforms(uniforms: Record<string, THREE.IUniform>): void {
@@ -281,4 +298,9 @@ export function syncHeightFogCustomUniforms(uniforms: Record<string, THREE.IUnif
   if (uniforms.uFogSunColor?.value instanceof THREE.Color) {
     (uniforms.uFogSunColor.value as THREE.Color).copy(state.sunColor);
   }
+  syncAtmosphereUniforms(uniforms);
+}
+
+export function heightFogAerialEnabled(): boolean {
+  return atmosphere.enabled;
 }

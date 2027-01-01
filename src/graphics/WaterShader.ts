@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SiteId, WeatherId } from '../types';
 import { DISPLAY_CURVE_FRAGMENT } from './DisplayCurve';
 import { getHeightFogParams, HEIGHT_FOG_GLSL, heightFogCustomUniforms, syncHeightFogCustomUniforms } from './HeightFog';
+import { ATMOSPHERE_GLSL } from './Atmosphere';
 
 export interface WaterShaderConfig {
   site: SiteId;
@@ -108,6 +109,7 @@ function createStandardOceanMaterial(cfg: WaterShaderConfig): AnimatedWaterMater
       varying float vShoreDepth;
       varying vec3 vWorldPos;
       ${HEIGHT_FOG_GLSL}
+      ${ATMOSPHERE_GLSL}
       void main() {
         float depth = clamp(vShoreDepth, 0.15, 6.0);
         float shore = smoothstep(1.55, 0.22, depth);
@@ -116,7 +118,11 @@ function createStandardOceanMaterial(cfg: WaterShaderConfig): AnimatedWaterMater
         col = mix(col, vec3(0.93, 0.96, 0.97), clamp(foam, 0.0, 0.72));
         float fogFactor = heightFogFactor(cameraPosition, vWorldPos, uFogDensity, uFogFalloff, uFogBase);
         vec3 fogTint = heightFogTint(uFogColor, uFogSunColor, vWorldPos - cameraPosition, uFogSunDir, uFogSunAmount);
-        col = mix(col, fogTint, fogFactor);
+        float distFog = length(vWorldPos - cameraPosition);
+        float farW = smoothstep(62.0, 128.0, distFog);
+        col = mix(col, fogTint, fogFactor * (uAerialEnable > 0.5 ? (1.0 - farW * 0.82) : 1.0));
+        col = applyAerialPerspective(col, cameraPosition, vWorldPos);
+        col *= cloudShadowAt(vWorldPos);
         gl_FragColor = vec4(col, 1.0);
         ${DISPLAY_CURVE_FRAGMENT}
       }
@@ -292,6 +298,7 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
       varying float vWaveCrest;
       varying float vShoreDepth;
       ${HEIGHT_FOG_GLSL}
+      ${ATMOSPHERE_GLSL}
 
       float hash21(vec2 p) {
         p = fract(p * vec2(234.34, 435.345));
@@ -450,7 +457,11 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
 
         float fogFactor = heightFogFactor(cameraPosition, vWorldPos, uFogDensity, uFogFalloff, uFogBase);
         vec3 fogTint = heightFogTint(uFogColor, uFogSunColor, vWorldPos - cameraPosition, uFogSunDir, uFogSunAmount);
-        color = mix(color, fogTint, fogFactor);
+        float distFog = length(vWorldPos - cameraPosition);
+        float farW = smoothstep(62.0, 128.0, distFog);
+        color = mix(color, fogTint, fogFactor * (uAerialEnable > 0.5 ? (1.0 - farW * 0.82) : 1.0));
+        color = applyAerialPerspective(color, cameraPosition, vWorldPos);
+        color *= cloudShadowAt(vWorldPos);
 
         gl_FragColor = vec4(color, alpha);
         ${DISPLAY_CURVE_FRAGMENT}
