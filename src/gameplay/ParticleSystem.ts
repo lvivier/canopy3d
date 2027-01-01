@@ -3,6 +3,12 @@ import { GraphicsQuality, SiteId, SpeciesId, WeatherId } from '../types';
 import { getFoliageParticleSprite } from '../graphics/FoliageCardBuilder';
 import { markSkipScreenFx } from '../graphics/ScreenFxSkip';
 import { STANDARD_HASHED_ALPHA } from '../graphics/DisplayCurve';
+import {
+  getHeightFogParams,
+  HEIGHT_FOG_GLSL,
+  heightFogCustomUniforms,
+  syncHeightFogCustomUniforms,
+} from '../graphics/HeightFog';
 
 interface DynamicParticle {
   mesh: THREE.Mesh;
@@ -160,16 +166,20 @@ export class ParticleSystem {
     (this.dustCloudMat.uniforms.uSunDir.value as THREE.Vector3).copy(opts.sunDir).normalize();
     (this.dustCloudMat.uniforms.uSunColor.value as THREE.Color).copy(opts.sunColor);
     (this.dustCloudMat.uniforms.uAmbientColor.value as THREE.Color).copy(opts.ambientColor);
+    const fog = getHeightFogParams();
     (this.dustCloudMat.uniforms.uFogColor.value as THREE.Color).copy(opts.fogColor);
-    this.dustCloudMat.uniforms.uFogDensity.value = opts.fogDensity;
+    this.dustCloudMat.uniforms.uFogDensity.value = fog.density;
     this.dustCloudMat.uniforms.uHighDetail.value = opts.quality === 'high' ? 1.0 : 0.0;
+    syncHeightFogCustomUniforms(this.dustCloudMat.uniforms);
 
     (this.impactMoteMat.uniforms.uFogColor.value as THREE.Color).copy(opts.fogColor);
-    this.impactMoteMat.uniforms.uFogDensity.value = opts.fogDensity;
+    this.impactMoteMat.uniforms.uFogDensity.value = fog.density;
+    syncHeightFogCustomUniforms(this.impactMoteMat.uniforms);
 
     (this.ambientMoteMat.uniforms.uFogColor.value as THREE.Color).copy(opts.fogColor);
-    this.ambientMoteMat.uniforms.uFogDensity.value = opts.fogDensity;
+    this.ambientMoteMat.uniforms.uFogDensity.value = fog.density;
     (this.ambientMoteMat.uniforms.uSunColor.value as THREE.Color).copy(opts.sunColor);
+    syncHeightFogCustomUniforms(this.ambientMoteMat.uniforms);
   }
 
   private createDustCloudSystem(): {
@@ -208,6 +218,7 @@ export class ParticleSystem {
         uFogColor: { value: new THREE.Color('#bfcfcc') },
         uFogDensity: { value: 0.008 },
         uHighDetail: { value: 1.0 },
+        ...heightFogCustomUniforms(),
       },
       transparent: true,
       depthWrite: false,
@@ -267,7 +278,13 @@ export class ParticleSystem {
         uniform vec3 uAmbientColor;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
+        uniform float uFogFalloff;
+        uniform float uFogBase;
+        uniform float uFogSunAmount;
+        uniform vec3 uFogSunDir;
+        uniform vec3 uFogSunColor;
         uniform float uHighDetail;
+        ${HEIGHT_FOG_GLSL}
 
         varying vec2 vQuadUv;
         varying vec2 vBillowUv;
@@ -370,10 +387,9 @@ export class ParticleSystem {
           vec3 dustCol = mix(shadowTint, litTint, clamp(ndl * 0.7 + topGrad * 0.3, 0.0, 1.0));
           dustCol += uSunColor * silver * 0.48;
 
-          // Match scene FogExp2
-          float camDist = length(cameraPosition - vWorldPos);
-          float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * camDist * camDist);
-          dustCol = mix(dustCol, uFogColor, clamp(fogFactor, 0.0, 1.0));
+          float fogFactor = heightFogFactor(cameraPosition, vWorldPos, uFogDensity, uFogFalloff, uFogBase);
+          vec3 fogTint = heightFogTint(uFogColor, uFogSunColor, vWorldPos - cameraPosition, uFogSunDir, uFogSunAmount);
+          dustCol = mix(dustCol, fogTint, clamp(fogFactor, 0.0, 1.0));
 
           gl_FragColor = vec4(clamp(dustCol, vec3(0.0), vec3(4.0)), clamp(alpha, 0.0, 0.86));
         }
@@ -406,6 +422,7 @@ export class ParticleSystem {
       uniforms: {
         uFogColor: { value: new THREE.Color('#bfcfcc') },
         uFogDensity: { value: 0.008 },
+        ...heightFogCustomUniforms(),
       },
       transparent: true,
       depthWrite: false,
@@ -415,10 +432,13 @@ export class ParticleSystem {
         varying vec3 vColor;
         varying float vAlpha;
         varying float vCamDist;
+        varying vec3 vWorldPos;
 
         void main() {
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vec4 wPos = modelMatrix * vec4(position, 1.0);
+          vec4 mvPos = viewMatrix * wPos;
           vCamDist = max(0.5, -mvPos.z);
+          vWorldPos = wPos.xyz;
           vColor = aColor;
           vAlpha = aParam.y;
           gl_PointSize = clamp((aParam.x * 260.0) / vCamDist, 1.5, 22.0);
@@ -428,17 +448,25 @@ export class ParticleSystem {
       fragmentShader: /* glsl */ `
         uniform vec3 uFogColor;
         uniform float uFogDensity;
+        uniform float uFogFalloff;
+        uniform float uFogBase;
+        uniform float uFogSunAmount;
+        uniform vec3 uFogSunDir;
+        uniform vec3 uFogSunColor;
         varying vec3 vColor;
         varying float vAlpha;
         varying float vCamDist;
+        varying vec3 vWorldPos;
+        ${HEIGHT_FOG_GLSL}
 
         void main() {
           vec2 c = gl_PointCoord * 2.0 - 1.0;
           float r2 = dot(c, c);
           if (r2 >= 1.0) discard;
           float soft = pow(max(1e-4, 1.0 - r2), 2.1);
-          float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vCamDist * vCamDist);
-          vec3 col = mix(vColor, uFogColor, clamp(fogFactor, 0.0, 1.0));
+          float fogFactor = heightFogFactor(cameraPosition, vWorldPos, uFogDensity, uFogFalloff, uFogBase);
+          vec3 fogTint = heightFogTint(uFogColor, uFogSunColor, vWorldPos - cameraPosition, uFogSunDir, uFogSunAmount);
+          vec3 col = mix(vColor, fogTint, clamp(fogFactor, 0.0, 1.0));
           gl_FragColor = vec4(col, soft * vAlpha);
         }
       `,
@@ -606,6 +634,7 @@ export class ParticleSystem {
         uSizeScale: { value: 0.27 },
         uFogColor: { value: new THREE.Color('#bfcfcc') },
         uFogDensity: { value: 0.008 },
+        ...heightFogCustomUniforms(),
       },
       transparent: true,
       depthWrite: false,
@@ -617,6 +646,7 @@ export class ParticleSystem {
         varying vec4 vSeed;
         varying float vCamDist;
         varying float vWorldY;
+        varying vec3 vWorldPos;
 
         void main() {
           vec3 p = position;
@@ -631,6 +661,7 @@ export class ParticleSystem {
           vec4 mvPos = viewMatrix * wPos;
           vCamDist = max(0.5, -mvPos.z);
           vWorldY = wPos.y;
+          vWorldPos = wPos.xyz;
           vSeed = aSeed;
           float px = (uSizeScale * aSeed.y * 235.0) / vCamDist;
           gl_PointSize = clamp(px, 1.6, 13.5);
@@ -644,9 +675,16 @@ export class ParticleSystem {
         uniform float uOpacity;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
+        uniform float uFogFalloff;
+        uniform float uFogBase;
+        uniform float uFogSunAmount;
+        uniform vec3 uFogSunDir;
+        uniform vec3 uFogSunColor;
         varying vec4 vSeed;
         varying float vCamDist;
         varying float vWorldY;
+        varying vec3 vWorldPos;
+        ${HEIGHT_FOG_GLSL}
 
         void main() {
           vec2 c = gl_PointCoord * 2.0 - 1.0;
@@ -670,11 +708,12 @@ export class ParticleSystem {
           // Soft fade near camera lens & very close to soil so motes never pop
           float nearFade = smoothstep(1.3, 4.4, vCamDist);
           float groundFade = smoothstep(0.3, 1.3, vWorldY);
-          float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vCamDist * vCamDist);
+          float fogFactor = heightFogFactor(cameraPosition, vWorldPos, uFogDensity, uFogFalloff, uFogBase);
           float farFade = 1.0 - smoothstep(0.68, 0.98, fogFactor);
 
           vec3 warmCol = mix(uColor, uSunColor * 1.12, vSeed.w * 0.65);
-          vec3 col = mix(warmCol, uFogColor, clamp(fogFactor * 0.72, 0.0, 0.85));
+          vec3 fogTint = heightFogTint(uFogColor, uFogSunColor, vWorldPos - cameraPosition, uFogSunDir, uFogSunAmount);
+          vec3 col = mix(warmCol, fogTint, clamp(fogFactor * 0.72, 0.0, 0.85));
           float alpha = shape * shimmer * uOpacity * nearFade * groundFade * farFade;
           if (alpha < 0.006) discard;
           gl_FragColor = vec4(col, alpha);

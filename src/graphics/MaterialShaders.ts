@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { SiteId, WeatherId } from '../types';
+import { GraphicsQuality, SiteId, WeatherId } from '../types';
 import { SITE_TERRAIN_PROFILES } from './PbrAssetManager';
+import { HEX_TILE_GLSL, TRIPLANAR_GLSL } from './GroundSample';
 
 export interface FoliageWindUniforms {
   uTime: { value: number };
@@ -12,8 +13,9 @@ export interface FoliageWindUniforms {
 
 /**
  * Terrain anti-tiling & biome macro-detail injection for High quality:
- * - Breaks up 240x240m PBR texture repetition with dual-frequency world-space FBM color/roughness variation
- * - Blends subtle mossy/rocky hue shifts on steeper slopes (mossy coastal vs warm limestone Kootenays)
+ * - Hex-tiles albedo/normal/ARM so the 240 m lawn loses its repeating duff stamp
+ * - Triplanar sampling on steep banks keeps rock grain on vertical faces
+ * - Dual-frequency world-space FBM color/roughness variation and slope-rock tint stay in place
  */
 export function applyTerrainDetailShader(
   mat: THREE.MeshStandardMaterial,
@@ -22,13 +24,15 @@ export function applyTerrainDetailShader(
 ): void {
   const profile = SITE_TERRAIN_PROFILES[site];
   const isWet = weather === 'light_rain' || weather === 'coastal_gale';
+  const uvScale = profile.repeat / 240;
 
-  mat.customProgramCacheKey = () => `terrain-detail-${site}-${isWet ? 'wet' : 'dry'}`;
+  mat.customProgramCacheKey = () => `terrain-detail-hex-${site}-${isWet ? 'wet' : 'dry'}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uMacroA = { value: new THREE.Color(profile.macroColorA) };
     shader.uniforms.uMacroB = { value: new THREE.Color(profile.macroColorB) };
     shader.uniforms.uSlopeRock = { value: new THREE.Color(profile.slopeRockColor) };
     shader.uniforms.uWetness = { value: isWet ? 0.52 : weather === 'misty_fog' ? 0.22 : 0.0 };
+    shader.uniforms.uTerrainUvScale = { value: uvScale };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -53,8 +57,11 @@ export function applyTerrainDetailShader(
         uniform vec3 uMacroB;
         uniform vec3 uSlopeRock;
         uniform float uWetness;
+        uniform float uTerrainUvScale;
         varying vec3 vTerrainWorldPos;
         varying vec3 vTerrainWorldNormal;
+        ${HEX_TILE_GLSL}
+        ${TRIPLANAR_GLSL}
 
         float tHash(vec2 p) {
           p = fract(p * vec2(127.1, 311.7));
@@ -70,7 +77,23 @@ export function applyTerrainDetailShader(
             mix(tHash(i + vec2(0.0, 1.0)), tHash(i + vec2(1.0, 1.0)), u.x),
             u.y
           );
+        }
+        float terrainSlopeMask() {
+          float slope = 1.0 - clamp(vTerrainWorldNormal.y, 0.0, 1.0);
+          return smoothstep(0.12, 0.38, slope);
         }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          vec2 hexUv = vTerrainWorldPos.xz * uTerrainUvScale;
+          vec4 sampledDiffuseColor = hexSample(map, hexUv);
+          float triW = terrainSlopeMask();
+          if (triW > 0.001) {
+            sampledDiffuseColor = mix(sampledDiffuseColor, triplanarSample(map, vTerrainWorldPos, vTerrainWorldNormal, uTerrainUvScale), triW);
+          }
+          diffuseColor *= sampledDiffuseColor;
+        #endif`
       )
       .replace(
         '#include <color_fragment>',
@@ -92,9 +115,49 @@ export function applyTerrainDetailShader(
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
+        `float roughnessFactor = roughness;
+        #ifdef USE_ROUGHNESSMAP
+          vec2 hexUvR = vTerrainWorldPos.xz * uTerrainUvScale;
+          vec4 texelRoughness = hexSample(roughnessMap, hexUvR);
+          float triWR = terrainSlopeMask();
+          if (triWR > 0.001) {
+            texelRoughness = mix(texelRoughness, triplanarSample(roughnessMap, vTerrainWorldPos, vTerrainWorldNormal, uTerrainUvScale), triWR);
+          }
+          roughnessFactor *= texelRoughness.g;
+        #endif
         float rMacro = tNoise(vTerrainWorldPos.xz * 0.09 + vec2(4.2, 19.1));
         roughnessFactor = clamp(roughnessFactor + (rMacro - 0.5) * 0.14 - uWetness * 0.28 * smoothstep(0.42, 0.78, rMacro), 0.18, 0.98);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#ifdef USE_NORMALMAP_TANGENTSPACE
+          vec2 hexUvN = vTerrainWorldPos.xz * uTerrainUvScale;
+          vec3 mapN = hexSampleNormal(normalMap, hexUvN, normalScale);
+          float triWN = terrainSlopeMask();
+          if (triWN > 0.001) {
+            vec3 worldN = triplanarNormal(normalMap, vTerrainWorldPos, vTerrainWorldNormal, uTerrainUvScale, normalScale);
+            vec3 viewN = normalize((viewMatrix * vec4(worldN, 0.0)).xyz);
+            normal = normalize(mix(normalize(tbn * mapN), viewN, triWN));
+          } else {
+            normal = normalize(tbn * mapN);
+          }
+        #endif`
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#ifdef USE_AOMAP
+          vec2 hexUvA = vTerrainWorldPos.xz * uTerrainUvScale;
+          vec4 aoTexel = hexSample(aoMap, hexUvA);
+          float triWA = terrainSlopeMask();
+          if (triWA > 0.001) {
+            aoTexel = mix(aoTexel, triplanarSample(aoMap, vTerrainWorldPos, vTerrainWorldNormal, uTerrainUvScale), triWA);
+          }
+          float ambientOcclusion = (aoTexel.r - 1.0) * aoMapIntensity + 1.0;
+          reflectedLight.indirectDiffuse *= computeMultiBounceOcclusion(ambientOcclusion, material.diffuseContribution);
+          float dotNV = saturate(dot(geometryNormal, geometryViewDir));
+          float specularOcclusion = computeSpecularOcclusion(dotNV, ambientOcclusion, material.roughness);
+          reflectedLight.indirectSpecular *= computeMultiBounceOcclusion(specularOcclusion, material.specularColorBlended);
+        #endif`
       );
   };
 }
@@ -792,6 +855,64 @@ export function applyGroundCoverShader(
 }
 
 /**
+ * High creek-bank gravel: the ribbon UVs stretch across the carved slope, so sample
+ * world-space triplanar maps and reorient the normal. Standard keeps the UV path.
+ */
+export function applyCreekBankTriplanarShader(mat: THREE.MeshStandardMaterial): void {
+  mat.customProgramCacheKey = () => 'creek-bank-triplanar';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uBankUvScale = { value: 0.24 };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vBankWorldPos;
+        varying vec3 vBankWorldNormal;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vBankWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vec3 bWn = mat3(modelMatrix) * objectNormal;
+        vBankWorldNormal = dot(bWn, bWn) > 1e-8 ? normalize(bWn) : vec3(0.0, 1.0, 0.0);`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uBankUvScale;
+        varying vec3 vBankWorldPos;
+        varying vec3 vBankWorldNormal;
+        ${TRIPLANAR_GLSL}`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          vec4 sampledDiffuseColor = triplanarSample(map, vBankWorldPos, vBankWorldNormal, uBankUvScale);
+          diffuseColor *= sampledDiffuseColor;
+        #endif`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `float roughnessFactor = roughness;
+        #ifdef USE_ROUGHNESSMAP
+          vec4 texelRoughness = triplanarSample(roughnessMap, vBankWorldPos, vBankWorldNormal, uBankUvScale);
+          roughnessFactor *= texelRoughness.g;
+        #endif`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#ifdef USE_NORMALMAP_TANGENTSPACE
+          vec3 worldN = triplanarNormal(normalMap, vBankWorldPos, vBankWorldNormal, uBankUvScale, normalScale);
+          normal = normalize((viewMatrix * vec4(worldN, 0.0)).xyz);
+        #endif`
+      );
+  };
+}
+
+/**
  * Grounded geological rock shader for boulders, outcrops, river cobbles & scatter stones:
  * - World-space 3D stratified mineral variation so instanced boulders never look cloned
  * - Biome-authentic upward moss cap (humid PNW coast) or dusty alpine lichen patina (Kootenay Rockies)
@@ -800,7 +921,8 @@ export function applyGroundCoverShader(
 export function applyGroundedRockShader(
   mat: THREE.MeshStandardMaterial,
   site: SiteId,
-  weather: WeatherId
+  weather: WeatherId,
+  quality: GraphicsQuality = 'high'
 ): void {
   const isRockies = site === 'kootenay_rockies';
   const isSocotra = site === 'socotra_island';
@@ -820,7 +942,8 @@ export function applyGroundedRockShader(
   const soilColor = isSocotra ? '#a8845c' : isRockies ? '#62543d' : '#2e3325';
   const mossColor = isSocotra ? '#b8a888' : isRockies ? '#6f7354' : '#354f27';
 
-  mat.customProgramCacheKey = () => `grounded-rock-${site}-${weather}`;
+  const useTriplanar = quality === 'high';
+  mat.customProgramCacheKey = () => `grounded-rock-${site}-${weather}-${useTriplanar ? 'tri' : 'uv'}`;
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRockMossAmt = { value: mossAmt };
@@ -828,6 +951,7 @@ export function applyGroundedRockShader(
     shader.uniforms.uRockSoilCol = { value: new THREE.Color(soilColor) };
     shader.uniforms.uRockMossCol = { value: new THREE.Color(mossColor) };
     shader.uniforms.uIsRockies = { value: isRockies ? 1.0 : 0.0 };
+    shader.uniforms.uRockUvScale = { value: 0.62 };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -860,9 +984,11 @@ export function applyGroundedRockShader(
         uniform vec3 uRockSoilCol;
         uniform vec3 uRockMossCol;
         uniform float uIsRockies;
+        uniform float uRockUvScale;
         varying vec3 vRockWorldPos;
         varying vec3 vRockWorldNormal;
         varying float vRockLocalY;
+        ${useTriplanar ? TRIPLANAR_GLSL : ''}
 
         float rkHash3(vec3 p) {
           p = fract(p * vec3(443.897, 441.423, 437.195));
@@ -922,11 +1048,37 @@ export function applyGroundedRockShader(
         diffuseColor.rgb *= (1.0 - uRockWetness * 0.22);`
       )
       .replace(
+        '#include <map_fragment>',
+        useTriplanar
+          ? `#ifdef USE_MAP
+          vec4 sampledDiffuseColor = triplanarSample(map, vRockWorldPos, vRockWorldNormal, uRockUvScale);
+          diffuseColor *= sampledDiffuseColor;
+        #endif`
+          : '#include <map_fragment>'
+      )
+      .replace(
         '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
+        `${
+          useTriplanar
+            ? `float roughnessFactor = roughness;
+        #ifdef USE_ROUGHNESSMAP
+          vec4 texelRoughness = triplanarSample(roughnessMap, vRockWorldPos, vRockWorldNormal, uRockUvScale);
+          roughnessFactor *= texelRoughness.g;
+        #endif`
+            : '#include <roughnessmap_fragment>'
+        }
         float rkRMoss = smoothstep(0.42, 0.78, vRockWorldNormal.y) * uRockMossAmt;
         float rkRSoil = smoothstep(0.16, -0.38, vRockLocalY);
         roughnessFactor = clamp(mix(roughnessFactor, 0.96, max(rkRMoss, rkRSoil)) - uRockWetness * 0.36 * (1.0 - rkRMoss * 0.7), 0.24, 0.98);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        useTriplanar
+          ? `#ifdef USE_NORMALMAP_TANGENTSPACE
+          vec3 worldN = triplanarNormal(normalMap, vRockWorldPos, vRockWorldNormal, uRockUvScale, normalScale);
+          normal = normalize((viewMatrix * vec4(worldN, 0.0)).xyz);
+        #endif`
+          : '#include <normal_fragment_maps>'
       );
   };
 }

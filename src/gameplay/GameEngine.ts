@@ -34,6 +34,8 @@ import {
   buildEnvironment,
   BuiltEnvironment,
   disposeSceneResources,
+  getMistyCreekCenterZ,
+  getMistyCreekHalfWidth,
   getTerrainHeight,
   isInWatercourse,
 } from '../graphics/EnvironmentBuilder';
@@ -52,6 +54,7 @@ import {
 import { beginFrameSample, markBoot, noteDiorama, noteJobLoad, pushFrameSample } from './bootPerf';
 import { mountTitlePreview, releaseWorld } from './sceneSession';
 import { markSkipScreenFx, tagSkipScreenFx } from '../graphics/ScreenFxSkip';
+import { installHeightFogChunks, syncHeightFogMaterials } from '../graphics/HeightFog';
 
 type HUDListener = (state: GameHUDState) => void;
 
@@ -294,6 +297,7 @@ export class GameEngine {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.applyToneMapping();
 
+    installHeightFogChunks();
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#c4b49a');
     this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.25, 400);
@@ -588,7 +592,9 @@ export class GameEngine {
     this.cameraCtrl.applyImmediate();
   }
 
-  public debugSetAuditView(view: 'establishing' | 'closeup' | 'grazing' | 'contact'): void {
+  public debugSetAuditView(
+    view: 'establishing' | 'closeup' | 'grazing' | 'contact' | 'lawn' | 'creekbank' | 'ridge' | 'valley'
+  ): void {
     this.cameraCtrl.cancelIntro(false);
     const tree = this.getActiveTree();
     const tx = tree?.spec.x ?? 0;
@@ -600,6 +606,18 @@ export class GameEngine {
       this.cameraCtrl.focusOn(new THREE.Vector3(tx, 0.42, tz), 4.6, 1.38, 0.58);
     } else if (view === 'grazing') {
       this.cameraCtrl.focusOn(new THREE.Vector3(tx * 0.35, 0.55, tz * 0.35), 15.5, 1.42, 1.08);
+    } else if (view === 'lawn') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(tx * 0.22, 0.18, tz * 0.22), 7.8, 1.45, 2.13);
+    } else if (view === 'creekbank') {
+      const cx = 8.4;
+      const cz = getMistyCreekCenterZ(cx);
+      const hw = getMistyCreekHalfWidth(cx);
+      this.cameraCtrl.focusOn(new THREE.Vector3(cx, -0.05, cz + hw * 0.92), 7.4, 1.42, 3.32);
+    } else if (view === 'valley') {
+      const cz = getMistyCreekCenterZ(0);
+      this.cameraCtrl.focusOn(new THREE.Vector3(0, 0.35, cz), 26, 1.18, 1.62);
+    } else if (view === 'ridge') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(tx, 2.6, tz), 24, 1.36, 2.35);
     } else {
       this.cameraCtrl.focusOn(
         new THREE.Vector3(tx, height * 0.36, tz),
@@ -5722,6 +5740,7 @@ export class GameEngine {
     }
     this.refreshShadows(dt);
     tagSkipScreenFx(this.scene);
+    syncHeightFogMaterials(this.renderer, this.scene);
     pushFrameSample(performance.now());
 
     if (this.graphicsQuality === 'high' && this.postPipeline) {
