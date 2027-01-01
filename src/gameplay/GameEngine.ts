@@ -55,6 +55,11 @@ import { beginFrameSample, markBoot, noteDiorama, noteJobLoad, pushFrameSample }
 import { mountTitlePreview, releaseWorld } from './sceneSession';
 import { markSkipScreenFx, tagSkipScreenFx } from '../graphics/ScreenFxSkip';
 import { installHeightFogChunks, syncHeightFogMaterials } from '../graphics/HeightFog';
+import {
+  bindPlanarReflection,
+  PlanarReflection,
+  planarWaterPlaneY,
+} from '../graphics/PlanarReflection';
 
 type HUDListener = (state: GameHUDState) => void;
 
@@ -117,6 +122,7 @@ export class GameEngine {
   private pendingFallReplay: TreeRuntime | null = null;
   private postPipeline: LivePostPipeline | null = null;
   private postPipelineLoading: Promise<void> | null = null;
+  private planarReflection: PlanarReflection | null = null;
   private litContract: ContractSpec | null = null;
   private spawnToken = 0;
   private pendingTreeCount = 0;
@@ -593,7 +599,19 @@ export class GameEngine {
   }
 
   public debugSetAuditView(
-    view: 'establishing' | 'closeup' | 'grazing' | 'contact' | 'lawn' | 'creekbank' | 'ridge' | 'valley'
+    view:
+      | 'establishing'
+      | 'closeup'
+      | 'grazing'
+      | 'contact'
+      | 'lawn'
+      | 'creekbank'
+      | 'ridge'
+      | 'valley'
+      | 'trunkclose'
+      | 'trunkmid'
+      | 'cedarreflect'
+      | 'pond'
   ): void {
     this.cameraCtrl.cancelIntro(false);
     const tree = this.getActiveTree();
@@ -602,6 +620,10 @@ export class GameEngine {
     const height = tree?.currentHeight ?? 14;
     if (view === 'closeup') {
       this.cameraCtrl.focusOn(new THREE.Vector3(tx, 2.15, tz), 7.4, 1.24, 0.52);
+    } else if (view === 'trunkclose') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(tx, 1.55, tz), 3.15, 1.32, 0.48);
+    } else if (view === 'trunkmid') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(tx, 2.4, tz), 12.8, 1.22, 0.62);
     } else if (view === 'contact') {
       this.cameraCtrl.focusOn(new THREE.Vector3(tx, 0.42, tz), 4.6, 1.38, 0.58);
     } else if (view === 'grazing') {
@@ -613,6 +635,12 @@ export class GameEngine {
       const cz = getMistyCreekCenterZ(cx);
       const hw = getMistyCreekHalfWidth(cx);
       this.cameraCtrl.focusOn(new THREE.Vector3(cx, -0.05, cz + hw * 0.92), 7.4, 1.42, 3.32);
+    } else if (view === 'cedarreflect') {
+      const cx = 1.6;
+      const cz = getMistyCreekCenterZ(cx);
+      this.cameraCtrl.focusOn(new THREE.Vector3(cx, 0.08, cz), 6.2, 1.50, 1.62);
+    } else if (view === 'pond') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(-11.5, 0.12, -9.5), 7.6, 1.48, 2.18);
     } else if (view === 'valley') {
       const cz = getMistyCreekCenterZ(0);
       this.cameraCtrl.focusOn(new THREE.Vector3(0, 0.35, cz), 26, 1.18, 1.62);
@@ -649,6 +677,7 @@ export class GameEngine {
     if (quality === 'high') {
       this.ensurePostPipeline();
       this.postPipeline?.setSize(window.innerWidth, window.innerHeight, dpr);
+      this.planarReflection?.setSize(window.innerWidth, window.innerHeight, dpr);
     }
 
     this.applyLeafShadowPolicy();
@@ -2567,6 +2596,7 @@ export class GameEngine {
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(window.innerWidth, window.innerHeight);
       this.postPipeline?.setSize(window.innerWidth, window.innerHeight, dpr);
+      this.planarReflection?.setSize(window.innerWidth, window.innerHeight, dpr);
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
@@ -5741,6 +5771,7 @@ export class GameEngine {
     this.refreshShadows(dt);
     tagSkipScreenFx(this.scene);
     syncHeightFogMaterials(this.renderer, this.scene);
+    this.updatePlanarReflection();
     pushFrameSample(performance.now());
 
     if (this.graphicsQuality === 'high' && this.postPipeline) {
@@ -5767,7 +5798,40 @@ export class GameEngine {
     this.timer.dispose();
     this.audio.dispose();
     this.postPipeline?.dispose();
+    this.planarReflection?.dispose();
+    this.planarReflection = null;
     pbrAssets.dispose();
     this.renderer.dispose();
+  }
+
+  private ensurePlanarReflection(): PlanarReflection {
+    if (!this.planarReflection) {
+      this.planarReflection = new PlanarReflection();
+      const dpr = this.renderer.getPixelRatio();
+      this.planarReflection.setSize(window.innerWidth, window.innerHeight, dpr);
+    }
+    return this.planarReflection;
+  }
+
+  private updatePlanarReflection(): void {
+    const water = this.env?.waterMesh;
+    const waterMat = water && !Array.isArray(water.material) ? water.material : null;
+    const site = this.currentContract?.site ?? this.litContract?.site;
+    const planeY = water && site ? planarWaterPlaneY(site, water) : null;
+    const enabled =
+      this.graphicsQuality === 'high' &&
+      !!water &&
+      planeY !== null &&
+      waterMat instanceof THREE.ShaderMaterial;
+
+    if (!enabled || !water || !waterMat || planeY === null) {
+      if (waterMat) bindPlanarReflection(waterMat, null);
+      return;
+    }
+
+    const reflection = this.ensurePlanarReflection();
+    reflection.setPlaneY(planeY);
+    reflection.render(this.renderer, this.scene, this.camera, water);
+    bindPlanarReflection(waterMat, reflection);
   }
 }

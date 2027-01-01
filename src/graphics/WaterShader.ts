@@ -212,6 +212,10 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
     uIsOcean: { value: isOcean ? 1.0 : 0.0 },
     uIsStream: { value: isCreek ? 1.0 : 0.0 },
     uSunGlintStrength: { value: sunGlintStrength },
+    uHasPlanarReflection: { value: 0 },
+    uPlanarReflection: { value: null },
+    uTextureMatrix: { value: new THREE.Matrix4() },
+    uPlanarDistort: { value: isCreek ? 0.038 : isPond ? 0.028 : 0.0 },
   };
 
   const material = new THREE.ShaderMaterial({
@@ -278,6 +282,10 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
       uniform float uIsOcean;
       uniform float uIsStream;
       uniform float uSunGlintStrength;
+      uniform float uHasPlanarReflection;
+      uniform sampler2D uPlanarReflection;
+      uniform mat4 uTextureMatrix;
+      uniform float uPlanarDistort;
 
       varying vec3 vWorldPos;
       varying vec2 vStreamUv;
@@ -391,6 +399,20 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
         float skyT = clamp(R.y * 0.8 + 0.18, 0.0, 1.0);
         vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, skyT > 1e-4 ? pow(skyT, 0.65) : 0.0);
         skyRefl *= mix(0.54, 0.92, uIsOcean);
+        float maxFresnel = mix(0.36, 0.66, uIsOcean);
+        if (uHasPlanarReflection > 0.5 && uIsOcean < 0.5) {
+          vec4 projected = uTextureMatrix * vec4(vWorldPos, 1.0);
+          vec2 reflUv = projected.xy / max(projected.w, 1e-4);
+          reflUv += N.xz * uPlanarDistort;
+          if (reflUv.x > 0.001 && reflUv.x < 0.999 && reflUv.y > 0.001 && reflUv.y < 0.999) {
+            vec3 planar = texture2D(uPlanarReflection, reflUv).rgb;
+            skyRefl = mix(skyRefl, planar, 0.90);
+          }
+          // Planar creek and pond reflections need a higher ceiling so bank trees
+          // read, while absorption, caustics, and the shallow bed still carry the body.
+          fresnel = 0.14 + 0.62 * (fresBase > 1e-4 ? pow(fresBase, 2.6) : 0.0);
+          maxFresnel = 0.58;
+        }
 
         // Crisp sun specular glitter (attenuated under canopy / overcast skies so ponds never blow out)
         vec3 hSum = L + V;
@@ -423,7 +445,6 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
         }
         vec3 foamColor = mix(uSkyHorizon, vec3(0.95, 0.97, 0.98), 0.65);
 
-        float maxFresnel = mix(0.36, 0.66, uIsOcean);
         vec3 color = mix(underwater, skyRefl, clamp(fresnel, 0.05, maxFresnel)) + sunGlint;
         color = mix(color, foamColor, clamp((crestFoam + bankEdgeFoam) * 0.60, 0.0, 0.65));
 
