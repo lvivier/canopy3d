@@ -148,17 +148,16 @@ export class HighAmbientOcclusionPass extends Pass {
       return;
     }
 
-    this.copyMaterial.uniforms.tDiffuse.value = readBuffer.texture;
-    this.blit(renderer, this.copyMaterial, this.aoBeauty);
-
+    // Depth for n8ao comes from a skip-hidden scene render. Beauty stays the
+    // original composer color so water, fog, and overlays remain in the frame.
     const hidden = hideSkipScreenFx(this.scene);
     const prevAutoClear = renderer.autoClear;
     const prevShadows = renderer.shadowMap.autoUpdate;
-    renderer.autoClear = false;
+    renderer.autoClear = true;
     renderer.shadowMap.autoUpdate = false;
     try {
       renderer.setRenderTarget(this.aoBeauty);
-      renderer.clearDepth();
+      renderer.clear();
       renderer.render(this.scene, this.camera);
     } finally {
       restoreSkipScreenFx(hidden);
@@ -170,7 +169,7 @@ export class HighAmbientOcclusionPass extends Pass {
     this.n8ao.renderToScreen = false;
     this.n8ao.render(renderer, this.aoTarget, readBuffer);
 
-    this.compositeMaterial.uniforms.tBeauty.value = this.aoBeauty.texture;
+    this.compositeMaterial.uniforms.tBeauty.value = readBuffer.texture;
     this.compositeMaterial.uniforms.tAo.value = this.aoTarget.texture;
     this.compositeMaterial.uniforms.tSceneDepth.value = sceneDepth;
     this.compositeMaterial.uniforms.tAoDepth.value = this.aoBeauty.depthTexture;
