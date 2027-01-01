@@ -41,14 +41,18 @@ async function fetchJson(url) {
   return res.json();
 }
 
+const FORCE_REFRESH = process.argv.includes('--refresh');
+
 async function downloadFile(url, dest) {
-  try {
-    const st = await fs.stat(dest);
-    if (st.size > 1024) {
-      return { skipped: true, size: st.size };
+  if (!FORCE_REFRESH) {
+    try {
+      const st = await fs.stat(dest);
+      if (st.size > 1024) {
+        return { skipped: true, size: st.size };
+      }
+    } catch {
+      // not present yet
     }
-  } catch {
-    // not present yet
   }
   const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
   if (!res.ok) throw new Error(`HTTP ${res.status} downloading ${url}`);

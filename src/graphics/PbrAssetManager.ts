@@ -1,6 +1,22 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { GraphicsQuality, SiteId, SpeciesId, WeatherId } from '../types';
+import { authorToksvigMips, copyAuthoredMips } from './ToksvigMips';
+
+/** Poly Haven scans that ship split High 2K and Standard lighter normal/ARM maps. */
+const SCANNED_PBR_IDS = new Set<PbrTextureId>([
+  'pine_bark',
+  'japanese_cedar_bark',
+  'tree_bark_03',
+  'bark_willow',
+  'bark_brown_01',
+  'leaves_forest_ground',
+  'grass_path_3',
+  'brown_mud_leaves_01',
+  'mossy_rock',
+  'wood_planks',
+  'gravel_road',
+]);
 
 export type PbrTextureId =
   | 'pine_bark'
@@ -655,6 +671,43 @@ class PbrAssetManager {
     }
   }
 
+  private notifyTextureLoaded(key: string, tex: THREE.Texture): void {
+    this.texLoaded.add(key);
+    tex.needsUpdate = true;
+    const listeners = this.texListeners.get(key);
+    if (listeners) {
+      for (const fn of listeners) fn();
+      this.texListeners.delete(key);
+    }
+  }
+
+  private whenTextureLoaded(entry: { tex: THREE.Texture; key: string }, fn: () => void): void {
+    if (this.texLoaded.has(entry.key)) {
+      fn();
+      return;
+    }
+    const arr = this.texListeners.get(entry.key) ?? [];
+    arr.push(fn);
+    this.texListeners.set(entry.key, arr);
+  }
+
+  private maybeAuthorHighMips(
+    quality: GraphicsQuality,
+    nor: { tex: THREE.Texture; key: string },
+    arm: { tex: THREE.Texture; key: string }
+  ): void {
+    if (quality !== 'high') return;
+    const tryAuthor = () => {
+      if (!this.texLoaded.has(nor.key) || !this.texLoaded.has(arm.key)) return;
+      if (nor.tex.userData.toksvigMips === true) return;
+      if (!authorToksvigMips(nor.tex, arm.tex)) return;
+      nor.tex.userData.toksvigMips = true;
+      arm.tex.userData.toksvigMips = true;
+    };
+    this.whenTextureLoaded(nor, tryAuthor);
+    this.whenTextureLoaded(arm, tryAuthor);
+  }
+
   private loadTexture(
     relPath: string,
     opts: { srgb?: boolean; wrapS?: THREE.Wrapping; wrapT?: THREE.Wrapping } = {}
@@ -664,13 +717,7 @@ class PbrAssetManager {
     if (cached) return { tex: cached, key };
 
     const tex = this.loader.load(assetUrl(relPath), () => {
-      this.texLoaded.add(key);
-      tex.needsUpdate = true;
-      const listeners = this.texListeners.get(key);
-      if (listeners) {
-        for (const fn of listeners) fn();
-        this.texListeners.delete(key);
-      }
+      this.notifyTextureLoaded(key, tex);
     });
     tex.wrapS = opts.wrapS ?? THREE.RepeatWrapping;
     tex.wrapT = opts.wrapT ?? THREE.RepeatWrapping;
@@ -685,7 +732,8 @@ class PbrAssetManager {
 
   /**
    * Returns a PBR texture set (diffuse, OpenGL normal, ARM) for the given asset ID.
-   * On 'standard' quality, loads the lightweight 1K diffuse; on 'high', loads the 2K diffuse.
+   * High loads 2K scanned maps; Standard keeps the lighter diffuse and, for scans,
+   * the smaller normal/ARM maps. Generated 1K species stay on their source-sized maps.
    * Each caller that needs custom repeat/offset gets a lightweight Texture clone sharing the same GPU image.
    */
   public getPbrSet(
@@ -693,16 +741,24 @@ class PbrAssetManager {
     quality: GraphicsQuality,
     opts: { wrapS?: THREE.Wrapping; wrapT?: THREE.Wrapping; repeatX?: number; repeatY?: number } = {}
   ): PbrMaterialMaps {
+    const scanned = SCANNED_PBR_IDS.has(id);
     const diffPath =
       quality === 'high'
         ? `assets/textures/${id}/diff.webp`
         : `assets/textures/${id}/diff_1k.webp`;
-    const norPath = `assets/textures/${id}/nor.webp`;
-    const armPath = `assets/textures/${id}/arm.webp`;
+    const norPath =
+      quality === 'standard' && scanned
+        ? `assets/textures/${id}/nor_1k.webp`
+        : `assets/textures/${id}/nor.webp`;
+    const armPath =
+      quality === 'standard' && scanned
+        ? `assets/textures/${id}/arm_1k.webp`
+        : `assets/textures/${id}/arm.webp`;
 
     const baseDiff = this.loadTexture(diffPath, { srgb: true, wrapS: opts.wrapS, wrapT: opts.wrapT });
     const baseNor = this.loadTexture(norPath, { srgb: false, wrapS: opts.wrapS, wrapT: opts.wrapT });
     const baseArm = this.loadTexture(armPath, { srgb: false, wrapS: opts.wrapS, wrapT: opts.wrapT });
+    this.maybeAuthorHighMips(quality, baseNor, baseArm);
 
     const rx = opts.repeatX ?? 1;
     const ry = opts.repeatY ?? 1;
@@ -717,15 +773,15 @@ class PbrAssetManager {
       c.wrapS = opts.wrapS ?? THREE.RepeatWrapping;
       c.wrapT = opts.wrapT ?? THREE.RepeatWrapping;
       c.anisotropy = this.maxAnisotropy;
-      if (this.texLoaded.has(entry.key)) {
+      const syncClone = () => {
+        c.source = entry.tex.source;
+        copyAuthoredMips(entry.tex, c);
         c.needsUpdate = true;
+      };
+      if (this.texLoaded.has(entry.key)) {
+        syncClone();
       } else {
-        const arr = this.texListeners.get(entry.key) ?? [];
-        arr.push(() => {
-          c.source = entry.tex.source;
-          c.needsUpdate = true;
-        });
-        this.texListeners.set(entry.key, arr);
+        this.whenTextureLoaded(entry, syncClone);
       }
       return c;
     };
