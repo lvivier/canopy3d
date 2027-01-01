@@ -19,6 +19,12 @@ import {
   createTreeBotanicalContext,
   isSharedSprigDepthMaterial,
 } from './FoliageCardBuilder';
+import {
+  createImpostorGeometry,
+  createImpostorMaterial,
+  createImpostorShadowProxy,
+  SHADOW_PROXY_LAYER,
+} from './OctahedralImpostor';
 
 export interface SceneOccluder {
   rootGroup: THREE.Object3D;
@@ -4264,6 +4270,9 @@ export function buildEnvironment(
   // shadow map across every alpha-tested bough is mostly fogged-out work.
 
   const bgTreeMeta: Array<{ x: number; y: number; z: number; rMax: number; yMax: number; fade: number }> = [];
+  const bgMatrices: THREE.Matrix4[] = [];
+  const hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+  const IMPOSTOR_SWAP_M = 36;
 
   const col = new THREE.Color();
   let tPlaced = 0;
@@ -4305,6 +4314,7 @@ export function buildEnvironment(
 
     bgTrunks.setMatrixAt(tPlaced, dummy.matrix);
     bgFolCards.setMatrixAt(tPlaced, dummy.matrix);
+    bgMatrices.push(dummy.matrix.clone());
 
     bgTreeMeta.push({
       x: tx,
@@ -4349,7 +4359,50 @@ export function buildEnvironment(
   bgFolCards.instanceMatrix.needsUpdate = true;
   if (bgFolCards.instanceColor) bgFolCards.instanceColor.needsUpdate = true;
 
-  group.add(bgTrunks, bgFolCards);
+  if (quality === 'high') {
+    const impostorSpecies = isSocotra ? 'dragon_tree' : 'conifer';
+    const impostorGeo = createImpostorGeometry(impostorSpecies);
+    impostorGeo.setAttribute('aFade', bgFadeAttr);
+    const impostors = new THREE.InstancedMesh(impostorGeo, createImpostorMaterial(impostorSpecies), tPlaced);
+    const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    const proxies = new THREE.InstancedMesh(createImpostorShadowProxy(impostorSpecies), proxyMat, tPlaced);
+    proxies.castShadow = true;
+    proxies.layers.set(SHADOW_PROXY_LAYER);
+    const matrix = new THREE.Matrix4();
+    const color = new THREE.Color();
+    for (let i = 0; i < tPlaced; i++) {
+      bgFolCards.getMatrixAt(i, matrix);
+      impostors.setMatrixAt(i, matrix);
+      proxies.setMatrixAt(i, matrix);
+      if (bgFolCards.instanceColor) {
+        bgFolCards.getColorAt(i, color);
+        impostors.setColorAt(i, color);
+      }
+    }
+    impostors.instanceMatrix.needsUpdate = true;
+    proxies.instanceMatrix.needsUpdate = true;
+    if (impostors.instanceColor) impostors.instanceColor.needsUpdate = true;
+    impostors.castShadow = false;
+    impostors.receiveShadow = false;
+    impostors.frustumCulled = false;
+    bgTrunks.castShadow = false;
+    bgFolCards.castShadow = false;
+    bgTrunks.frustumCulled = false;
+    bgFolCards.frustumCulled = false;
+    group.add(bgTrunks, bgFolCards, impostors, proxies);
+    group.userData.backdropImpostors = impostors;
+    group.userData.backdropCards = bgFolCards;
+    group.userData.backdropTrunks = bgTrunks;
+    group.userData.backdropProxies = proxies;
+    for (let i = 0; i < tPlaced; i++) {
+      impostors.setMatrixAt(i, hiddenMatrix);
+      proxies.setMatrixAt(i, hiddenMatrix);
+    }
+    impostors.instanceMatrix.needsUpdate = true;
+    proxies.instanceMatrix.needsUpdate = true;
+  } else {
+    group.add(bgTrunks, bgFolCards);
+  }
 
   const updateBackgroundOcclusion = (cameraPos: THREE.Vector3, targetPos: THREE.Vector3, dt: number): void => {
     const dx = targetPos.x - cameraPos.x;
@@ -4359,6 +4412,7 @@ export function buildEnvironment(
     const invHorizLenSq = horizLenSq > 0.001 ? 1 / horizLenSq : 0;
     const lerpRate = Math.min(1, 9.5 * dt);
     let dirty = false;
+    let swapped = false;
 
     for (let i = 0; i < bgTreeMeta.length; i++) {
       const m = bgTreeMeta[i];
@@ -4404,10 +4458,32 @@ export function buildEnvironment(
         bgFadeArray[i] = targetFade;
         dirty = true;
       }
+
+      const impostors = group.userData.backdropImpostors as THREE.InstancedMesh | undefined;
+      if (impostors) {
+        const cards = group.userData.backdropCards as THREE.InstancedMesh;
+        const trunks = group.userData.backdropTrunks as THREE.InstancedMesh;
+        const proxies = group.userData.backdropProxies as THREE.InstancedMesh;
+        const useImpostor = camHorizDist > IMPOSTOR_SWAP_M;
+        const live = bgMatrices[i];
+        trunks.setMatrixAt(i, useImpostor ? hiddenMatrix : live);
+        cards.setMatrixAt(i, useImpostor ? hiddenMatrix : live);
+        impostors.setMatrixAt(i, useImpostor ? live : hiddenMatrix);
+        proxies.setMatrixAt(i, useImpostor ? live : hiddenMatrix);
+        swapped = true;
+      }
     }
 
     if (dirty) {
       bgFadeAttr.needsUpdate = true;
+    }
+    if (swapped) {
+      bgTrunks.instanceMatrix.needsUpdate = true;
+      bgFolCards.instanceMatrix.needsUpdate = true;
+      const impostors = group.userData.backdropImpostors as THREE.InstancedMesh | undefined;
+      const proxies = group.userData.backdropProxies as THREE.InstancedMesh | undefined;
+      if (impostors) impostors.instanceMatrix.needsUpdate = true;
+      if (proxies) proxies.instanceMatrix.needsUpdate = true;
     }
   };
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CSMFrustum } from 'three/addons/csm/CSMFrustum.js';
+import { SHADOW_PROXY_LAYER } from './OctahedralImpostor';
 
 /** Leaf cards live on this layer so only the near cascade records their dapple. */
 export const LEAF_SHADOW_LAYER = 2;
@@ -82,9 +83,11 @@ export class CascadedShadowSystem {
       if (i === 0) {
         light.shadow.camera.layers.enable(0);
         light.shadow.camera.layers.enable(LEAF_SHADOW_LAYER);
+        light.shadow.camera.layers.enable(SHADOW_PROXY_LAYER);
       } else {
         light.shadow.camera.layers.set(0);
         light.shadow.camera.layers.enable(FAR_CASCADE_DUMMY_LAYER);
+        light.shadow.camera.layers.enable(SHADOW_PROXY_LAYER);
       }
       parent.add(light);
       parent.add(light.target);
