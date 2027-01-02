@@ -164,7 +164,7 @@ export function applyTerrainDetailShader(
 
 /**
  * Adds organic moss patina (coastal sites) + rain-slick wetness modulation to tree bark materials.
- * Can optionally include Humboldt notch + back-cut local-space discard shader on butt-log segments[0]
+ * Can optionally include Humboldt notch + back-cut local-space discard shader on the planted stump collar and butt-log segments[0]
  * so both effects coexist cleanly inside a single onBeforeCompile hook!
  */
 export function applyBarkSurfaceShader(

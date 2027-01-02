@@ -318,6 +318,8 @@ export interface TreeRuntime {
   speciesSpec: SpeciesSpec;
   rootGroup: THREE.Group;
   stumpGroup: THREE.Group;
+  /** Planted collar from the old stump line up through the face notch and back cut. */
+  stumpCollarMesh: THREE.Mesh;
   trunkPivot: THREE.Group; // rotates during felling!
   trunkMesh: THREE.Mesh;
   segments: LogSegmentData[];
@@ -354,6 +356,10 @@ export interface TreeRuntime {
     bottomFace: THREE.Mesh;
     hingeWall: THREE.Mesh;
   };
+  /** Matching back-cut face that stays on the falling stem butt. */
+  buttCutFace: THREE.Mesh;
+  /** Fall angle recorded when the stem first came to rest, used so buck settle cannot stand it up. */
+  landedFallAngle: number;
   wedgeMeshes: THREE.Mesh[];
   branches: BranchData[];
   buckRings: BuckRingData[];

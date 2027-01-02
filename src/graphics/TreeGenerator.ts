@@ -967,6 +967,9 @@ export function buildTreeRuntime(
     : spec.height < 11
       ? Math.max(0.58, spec.height * 0.075)
       : Math.min(1.15, Math.max(0.85, spec.height * 0.055));
+  // Face-notch ceiling in trunkPivot local Y. The planted stump continues up through this cut.
+  const cutTopY = Math.min(0.84, Math.max(0.56, baseRadius * 1.18));
+  const hingeLocalY = cutTopY + 0.07;
 
   const upperHeightEst = isSmokeTree
     ? Math.max(2.6, (spec.height - cutHeight) * 0.42)
@@ -1131,15 +1134,6 @@ export function buildTreeRuntime(
   stumpMesh.userData = { treeId: spec.id, part: 'stump' };
   stumpGroup.add(stumpMesh);
 
-  // Stump top end-grain cap (seamless flush CircleGeometry — zero Z-fighting!)
-  const stumpCapGeo = new THREE.CircleGeometry(baseRadius * 0.95, quality === 'high' ? 36 : 24);
-  stumpCapGeo.rotateX(-Math.PI / 2);
-  ensureAoUv(stumpCapGeo);
-  const stumpCap = new THREE.Mesh(stumpCapGeo, endGrainMat);
-  stumpCap.position.y = cutHeight;
-  stumpCap.receiveShadow = true;
-  stumpGroup.add(stumpCap);
-
   rootGroup.add(stumpGroup);
 
   // 2. Trunk Pivot (starts at cutHeight; hinges around XZ axis during felling!)
@@ -1303,7 +1297,42 @@ export function buildTreeRuntime(
     buckCutDistances.push(d);
   }
 
-  const cutBounds = [0, ...buckCutDistances, ...standingLocalYsAsc, upperHeight];
+  // Collar wood from local Y=0 to the back cut stays on the stump. The falling stem begins at the hinge.
+  const hingeCollarGroup = new THREE.Group();
+  hingeCollarGroup.position.y = cutHeight;
+  stumpGroup.add(hingeCollarGroup);
+
+  const collarLen = Math.max(0.2, hingeLocalY);
+  const collarMidY = collarLen * 0.5;
+  const collarMidCenter = getTrunkCenterAt(collarMidY);
+  const collarR0 = getTrunkRadiusAt(0);
+  const collarR1 = getTrunkRadiusAt(hingeLocalY);
+  const collarRadial = quality === 'high' ? 36 : 24;
+  const collarGeo = new THREE.CylinderGeometry(collarR1, collarR0, collarLen, collarRadial, 6, true);
+  const collarPos = collarGeo.attributes.position;
+  const collarUv = collarGeo.attributes.uv;
+  for (let vIdx = 0; vIdx < collarPos.count; vIdx++) {
+    const vx = collarPos.getX(vIdx);
+    const vy = collarPos.getY(vIdx);
+    const vz = collarPos.getZ(vIdx);
+    const globalY = collarMidY + vy;
+    const c = getTrunkCenterAt(globalY);
+    collarPos.setXYZ(vIdx, vx + (c.x - collarMidCenter.x), vy, vz + (c.z - collarMidCenter.z));
+    collarUv.setY(vIdx, (cutHeight + globalY) / Math.max(0.001, cutHeight + upperHeight));
+  }
+  collarGeo.computeVertexNormals();
+  ensureAoUv(collarGeo);
+  const collarGroup = new THREE.Group();
+  collarGroup.position.copy(collarMidCenter);
+  const collarBarkMat = barkMat.clone();
+  const stumpCollarMesh = new THREE.Mesh(collarGeo, collarBarkMat);
+  stumpCollarMesh.castShadow = true;
+  stumpCollarMesh.receiveShadow = true;
+  stumpCollarMesh.userData = { treeId: spec.id, part: 'stump' };
+  collarGroup.add(stumpCollarMesh);
+  hingeCollarGroup.add(collarGroup);
+
+  const cutBounds = [hingeLocalY, ...buckCutDistances, ...standingLocalYsAsc, upperHeight];
   const segments: LogSegmentData[] = [];
 
   for (let sIdx = 0; sIdx < cutBounds.length - 1; sIdx++) {
@@ -1467,7 +1496,8 @@ export function buildTreeRuntime(
     ensureAoUv(bottomCapGeo);
     const bottomCap = new THREE.Mesh(bottomCapGeo, endGrainMat);
     bottomCap.position.set(startCenter.x - midCenter.x, yStart - midCenter.y, startCenter.z - midCenter.z);
-    bottomCap.visible = sIdx === 0;
+    // The butt face stays closed until the hinge releases; the old flat cutHeight cap is gone.
+    bottomCap.visible = false;
     segGroup.add(bottomCap);
 
     // Top end-grain cross-section cap (revealed when this segment's upper bucking cut is sliced!)
@@ -1502,14 +1532,14 @@ export function buildTreeRuntime(
     return segments[segments.length - 1];
   };
 
-  // Exact local trunk metrics for the Humboldt face notch & back cut (kept cleanly above stumpCap at y=0!)
-  const cutTopY = Math.min(0.84, Math.max(0.56, baseRadius * 1.18));
+  // Face notch, holding wood, and back cut live on the planted collar at the hinge.
   const cutCenter3 = getTrunkCenterAt(cutTopY);
   const cutCenterXZ = new THREE.Vector2(cutCenter3.x, cutCenter3.z);
   const cutRadius = getTrunkRadiusAt(cutTopY);
   const cutRadiusSlope = (trunkTopRadius - baseRadius * 0.95) / Math.max(1, upperHeight);
 
-  // Local-space shader uniforms punch exact Humboldt notch & back-cut kerf in segments[0] bark
+  // Local-space shader uniforms punch the Humboldt notch into the planted collar
+  // and the back-cut kerf into both the collar and the falling butt log.
   const cutShaderUniforms: TreeRuntime['cutShaderUniforms'] = {
     uSeg0Pos: { value: segments[0].group.position.clone() },
     uCutCenterXZ: { value: cutCenterXZ.clone() },
@@ -1523,23 +1553,28 @@ export function buildTreeRuntime(
     uBackHalfH: { value: 0.03 },
     uBackTipX: { value: -cutRadius },
   };
-  if (quality === 'high' || isArbutus) {
-    applyBarkSurfaceShader(
-      segments[0].barkMesh.material as THREE.MeshStandardMaterial,
-      {
+  const collarCutUniforms: TreeRuntime['cutShaderUniforms'] = {
+    ...cutShaderUniforms,
+    uSeg0Pos: { value: collarGroup.position.clone() },
+  };
+  const applyCutShader = (
+    mat: THREE.MeshStandardMaterial,
+    uniforms: TreeRuntime['cutShaderUniforms']
+  ): void => {
+    if (quality === 'high' || isArbutus) {
+      applyBarkSurfaceShader(mat, {
         site,
         weather,
         mossAffinity: barkProfile.mossAffinity,
         arbutusMode: isArbutus,
-        cutUniforms: cutShaderUniforms,
-      }
-    );
-  } else {
-    applyTrunkCutDiscardShader(
-      segments[0].barkMesh.material as THREE.MeshStandardMaterial,
-      cutShaderUniforms
-    );
-  }
+        cutUniforms: uniforms,
+      });
+    } else {
+      applyTrunkCutDiscardShader(mat, uniforms);
+    }
+  };
+  applyCutShader(segments[0].barkMesh.material as THREE.MeshStandardMaterial, cutShaderUniforms);
+  applyCutShader(collarBarkMat, collarCutUniforms);
 
   // 3. Humboldt Face Notch (2 clean cylindrical-segment wood faces: flat horizontal ceiling + 47° sloped floor)
   const notchCutoutGroup = new THREE.Group();
@@ -1574,7 +1609,7 @@ export function buildTreeRuntime(
   notchCeiling.frustumCulled = false;
   notchFloor.frustumCulled = false;
   notchCutoutGroup.add(notchCeiling, notchFloor);
-  trunkPivot.add(notchCutoutGroup);
+  hingeCollarGroup.add(notchCutoutGroup);
 
   // 4. Back Cut Kerf (clean horizontal slot slightly above the Humboldt ceiling)
   const backCutGroup = new THREE.Group();
@@ -1591,8 +1626,15 @@ export function buildTreeRuntime(
   for (const m of [backTopFace, backBottomFace, backHingeWall]) {
     m.frustumCulled = false;
   }
-  backCutGroup.add(backTopFace, backBottomFace, backHingeWall);
-  trunkPivot.add(backCutGroup);
+  backCutGroup.add(backBottomFace, backHingeWall);
+  hingeCollarGroup.add(backCutGroup);
+
+  const buttCutGroup = new THREE.Group();
+  buttCutGroup.position.set(cutCenterXZ.x, 0, cutCenterXZ.y);
+  buttCutGroup.visible = false;
+  buttCutGroup.add(backTopFace);
+  trunkPivot.add(buttCutGroup);
+  trunkPivot.userData.buttCutGroup = buttCutGroup;
 
   // 5. Felling Wedges (3 tapered high-vis forestry orange wedges driven into the back cut!)
   const wedgeMeshes: THREE.Mesh[] = [];
@@ -2438,9 +2480,13 @@ export function buildTreeRuntime(
     colliderMesh.userData = { treeId: spec.id, branchId, part: 'branch' };
     branchGroup.add(colliderMesh);
 
-    const parentSeg = findSegmentForY(attachY);
-    branchGroup.position.sub(parentSeg.group.position);
-    parentSeg.group.add(branchGroup);
+    if (attachY < hingeLocalY) {
+      hingeCollarGroup.add(branchGroup);
+    } else {
+      const parentSeg = findSegmentForY(attachY);
+      branchGroup.position.sub(parentSeg.group.position);
+      parentSeg.group.add(branchGroup);
+    }
 
     branches.push({
       id: branchId,
@@ -4028,6 +4074,7 @@ export function buildTreeRuntime(
     speciesSpec,
     rootGroup,
     stumpGroup,
+    stumpCollarMesh,
     trunkPivot,
     trunkMesh,
     segments,
@@ -4047,6 +4094,8 @@ export function buildTreeRuntime(
       bottomFace: backBottomFace,
       hingeWall: backHingeWall,
     },
+    buttCutFace: backTopFace,
+    landedFallAngle: Math.PI / 2 - 0.02,
     wedgeMeshes,
     branches,
     buckRings,
@@ -4376,7 +4425,7 @@ export function syncTrunkCutVisuals(tree: TreeRuntime): void {
   const hinge = measureHoldingHinge(tree);
   const xHinge = hinge.xHinge;
   const depth = r - xHinge;
-  // Keep bottom of Humboldt mouth safely above stumpCap (y=0) even at max overcut
+  // Keep the Humboldt mouth inside the planted collar, above the old stump line.
   const maxOpenH = Math.max(0.16, yTop - 0.06);
   const slope = Math.min(1.08, maxOpenH / Math.max(0.05, depth));
 
@@ -4419,6 +4468,13 @@ export function syncTrunkCutVisuals(tree: TreeRuntime): void {
   tree.backCutGroup.position.set(tree.cutCenterXZ.x, 0, tree.cutCenterXZ.y);
   tree.backCutGroup.rotation.set(0, rotY, 0);
   tree.backCutGroup.scale.set(1, 1, 1);
+  const buttCutGroup = tree.trunkPivot.userData.buttCutGroup as THREE.Group | undefined;
+  if (buttCutGroup) {
+    buttCutGroup.position.set(tree.cutCenterXZ.x, 0, tree.cutCenterXZ.y);
+    buttCutGroup.rotation.set(0, rotY, 0);
+    buttCutGroup.scale.set(1, 1, 1);
+    buttCutGroup.visible = showBack;
+  }
 
   u.uBackEnabled.value = showBack ? 1 : 0;
   u.uBackCenterY.value = yBack;
