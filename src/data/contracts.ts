@@ -529,11 +529,11 @@ export const CAREER_CHAPTERS: readonly CareerChapter[] = [
     id: 'wind-country',
     title: 'Wind Country',
     jobIds: [
-      'c15-kootenay-aframe',
       'c5-timber-ridge',
-      'c6-bluff-sitka',
+      'c15-kootenay-aframe',
       'c16-larch-aspen-cabin',
       'c19-nootka-bluff',
+      'c6-bluff-sitka',
     ],
   },
   {
@@ -591,13 +591,20 @@ export function getCareerChapterJobs(chapter: CareerChapter): ContractSpec[] {
     .filter((job): job is ContractSpec => job !== undefined);
 }
 
-/** Level-up jobs stay tied to these ids so existing saves keep the same unlocks. */
+/**
+ * Level-up jobs sit at the chapter that introduces each Arborist Level.
+ * Completing the old Level 5 finale still raises a save that already beat it.
+ */
 export const LEVEL_GATE_CONTRACT_IDS: Record<number, string> = {
   1: 'c2-creek-alder',
   2: 'c3-cedar-over-shed',
   3: 'c5-timber-ridge',
   4: 'c6-bluff-sitka',
-  5: 'c8-cascadia-master',
+  5: 'c18-sequoia-monarchs',
+};
+
+const LEGACY_LEVEL_GATE_IDS: Record<number, readonly string[]> = {
+  5: ['c8-cascadia-master'],
 };
 
 export type CampaignCompletionMap = Record<string, { stars: number; score: number; earnings: number }>;
@@ -610,6 +617,9 @@ export function derivePlayerLevel(
   for (let d = 1; d <= 5; d++) {
     const gateId = LEVEL_GATE_CONTRACT_IDS[d];
     if (gateId && completed[gateId]) derived = Math.max(derived, d);
+    for (const legacyId of LEGACY_LEVEL_GATE_IDS[d] ?? []) {
+      if (completed[legacyId]) derived = Math.max(derived, d);
+    }
   }
   if (savedLevel !== undefined) return Math.max(derived, savedLevel, 1);
   return Math.max(derived, 1);
