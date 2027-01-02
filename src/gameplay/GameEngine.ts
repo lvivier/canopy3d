@@ -4011,7 +4011,9 @@ export class GameEngine {
         return t.prunedTargetCount >= t.spec.hazardBranches;
       }
       if (t.spec.requireBucking) return t.stage === 'bucked';
-      return t.stage === 'fallen' || t.stage === 'bucked';
+      // Outcome is scored at impact, while the stem is still bouncing in 'falling'.
+      // A no-buck fell is done once that evaluation marks the tree complete.
+      return t.completed || t.stage === 'fallen' || t.stage === 'bucked';
     });
 
     if (allDone) {
@@ -5117,6 +5119,7 @@ export class GameEngine {
           this.applyTreeFallTransform(tree);
           this.restTrunkOnGround(tree);
           this.breakGroundClippedBoughs(tree);
+          this.checkContractCompletion();
         }
         continue;
       }
