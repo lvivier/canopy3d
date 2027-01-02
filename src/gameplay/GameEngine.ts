@@ -28,6 +28,8 @@ import {
   LEVEL_GATE_CONTRACT_IDS,
   mergeEncounterLists,
   createQuickFellContract,
+  OPENING_CAREER_JOB_ID,
+  CREEK_ALDER_ARRIVAL_LINE,
 } from '../data/contracts';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { createLazyAudio } from '../audio/lazyAudio';
@@ -1066,7 +1068,11 @@ export class GameEngine {
 
     if (!this.silentContractStart) {
       this.showToast(
-        contract.isQuickFell ? `Quick Fell: ${contract.subtitle}` : `Job Started: ${contract.title}`,
+        this.isCreekAlderOpening(contract)
+          ? CREEK_ALDER_ARRIVAL_LINE
+          : contract.isQuickFell
+            ? `Quick Fell: ${contract.subtitle}`
+            : `Job Started: ${contract.title}`,
         'info'
       );
     }
@@ -1225,6 +1231,8 @@ export class GameEngine {
     if (this.skipContractIntro) {
       this.skipContractIntro = false;
       this.focusCameraForCurrentState(true);
+    } else if (this.currentContract && this.isCreekAlderOpening(this.currentContract)) {
+      this.playCreekAlderArrival();
     } else {
       this.playContractIntro();
     }
@@ -2607,21 +2615,70 @@ export class GameEngine {
     this.playPendingCutAdmire();
   }
 
-  private playContractIntro(): void {
-    const firstTree = this.trees[0];
-    if (!firstTree) return;
+  private isCreekAlderOpening(contract: ContractSpec): boolean {
+    return !contract.isQuickFell && contract.id === OPENING_CAREER_JOB_ID;
+  }
 
+  private contractIntroEndPose(firstTree: TreeRuntime): CameraKeyframe {
     const rawEnd = this.computeFocusPoseForTree(firstTree, this.activeTool);
     const endAzimuth =
       rawEnd?.azimuth ??
       firstTree.spec.hazardBranchAngle ??
       (firstTree.spec.dropZone ? firstTree.spec.dropZone.angle + Math.PI * 0.72 : 0.72);
-    const endPose: CameraKeyframe = {
+    return {
       target: rawEnd?.target ?? new THREE.Vector3(firstTree.spec.x, firstTree.currentHeight * 0.44, firstTree.spec.z),
       distance: rawEnd?.distance ?? Math.max(19.5, firstTree.currentHeight * 1.24),
       polar: rawEnd?.polar ?? 1.16,
       azimuth: endAzimuth,
     };
+  }
+
+  /**
+   * Opening arrival for Creekside Alder Felling: a short look over the creek
+   * and the meadow landing, then the work camera. Click still skips to the cut.
+   */
+  private playCreekAlderArrival(): void {
+    const firstTree = this.trees[0];
+    if (!firstTree) return;
+
+    const endPose = this.contractIntroEndPose(firstTree);
+    const creekX = 3.2;
+    const creekZ = getMistyCreekCenterZ(creekX);
+    const meadow = firstTree.spec.dropZone;
+    const fence = this.currentContract?.hazards.find((hazard) => hazard.type === 'fence');
+
+    const keyframes: CameraKeyframe[] = [
+      {
+        // Far bank, looking back across the water at the alder and the near meadow.
+        target: new THREE.Vector3(creekX, 1.55, creekZ - 1.6),
+        distance: 26,
+        polar: 1.14,
+        azimuth: 1.62,
+      },
+      {
+        // Drift onto the meadow landing, with the pasture fence still in the look.
+        target: new THREE.Vector3(
+          meadow ? meadow.x * 0.42 + (fence?.x ?? -6) * 0.12 : 4.2,
+          2.35,
+          meadow ? meadow.z * 0.55 + 2.4 : 4.0
+        ),
+        distance: 24,
+        polar: 1.05,
+        azimuth: 1.22,
+      },
+      endPose,
+    ];
+
+    this.cameraCtrl.playIntro(keyframes, 3.3, () => {
+      this.emitHUD();
+    });
+  }
+
+  private playContractIntro(): void {
+    const firstTree = this.trees[0];
+    if (!firstTree) return;
+
+    const endPose = this.contractIntroEndPose(firstTree);
 
     // Compute work-site overview center across all contract trees & nearby landmarks
     const treeCentroid = new THREE.Vector3();
@@ -6430,7 +6487,9 @@ export class GameEngine {
 
     if (tree && contract) {
       if (this.cameraCtrl.isIntroPlaying()) {
-        promptText = `Site Survey · ${contract.title}`;
+        promptText = this.isCreekAlderOpening(contract)
+          ? CREEK_ALDER_ARRIVAL_LINE
+          : `Site Survey · ${contract.title}`;
         subPromptText = introSkipHint();
       } else if (this.fallReplay || this.recordedPlayback) {
         promptText = 'REPLAY';

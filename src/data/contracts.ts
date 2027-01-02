@@ -501,6 +501,9 @@ function placeSandboxDropZone(
 /** Opening Career job. Start Game and Quick Fell both use this creek alder. */
 export const OPENING_CAREER_JOB_ID = 'c2-creek-alder';
 
+/** One line of intent for the creek alder arrival. Interaction teaches the cut. */
+export const CREEK_ALDER_ARRIVAL_LINE = 'Land the alder in the meadow. Keep the fence intact.';
+
 export interface CareerChapter {
   id: string;
   title: string;
