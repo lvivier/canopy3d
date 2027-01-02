@@ -8,29 +8,37 @@ const uiRoot = document.getElementById('ui-root') as HTMLElement;
 
 function readLaunchConfig(): GameEngineConfig {
   const params = new URLSearchParams(window.location.search);
+  const mode = params.get('mode');
   return {
     debugDepth: params.get('debugDepth') === '1',
+    launchQuickFell:
+      params.get('quickFell') === '1' || mode === 'quickfell' || mode === 'quick-fell',
   };
 }
 
 let ui: UIManager | null = null;
 
 markBoot('canopy:boot-start');
+const launchConfig = readLaunchConfig();
 const engine = new GameEngine(canvas, (state) => {
   ui?.render(state);
-}, readLaunchConfig());
+}, launchConfig);
 markBoot('canopy:engine-ready');
 
-ui = new UIManager(uiRoot, engine);
-// Title paints before the diorama. The second frame is the first one the browser can show.
-engine.showTitle();
-markBoot('canopy:title-painted');
-noteEngineAndTitle();
-requestAnimationFrame(() => {
+ui = new UIManager(uiRoot, engine, launchConfig);
+if (launchConfig.launchQuickFell) {
+  engine.startQuickFell();
+} else {
+  // Title paints before the diorama. The second frame is the first one the browser can show.
+  engine.showTitle();
+  markBoot('canopy:title-painted');
+  noteEngineAndTitle();
   requestAnimationFrame(() => {
-    engine.startTitleDiorama();
+    requestAnimationFrame(() => {
+      engine.startTitleDiorama();
+    });
   });
-});
+}
 
 // Expose debug handle for inspection if desired
 (window as unknown as { __canopy3d?: GameEngine }).__canopy3d = engine;

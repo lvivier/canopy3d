@@ -244,6 +244,8 @@ export interface ContractSpec {
   hazards: HazardSpec[];
   basePayout: number;
   isSandbox?: boolean;
+  /** One tree, one landing. No career scoring, required pruning, or cleanup. */
+  isQuickFell?: boolean;
   /** Omitted means summer. Autumn recolors only species that turn. */
   season?: 'summer' | 'autumn';
 }
@@ -466,6 +468,14 @@ export interface GameHUDState {
   fallReplayEnabled: boolean;
   /** A felling replay is on screen right now. */
   fallReplayActive: boolean;
+  /** Quick Fell session is active. */
+  quickFell: boolean;
+  /** After-fall Quick Fell actions are on screen. */
+  quickFellAfterFall: boolean;
+  /** Species picker for Change Species is open. */
+  quickFellSpeciesPickerOpen: boolean;
+  /** Protected objects struck on this Quick Fell, if any. */
+  quickFellHitHazards: string[];
   cameraAngleDeg: number;
   /** Contract progress */
   completedContracts: Record<string, { stars: number; score: number; earnings: number }>;
