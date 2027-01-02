@@ -61,6 +61,7 @@ import {
   planarWaterPlaneY,
 } from '../graphics/PlanarReflection';
 import { CascadedShadowSystem, LEAF_SHADOW_LAYER } from '../graphics/CascadedShadows';
+import { atmosphere } from '../graphics/Atmosphere';
 
 type HUDListener = (state: GameHUDState) => void;
 
@@ -81,7 +82,7 @@ const FALL_REPLAY_HOLD_SECONDS = 1.45;
 
 interface LivePostPipeline {
   setSize(width: number, height: number, pixelRatio: number): void;
-  render(camera: THREE.Camera): void;
+  render(camera: THREE.Camera, elapsed?: number, windSpeed?: number): void;
   configureEnvironment(site: ContractSpec['site'], weather: ContractSpec['weather'], sunDir: THREE.Vector3): void;
   setCutFocus(amount: number, focusDistance: number): void;
   setDebugDepth(on: boolean): void;
@@ -602,6 +603,10 @@ export class GameEngine {
     this.cameraCtrl.applyImmediate();
   }
 
+  public debugLookAt(px: number, py: number, pz: number, tx: number, ty: number, tz: number): void {
+    this.cameraCtrl.debugLookAt(px, py, pz, tx, ty, tz);
+  }
+
   public debugSetAuditView(
     view:
       | 'establishing'
@@ -619,6 +624,10 @@ export class GameEngine {
       | 'trunkshadow'
       | 'treeline'
       | 'ridgeforest'
+      | 'farridge'
+      | 'vista'
+      | 'skydeck'
+      | 'panorama'
   ): void {
     this.cameraCtrl.cancelIntro(false);
     const tree = this.getActiveTree();
@@ -659,6 +668,14 @@ export class GameEngine {
       this.cameraCtrl.focusOn(new THREE.Vector3(tx * 0.15, 1.4, tz * 0.15), 28, 1.22, 2.55);
     } else if (view === 'ridgeforest') {
       this.cameraCtrl.focusOn(new THREE.Vector3(tx, 6.5, tz), 42, 1.08, 2.72);
+    } else if (view === 'farridge') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(tx * 0.1, 8.5, tz * 0.1 - 18), 36, 1.02, 2.85);
+    } else if (view === 'vista') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(6, 7.2, -22), 28, 1.04, 3.55);
+    } else if (view === 'skydeck') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(tx * 0.2, 16, tz * 0.2), 18, 0.72, 0.35);
+    } else if (view === 'panorama') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(4, 6.4, -16), 26, 1.06, 3.42);
     } else {
       this.cameraCtrl.focusOn(
         new THREE.Vector3(tx, height * 0.36, tz),
@@ -736,6 +753,11 @@ export class GameEngine {
 
   private applyEnvironmentLighting(contract: ContractSpec, env: BuiltEnvironment): void {
     this.litContract = contract;
+    if (this.graphicsQuality === 'high') {
+      atmosphere.configure(this.renderer, contract.weather, contract.site, env.sunDir);
+    } else {
+      atmosphere.disable();
+    }
     this.iblRequestId++;
     const reqId = this.iblRequestId;
     this.foliageWindUniforms.uSunDir.value.copy(env.sunDir);
@@ -5817,13 +5839,14 @@ export class GameEngine {
     }
     this.refreshShadows(dt);
     tagSkipScreenFx(this.scene);
+    atmosphere.bakeIfNeeded();
     syncHeightFogMaterials(this.renderer, this.scene);
     this.updatePlanarReflection();
     pushFrameSample(performance.now());
 
     if (this.graphicsQuality === 'high' && this.postPipeline) {
       this.updateCutFocus(this.screen === 'playing' ? dt : frameDt);
-      this.postPipeline.render(this.camera);
+      this.postPipeline.render(this.camera, this.elapsed, activeWindSpeed);
     } else {
       this.cutFocusAmount = 0;
       this.setCutFocusShield(false);
