@@ -209,9 +209,9 @@ export interface TreePlacementSpec {
   leanAngle: number;
   /** Natural lean magnitude 0..1 (0 = dead plumb, 0.3 = noticeable lean, 0.7 = heavy hazard lean) */
   leanStrength: number;
-  /** Primary task for this tree */
+  /** Primary task for this tree. Hazard-limb pruning is required only for `prune_only`. */
   task: 'prune_only' | 'fell' | 'prune_and_fell';
-  /** Number of target hazard/deadwood branches to prune */
+  /** Number of target hazard/deadwood branches to prune. Required on pruning jobs; fell targets use 0. */
   hazardBranches: number;
   /** Direction where hazard/overhanging branches should bias toward (radians), optional */
   hazardBranchAngle?: number;

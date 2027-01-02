@@ -63,6 +63,11 @@ import {
 import { CascadedShadowSystem, LEAF_SHADOW_LAYER } from '../graphics/CascadedShadows';
 import { atmosphere } from '../graphics/Atmosphere';
 
+/** Hazard-limb pruning is a required objective only on pruning jobs. */
+function requiresHazardPrune(task: TreeRuntime['spec']['task']): boolean {
+  return task === 'prune_only';
+}
+
 type HUDListener = (state: GameHUDState) => void;
 
 /** How long the camera stays put after a felling cut, and after a tree's last action. */
@@ -1016,7 +1021,7 @@ export class GameEngine {
     const firstTree = this.trees[0] ?? null;
     this.activeTreeId = firstTree ? firstTree.spec.id : null;
     if (!firstTree) return;
-    if (firstTree.spec.task === 'prune_only' || firstTree.spec.task === 'prune_and_fell') {
+    if (requiresHazardPrune(firstTree.spec.task)) {
       this.activeTool = 'prune';
     } else {
       this.activeTool = 'fell';
@@ -1069,7 +1074,7 @@ export class GameEngine {
     // Auto-select smart tool for newly clicked tree
     if (found.stage === 'fallen' && this.treeRequiresBuck(found)) {
       this.activeTool = 'buck';
-    } else if (found.spec.task === 'prune_only' || (found.spec.task === 'prune_and_fell' && found.prunedTargetCount < found.spec.hazardBranches)) {
+    } else if (requiresHazardPrune(found.spec.task)) {
       this.activeTool = 'prune';
     } else if (found.stage === 'hinge_ready' && this.currentContract?.unlockedTools.includes('wedge')) {
       this.activeTool = 'wedge';
@@ -3807,16 +3812,11 @@ export class GameEngine {
     if (!this.currentContract || this.contractFinished || this.pendingTreeCount > 0) return;
 
     const allDone = this.trees.every((t) => {
-      if (t.spec.task === 'prune_only') {
+      if (requiresHazardPrune(t.spec.task)) {
         return t.prunedTargetCount >= t.spec.hazardBranches;
       }
-      if (t.spec.task === 'fell') {
-        if (t.spec.requireBucking) return t.stage === 'bucked';
-        return t.stage === 'fallen' || t.stage === 'bucked';
-      }
-      // prune_and_fell
-      const fellDone = t.spec.requireBucking ? t.stage === 'bucked' : t.stage === 'fallen' || t.stage === 'bucked';
-      return fellDone;
+      if (t.spec.requireBucking) return t.stage === 'bucked';
+      return t.stage === 'fallen' || t.stage === 'bucked';
     });
 
     if (allDone) {
@@ -3837,8 +3837,8 @@ export class GameEngine {
     let anyHazardHit = false;
 
     for (const t of this.trees) {
-      // Pruning evaluation
-      if (t.spec.hazardBranches > 0) {
+      // Hazard-limb scoring applies only to pruning jobs. Fell targets may be pruned to shift lean.
+      if (requiresHazardPrune(t.spec.task) && t.spec.hazardBranches > 0) {
         if (t.prunedTargetCount >= t.spec.hazardBranches) {
           highlights.push(`Cleared all ${t.spec.hazardBranches} hazard limbs on ${t.speciesSpec.name}`);
         } else {
@@ -4069,32 +4069,24 @@ export class GameEngine {
         } else {
           recomputeTreeLean(tree);
 
-          if (b.isTarget) {
+          if (b.isTarget && requiresHazardPrune(tree.spec.task)) {
             tree.prunedTargetCount++;
             const remaining = Math.max(0, tree.spec.hazardBranches - tree.prunedTargetCount);
             if (remaining === 0) {
-              if (tree.spec.task === 'prune_only') {
-                tree.completed = true;
-                this.showToast(`${tree.speciesSpec.name} crown cleanly pruned!`, 'good');
-                this.audio.playSuccessChime();
-                this.checkContractCompletion();
-                this.lingerOnFinishedTree(tree.spec.id);
-              } else {
-                this.showToast('Hazard limbs cleared & lean reduced! Switch to Chainsaw to fell.', 'good');
-                this.audio.playSuccessChime();
-                if (this.currentContract?.unlockedTools.includes('fell')) {
-                  this.activeTool = 'fell';
-                  this.focusCameraForCurrentState(false);
-                }
-              }
+              tree.completed = true;
+              this.showToast(`${tree.speciesSpec.name} crown cleanly pruned!`, 'good');
+              this.audio.playSuccessChime();
+              this.checkContractCompletion();
+              this.lingerOnFinishedTree(tree.spec.id);
             } else {
               this.showToast(`Clean collar cut! ${remaining} hazard limb(s) left on this tree.`, 'good');
             }
-          } else if (tree.spec.task === 'prune_only') {
+          } else if (requiresHazardPrune(tree.spec.task)) {
             tree.prunedHealthyPenaltyCount++;
             this.showToast('Oops — healthy branch! Prune only hazard limbs with amber flags.', 'warn');
             this.audio.playWarningBuzz();
           } else {
+            if (b.isTarget) tree.prunedTargetCount++;
             this.showToast('Limb removed. Lean updated.', 'good');
           }
         }
@@ -5513,7 +5505,7 @@ export class GameEngine {
         subPromptText = 'Click to skip';
       } else if (this.activeTool === 'prune') {
         const rem = Math.max(0, tree.spec.hazardBranches - tree.prunedTargetCount);
-        if (tree.spec.task === 'prune_only') {
+        if (requiresHazardPrune(tree.spec.task)) {
           if (rem > 0) {
             promptText = `Hover a hazard limb (amber flag) & hold Left-Click to prune (${rem} left)`;
             subPromptText = this.hazardHighlight
@@ -5522,11 +5514,6 @@ export class GameEngine {
           } else {
             promptText = 'Tree cleanly pruned! Click another tree or inspect your work.';
           }
-        } else if (rem > 0) {
-          promptText = `Prune flagged hazard limbs, or any limb that corrects lean (${rem} hazard left)`;
-          subPromptText = this.hazardHighlight
-            ? 'Next hazard limb highlighted — release H to hide'
-            : 'Hold H to highlight the next hazard limb';
         } else {
           promptText = 'Prune any limb that corrects lean, or select the Chainsaw to fell this tree.';
         }
@@ -5678,7 +5665,7 @@ export class GameEngine {
     const objectives: GameHUDState['objectives'] = [];
     if (contract) {
       for (const t of this.trees) {
-        if (t.spec.hazardBranches > 0) {
+        if (requiresHazardPrune(t.spec.task) && t.spec.hazardBranches > 0) {
           const done = t.prunedTargetCount >= t.spec.hazardBranches;
           objectives.push({
             id: `${t.spec.id}-prune`,
