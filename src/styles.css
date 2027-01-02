@@ -686,7 +686,7 @@ body,
 
 .landing-readout {
   position: absolute;
-  top: max(58px, calc(env(safe-area-inset-top, 0px) + 52px));
+  bottom: 228px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -694,6 +694,7 @@ body,
   align-items: center;
   gap: 2px;
   min-width: 220px;
+  max-width: min(420px, calc(100vw - 32px));
   padding: 8px 14px 9px;
   border-radius: 14px;
   background: var(--bg-glass-strong);
@@ -771,8 +772,7 @@ body,
 
 @media (max-width: 760px) {
   .landing-readout {
-    top: auto;
-    bottom: 156px;
+    bottom: 214px;
     left: 10px;
     right: 10px;
     transform: none;
