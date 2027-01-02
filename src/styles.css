@@ -769,6 +769,19 @@ body,
   opacity: 0;
 }
 
+@media (max-width: 760px) {
+  .landing-readout {
+    top: auto;
+    bottom: 156px;
+    left: 10px;
+    right: 10px;
+    transform: none;
+    min-width: 0;
+    width: auto;
+    max-width: none;
+  }
+}
+
 .quick-fell-after-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2000,6 +2013,7 @@ body:has(.fall-replay-active) #canopy-boot-perf {
   }
 
   .hud-toast {
+    top: 112px;
     max-width: calc(100vw - 20px);
     padding: 9px 14px;
     font-size: 0.82rem;

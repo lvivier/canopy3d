@@ -1225,7 +1225,8 @@ export class UIManager {
   private syncLandingReadout(hud: HTMLElement, state: GameHUDState): void {
     const readout = hud.querySelector('#hud-landing-readout') as HTMLElement | null;
     if (!readout) return;
-    const landing = state.landingReadouts[state.landingReadouts.length - 1];
+    const landing =
+      state.landingReadouts.find((row) => row.treeId === state.activeTreeId) ?? null;
     const hide =
       !landing ||
       state.fallReplayActive ||
@@ -1236,7 +1237,7 @@ export class UIManager {
       return;
     }
     readout.dataset.kind = landing.kind;
-    readout.innerHTML = `<span class="landing-kind">${landingKindLabel(landing.kind)}</span><strong>${formatLandingDistance(landing.distanceM)}</strong>`;
+    readout.innerHTML = `<span class="landing-kind">${landingKindLabel(landing.kind)}</span><strong>${landing.speciesName} · ${formatLandingDistance(landing.distanceM)}</strong>`;
   }
 
   private renderQuickFellSpeciesList(hud: HTMLElement, state: GameHUDState): void {

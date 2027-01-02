@@ -3890,11 +3890,12 @@ export class GameEngine {
           opacity: 0.92,
           side: THREE.DoubleSide,
           depthWrite: false,
+          depthTest: false,
         })
       );
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(x, groundY(x, z), z);
-      mesh.renderOrder = 8;
+      mesh.renderOrder = 12;
       group.add(mesh);
     };
     pip(zone.x, zone.z, 0.42);
@@ -3912,12 +3913,13 @@ export class GameEngine {
           opacity: 0.8,
           side: THREE.DoubleSide,
           depthWrite: false,
+          depthTest: false,
         })
       );
       line.rotation.x = -Math.PI / 2;
       line.rotation.z = -Math.atan2(dz, dx);
       line.position.set((zone.x + midX) * 0.5, (groundY(zone.x, zone.z) + groundY(midX, midZ)) * 0.5, (zone.z + midZ) * 0.5);
-      line.renderOrder = 8;
+      line.renderOrder = 12;
       group.add(line);
     }
 
