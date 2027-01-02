@@ -1721,9 +1721,9 @@ export function buildTreeRuntime(
         ? Math.max(7, spec.hazardBranches + 3)
         : spec.species === 'garry_oak'
           ? Math.max(8, spec.hazardBranches + 4)
-        : spec.species === 'bigleaf_maple' ||
-            spec.species === 'weeping_willow' ||
-            spec.species === 'english_holly'
+        : spec.species === 'english_holly'
+          ? Math.max(26, spec.hazardBranches + 16)
+        : spec.species === 'bigleaf_maple' || spec.species === 'weeping_willow'
           ? Math.max(10, spec.hazardBranches + 5)
       : spec.species === 'japanese_maple' ||
           spec.species === 'lilac' ||
@@ -1791,7 +1791,7 @@ export function buildTreeRuntime(
       heightFrac = 0.3 + (i / Math.max(1, totalInteractiveBranches)) * 0.34 + (rand() - 0.5) * 0.03;
     } else if (spec.species === 'english_holly') {
       // Dense pyramidal broadleaf evergreen: limbs clothe the bole from low skirt into mid-crown
-      heightFrac = 0.22 + (i / Math.max(1, totalInteractiveBranches)) * 0.52 + (rand() - 0.5) * 0.03;
+      heightFrac = 0.16 + (i / Math.max(1, totalInteractiveBranches)) * 0.56 + (rand() - 0.5) * 0.03;
     } else if (spec.species === 'norfolk_island_pine') {
       // Two lower whorls of five, the tiers a player can prune
       const whorl = Math.floor(i / 5);
@@ -1887,7 +1887,7 @@ export function buildTreeRuntime(
                   spec.species === 'chokecherry'
                 ? 3.7
                 : spec.species === 'english_holly'
-                  ? 3.05
+                  ? 3.25
                 : spec.species === 'eucalyptus'
                   ? 3.35
                   : spec.species === 'trembling_aspen'
@@ -2039,7 +2039,7 @@ export function buildTreeRuntime(
       (speciesSpec.category === 'deciduous' ? 1.55 : 1.25) *
       (bLength / 3.2) *
       (habit?.limbFoliageMul ?? 1) *
-      (spec.species === 'black_cottonwood' ? 0.5 : spec.species === 'eucalyptus' ? 0.74 : spec.species === 'green_ash' ? 0.82 : spec.species === 'japanese_elm' ? 0.7 : spec.species === 'paper_birch' ? 0.88 : spec.species === 'english_holly' ? 1.15 : 1);
+      (spec.species === 'black_cottonwood' ? 0.5 : spec.species === 'eucalyptus' ? 0.74 : spec.species === 'green_ash' ? 0.82 : spec.species === 'japanese_elm' ? 0.7 : spec.species === 'paper_birch' ? 0.88 : spec.species === 'english_holly' ? 0.88 : 1);
     const branchOutHint = new THREE.Vector3(1, 0, 0);
     const branchHFrac = THREE.MathUtils.clamp((attachY / Math.max(1, upperHeight) - 0.15) / 0.8, 0, 0.72);
 
@@ -2448,6 +2448,47 @@ export function buildTreeRuntime(
       );
       tipFol.position.set(tip2X, tip2Y + 0.25, 0);
       branchGroup.add(tipFol);
+
+      // Smaller holly cards need extra stations so limbs stay clothed from collar to tip
+      if (spec.species === 'english_holly') {
+        const innerFol = createFoliageCluster(
+          speciesSpec,
+          folScale * 0.7,
+          rand,
+          isDeadwoodVisual,
+          botanicalCtx,
+          branchOutHint,
+          branchHFrac
+        );
+        innerFol.position.set(tip1X * 0.42, tip1Y * 0.42 + 0.16, (rand() - 0.5) * 0.12);
+        branchGroup.add(innerFol);
+
+        const outerMidX = tip1X + (tip2X - tip1X) * 0.55;
+        const outerMidY = tip1Y + (tip2Y - tip1Y) * 0.55;
+        const outerMidFol = createFoliageCluster(
+          speciesSpec,
+          folScale * 0.88,
+          rand,
+          isDeadwoodVisual,
+          botanicalCtx,
+          branchOutHint,
+          branchHFrac
+        );
+        outerMidFol.position.set(outerMidX, outerMidY + 0.2, (rand() - 0.5) * 0.14);
+        branchGroup.add(outerMidFol);
+
+        const collarFol = createFoliageCluster(
+          speciesSpec,
+          folScale * 0.64,
+          rand,
+          isDeadwoodVisual,
+          botanicalCtx,
+          branchOutHint,
+          branchHFrac
+        );
+        collarFol.position.set(tip1X * 0.18, tip1Y * 0.18 + 0.12, (rand() - 0.5) * 0.1);
+        branchGroup.add(collarFol);
+      }
     }
 
     // Forestry ribbon on hazard limbs. Hidden until this tree is the active selection.
@@ -3708,7 +3749,7 @@ export function buildTreeRuntime(
             : spec.species === 'paper_birch'
               ? 0.66
             : spec.species === 'english_holly'
-              ? 0.66
+              ? 0.52
             : spec.species === 'eucalyptus'
               ? 0.8
             : spec.species === 'black_cottonwood'
@@ -3731,7 +3772,9 @@ export function buildTreeRuntime(
               spec.species === 'paper_birch' ||
               spec.species === 'crabapple'
             ? 13
-            : spec.species === 'green_ash' || spec.species === 'english_holly'
+            : spec.species === 'english_holly'
+              ? 84
+            : spec.species === 'green_ash'
               ? 14
               : spec.species === 'japanese_elm'
                 ? 12
@@ -3758,7 +3801,7 @@ export function buildTreeRuntime(
                     : spec.species === 'eucalyptus'
                       ? 0.2
                     : spec.species === 'english_holly'
-                      ? 0.24
+                      ? 0.29
                       : spec.species === 'white_poplar'
                         ? 0.22
                         : spec.species === 'black_cottonwood'
@@ -3792,7 +3835,7 @@ export function buildTreeRuntime(
               : spec.species === 'japanese_elm'
                 ? 0.92
               : spec.species === 'english_holly'
-                ? Math.max(1.05, spec.height * 0.135)
+                ? Math.max(0.64, spec.height * 0.068)
               : spec.species === 'japanese_maple' ||
                   spec.species === 'lilac' ||
                   spec.species === 'smoke_tree' ||
@@ -3845,7 +3888,7 @@ export function buildTreeRuntime(
                     : spec.species === 'crabapple'
                       ? 0.88
                     : spec.species === 'english_holly'
-                      ? 1.18
+                      ? 1.28
                     : 0.72));
       const pz = domeCenter.z + horizTaper * Math.sin(theta) * r;
       const outDir = new THREE.Vector3(px - domeCenter.x, 0, pz - domeCenter.z).normalize();
