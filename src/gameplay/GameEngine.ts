@@ -53,6 +53,7 @@ import {
 } from '../ui/inputHints';
 import { beginFrameSample, markBoot, noteDiorama, noteJobLoad, pushFrameSample } from './bootPerf';
 import { mountTitlePreview, releaseWorld } from './sceneSession';
+import { fallFitsDropZone } from './dropZoneAllowance';
 import { markSkipScreenFx, tagSkipScreenFx } from '../graphics/ScreenFxSkip';
 import { installHeightFogChunks, syncHeightFogMaterials } from '../graphics/HeightFog';
 import {
@@ -3624,29 +3625,13 @@ export class GameEngine {
 
     // 2. Check Drop Zone accuracy
     if (tree.spec.dropZone) {
-      const dzSpec = tree.spec.dropZone;
-      const midX = tree.spec.x + dx * (h * 0.52);
-      const midZ = tree.spec.z + dz * (h * 0.52);
-
-      // Transform midpoint into drop zone local space
-      const relX = midX - dzSpec.x;
-      const relZ = midZ - dzSpec.z;
-      const cosA = Math.cos(-dzSpec.angle);
-      const sinA = Math.sin(-dzSpec.angle);
-      const localX = relX * cosA - relZ * sinA;
-      const localZ = relX * sinA + relZ * cosA;
-
-      const angleDiff = Math.abs(
-        Math.atan2(
-          Math.sin(tree.actualFallDirection - dzSpec.angle),
-          Math.cos(tree.actualFallDirection - dzSpec.angle)
-        )
+      tree.landedInDropZone = fallFitsDropZone(
+        tree.spec.x,
+        tree.spec.z,
+        h,
+        tree.actualFallDirection,
+        tree.spec.dropZone
       );
-
-      tree.landedInDropZone =
-        Math.abs(localX) < dzSpec.length * 0.52 &&
-        Math.abs(localZ) < dzSpec.width * 0.62 &&
-        angleDiff < 0.45;
     } else {
       tree.landedInDropZone = hitHazards.length === 0;
     }
@@ -3751,21 +3736,7 @@ export class GameEngine {
 
   private checkIfAimInDropZone(tree: TreeRuntime, angle: number): boolean {
     if (!tree.spec.dropZone) return true;
-    const dzSpec = tree.spec.dropZone;
-    const midX = tree.spec.x + Math.cos(angle) * (tree.currentHeight * 0.52);
-    const midZ = tree.spec.z + Math.sin(angle) * (tree.currentHeight * 0.52);
-    const relX = midX - dzSpec.x;
-    const relZ = midZ - dzSpec.z;
-    const cosA = Math.cos(-dzSpec.angle);
-    const sinA = Math.sin(-dzSpec.angle);
-    const localX = relX * cosA - relZ * sinA;
-    const localZ = relX * sinA + relZ * cosA;
-    const angleDiff = Math.abs(Math.atan2(Math.sin(angle - dzSpec.angle), Math.cos(angle - dzSpec.angle)));
-    return (
-      Math.abs(localX) < dzSpec.length * 0.48 &&
-      Math.abs(localZ) < dzSpec.width * 0.55 &&
-      angleDiff < 0.38
-    );
+    return fallFitsDropZone(tree.spec.x, tree.spec.z, tree.currentHeight, angle, tree.spec.dropZone);
   }
 
   /** A felled stem crossed a house, fence, gazebo, sapling, or other protected object. */
