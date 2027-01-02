@@ -4198,6 +4198,8 @@ export function buildTreeRuntime(
     fallTwist: 0,
     landedInDropZone: false,
     hitHazards: [],
+    landingDistanceM: null,
+    landingKind: null,
     prunedTargetCount: 0,
     prunedHealthyPenaltyCount: 0,
     limbedCount: 0,

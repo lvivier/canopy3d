@@ -684,6 +684,91 @@ body,
   margin-bottom: 14px;
 }
 
+.landing-readout {
+  position: absolute;
+  top: max(58px, calc(env(safe-area-inset-top, 0px) + 52px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 220px;
+  padding: 8px 14px 9px;
+  border-radius: 14px;
+  background: var(--bg-glass-strong);
+  border: 1px solid var(--border-glass);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+  pointer-events: none;
+  text-align: center;
+  z-index: 18;
+}
+
+.landing-readout[hidden],
+.landing-readout-line[hidden] {
+  display: none;
+}
+
+.landing-readout .landing-kind,
+.landing-readout-line .landing-kind {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.landing-readout strong,
+.landing-readout-line strong {
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.landing-readout[data-kind='clean'],
+.landing-readout-line[data-kind='clean'] {
+  border-color: rgba(52, 211, 153, 0.7);
+  color: #a7f3d0;
+}
+
+.landing-readout[data-kind='safe_miss'],
+.landing-readout-line[data-kind='safe_miss'] {
+  border-color: rgba(251, 191, 36, 0.7);
+  color: #fde68a;
+}
+
+.landing-readout[data-kind='property_hit'],
+.landing-readout-line[data-kind='property_hit'] {
+  border-color: rgba(248, 113, 113, 0.75);
+  color: #fecaca;
+}
+
+.landing-readout-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px auto 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.landing-readout-line em {
+  font-style: normal;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.debrief-landings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 16px;
+}
+
+.hud-layer.fall-replay-active .landing-readout {
+  opacity: 0;
+}
+
 .quick-fell-after-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1675,6 +1760,10 @@ body:has(.fall-replay-active) #canopy-boot-perf {
   line-height: 1.45;
   margin: 0 auto 18px;
   max-width: 42ch;
+}
+
+.debrief-card .landing-readout-line {
+  text-align: center;
 }
 
 .debrief-stars {
