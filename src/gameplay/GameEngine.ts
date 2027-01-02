@@ -32,6 +32,11 @@ import {
 import type { AudioEngine } from '../audio/AudioEngine';
 import { createLazyAudio } from '../audio/lazyAudio';
 import {
+  SILENCE_AFTER_IMPACT_SECONDS,
+  fallCrashTailSeconds,
+  resultCardHoldAfterImpactSeconds,
+} from '../audio/fallAudioScale';
+import {
   buildEnvironment,
   BuiltEnvironment,
   disposeSceneResources,
@@ -975,6 +980,7 @@ export class GameEngine {
     this.audio.setSawActive('none');
     this.audio.setChainsawSelected(false);
     this.audio.stopTreeFallSound();
+    this.audio.clearImpactSilence();
     if (this.screen === 'playing' || this.screen === 'debrief') {
       this.stopGameplayFrameSamples();
       this.clearCurrentScene();
@@ -1035,6 +1041,7 @@ export class GameEngine {
     this.jobFailed = false;
     this.failureDelay = 0;
     this.completionDelay = 0;
+    this.audio.clearImpactSilence();
     this.debriefData = undefined;
     this.quickFellAfterFall = false;
     this.quickFellSpeciesPickerOpen = false;
@@ -1252,6 +1259,7 @@ export class GameEngine {
     this.jobFailed = false;
     this.failureDelay = 0;
     this.completionDelay = 0;
+    this.audio.clearImpactSilence();
     this.debriefData = undefined;
     this.quickFellAfterFall = false;
     this.quickFellSpeciesPickerOpen = false;
@@ -2574,7 +2582,7 @@ export class GameEngine {
         this.focusCameraForCurrentState(false);
       }
     }
-    if (this.jobFailed && this.failureDelay <= 0) this.failureDelay = 0.55;
+    if (this.jobFailed || this.contractFinished) this.presentAfterFallIfReady();
   }
 
   private playPendingCutAdmire(): void {
@@ -3879,6 +3887,7 @@ export class GameEngine {
       this.showToast(`Impact! Damaged: ${hitHazards.join(', ')}`, 'danger');
       this.audio.playWarningBuzz();
       this.beginProtectedObjectFailure(tree);
+      this.holdResultCardAfterImpact(tree);
       return;
     }
 
@@ -3905,6 +3914,7 @@ export class GameEngine {
       this.checkContractCompletion();
       this.lingerOnFinishedTree(tree.spec.id);
     }
+    if (this.contractFinished) this.holdResultCardAfterImpact(tree);
     this.emitHUD();
   }
 
@@ -3984,8 +3994,8 @@ export class GameEngine {
     this.jobFailed = true;
     this.contractFinished = true;
     this.completionDelay = 0;
-    // Long enough for the crash to read, then the fail card replaces the job.
-    this.failureDelay = 0.55;
+    // Crash tail plus a short silence, then the fail card replaces the job.
+    this.failureDelay = SILENCE_AFTER_IMPACT_SECONDS;
     this.cuttingBranch = null;
     this.cuttingBuck = null;
     this.cuttingTopCut = null;
@@ -4031,12 +4041,26 @@ export class GameEngine {
 
     this.audio.setSawActive('none');
     this.audio.setChainsawSelected(false);
+    this.audio.clearImpactSilence();
     if (contract.isQuickFell) {
       this.presentQuickFellAfterFall();
       return;
     }
     this.screen = 'debrief';
     this.emitHUD();
+  }
+
+  /** Keep the result card off until the crash has rung out and a short silence has passed. */
+  private holdResultCardAfterImpact(tree: TreeRuntime): void {
+    const crashTail = fallCrashTailSeconds(tree.speciesSpec, tree.currentHeight, tree.baseRadius);
+    const hold = resultCardHoldAfterImpactSeconds(
+      tree.speciesSpec,
+      tree.currentHeight,
+      tree.baseRadius
+    );
+    if (this.jobFailed) this.failureDelay = Math.max(this.failureDelay, hold);
+    else if (this.contractFinished) this.completionDelay = Math.max(this.completionDelay, hold);
+    this.audio.holdSilenceAfterCrash(crashTail, SILENCE_AFTER_IMPACT_SECONDS);
   }
 
   private presentQuickFellAfterFall(): void {
@@ -4047,6 +4071,7 @@ export class GameEngine {
     this.failureDelay = 0;
     this.audio.setSawActive('none');
     this.audio.setChainsawSelected(false);
+    this.audio.clearImpactSilence();
     this.emitHUD();
   }
 
@@ -4374,6 +4399,7 @@ export class GameEngine {
     };
 
     this.screen = 'debrief';
+    this.audio.clearImpactSilence();
     if (stars >= 2) this.audio.playSuccessChime();
     this.emitHUD();
   }
@@ -6525,10 +6551,10 @@ export class GameEngine {
       this.updateFallingPhysics(simDt);
       this.captureLiveFallFrame(simDt);
       this.updateStemSettle(simDt);
-      if (!this.fallReplay && this.jobFailed && this.failureDelay > 0) {
+      if (this.jobFailed && this.failureDelay > 0) {
         this.failureDelay -= dt;
         if (this.failureDelay <= 0) this.presentAfterFallIfReady();
-      } else if (!this.fallReplay && this.contractFinished && this.completionDelay > 0) {
+      } else if (this.contractFinished && this.completionDelay > 0) {
         this.completionDelay -= dt;
         if (this.completionDelay <= 0) this.presentAfterFallIfReady();
       }
