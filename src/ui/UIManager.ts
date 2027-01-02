@@ -1230,7 +1230,7 @@ export class UIManager {
     const hide =
       !landing ||
       state.fallReplayActive ||
-      (state.quickFell && state.quickFellAfterFall && !state.quickFellSpeciesPickerOpen);
+      (state.quickFell && (state.quickFellAfterFall || state.quickFellSpeciesPickerOpen));
     readout.hidden = hide;
     if (hide || !landing) {
       readout.textContent = '';

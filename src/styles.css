@@ -653,6 +653,7 @@ body,
   padding: 24px 16px 28px;
   pointer-events: none;
   background: linear-gradient(to top, rgba(8, 16, 12, 0.55), transparent 42%);
+  z-index: 22;
 }
 
 .quick-fell-after[hidden],
@@ -798,6 +799,7 @@ body,
   justify-content: center;
   padding: 24px;
   background: radial-gradient(circle at 50% 45%, rgba(12, 24, 18, 0.2), rgba(8, 16, 12, 0.55));
+  z-index: 22;
 }
 
 .hud-layer.quick-fell-after-active .hud-bottom,

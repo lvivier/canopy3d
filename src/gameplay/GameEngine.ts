@@ -3932,7 +3932,7 @@ export class GameEngine {
     const hide =
       this.screen !== 'playing' && this.screen !== 'debrief'
         ? true
-        : this.fallReplay !== null || this.recordedPlayback !== null || this.liveFallRecord !== null;
+        : this.fallReplay !== null || this.recordedPlayback !== null;
     for (const group of this.landingMarkerGroups) {
       group.visible = !hide;
     }
