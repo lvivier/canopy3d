@@ -5647,12 +5647,20 @@ export class GameEngine {
         if (faceShelfButt) faceShelfButt.visible = false;
         if (notchCeilingButt) notchCeilingButt.visible = false;
         if (holdingWoodButt) holdingWoodButt.visible = true;
+        const hingeStepButt = buttCutGroup.userData.hingeStepButt as THREE.Mesh | undefined;
+        const buttBackWall = buttCutGroup.userData.buttBackWall as THREE.Mesh | undefined;
+        if (hingeStepButt) hingeStepButt.visible = false;
+        if (buttBackWall) buttBackWall.visible = false;
       } else if (separated) {
         buttCutGroup.visible = tree.backCutDepth > 0.015 || tree.notchDepth > 0.015;
         if (tree.backCutParts.topFace) tree.backCutParts.topFace.visible = true;
         if (faceShelfButt) faceShelfButt.visible = false;
         if (notchCeilingButt) notchCeilingButt.visible = tree.notchDepth > 0.015;
         if (holdingWoodButt) holdingWoodButt.visible = true;
+        const hingeStepButt = buttCutGroup.userData.hingeStepButt as THREE.Mesh | undefined;
+        const buttBackWall = buttCutGroup.userData.buttBackWall as THREE.Mesh | undefined;
+        if (hingeStepButt) hingeStepButt.visible = tree.notchDepth > 0.015;
+        if (buttBackWall) buttBackWall.visible = tree.backCutDepth > 0.015;
       }
     }
   }

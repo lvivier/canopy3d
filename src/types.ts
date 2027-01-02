@@ -347,6 +347,10 @@ export interface TreeRuntime {
     uCollarOpen: { value: number };
     /** Collar only: height of the back-cut shelf left on the stump after the stem leaves. */
     uCollarBackY: { value: number };
+    /** Stem only: after the hinge lets go, keep the fallen butt bark closed. */
+    uStemReleased: { value: number };
+    /** Fallen-butt stub only: keep face wood above the ceiling and back wood above the back cut. */
+    uButtStub: { value: number };
   };
   /** Collar bark uniforms. Shares cut planes with the stem, with its own open flag. */
   collarCutUniforms: TreeRuntime['cutShaderUniforms'];

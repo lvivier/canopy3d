@@ -1554,12 +1554,16 @@ export function buildTreeRuntime(
     uBackTipX: { value: -cutRadius },
     uCollarOpen: { value: 0 },
     uCollarBackY: { value: cutTopY + 0.07 },
+    uStemReleased: { value: 0 },
+    uButtStub: { value: 0 },
   };
   const collarCutUniforms: TreeRuntime['cutShaderUniforms'] = {
     ...cutShaderUniforms,
     uSeg0Pos: { value: collarGroup.position.clone() },
     uCollarOpen: { value: 0 },
     uCollarBackY: { value: cutTopY + 0.04 },
+    uStemReleased: { value: 0 },
+    uButtStub: { value: 0 },
   };
   const applyCutShader = (
     mat: THREE.MeshStandardMaterial,
@@ -1579,6 +1583,56 @@ export function buildTreeRuntime(
   };
   applyCutShader(segments[0].barkMesh.material as THREE.MeshStandardMaterial, cutShaderUniforms);
   applyCutShader(collarBarkMat, collarCutUniforms);
+
+  // After the hinge lets go, the fallen butt keeps the wood between the face-notch
+  // ceiling and the back cut. The planted collar stays on the stump.
+  const stubY0 = cutTopY;
+  const stubY1 = hingeLocalY;
+  const stubLen = Math.max(0.04, stubY1 - stubY0);
+  const stubMidY = (stubY0 + stubY1) * 0.5;
+  const stubMidCenter = getTrunkCenterAt(stubMidY);
+  const stubGeo = new THREE.CylinderGeometry(
+    getTrunkRadiusAt(stubY1),
+    getTrunkRadiusAt(stubY0),
+    stubLen,
+    collarRadial,
+    2,
+    true
+  );
+  const stubPos = stubGeo.attributes.position;
+  const stubUv = stubGeo.attributes.uv;
+  for (let vIdx = 0; vIdx < stubPos.count; vIdx++) {
+    const vx = stubPos.getX(vIdx);
+    const vy = stubPos.getY(vIdx);
+    const vz = stubPos.getZ(vIdx);
+    const globalY = stubMidY + vy;
+    const c = getTrunkCenterAt(globalY);
+    stubPos.setXYZ(vIdx, vx + (c.x - stubMidCenter.x), vy, vz + (c.z - stubMidCenter.z));
+    stubUv.setY(vIdx, (cutHeight + globalY) / Math.max(0.001, cutHeight + upperHeight));
+  }
+  stubGeo.computeVertexNormals();
+  ensureAoUv(stubGeo);
+  const stubGroup = new THREE.Group();
+  stubGroup.position.copy(stubMidCenter);
+  const stubBarkMat = barkMat.clone();
+  const buttStubMesh = new THREE.Mesh(stubGeo, stubBarkMat);
+  buttStubMesh.castShadow = true;
+  buttStubMesh.receiveShadow = true;
+  buttStubMesh.visible = false;
+  buttStubMesh.userData = { treeId: spec.id, part: 'trunk' };
+  stubGroup.add(buttStubMesh);
+  trunkPivot.add(stubGroup);
+  const buttStubUniforms: TreeRuntime['cutShaderUniforms'] = {
+    ...cutShaderUniforms,
+    uSeg0Pos: { value: stubGroup.position.clone() },
+    uCollarOpen: { value: 0 },
+    uCollarBackY: { value: cutTopY + 0.07 },
+    uStemReleased: { value: 0 },
+    uButtStub: { value: 1 },
+  };
+  applyCutShader(stubBarkMat, buttStubUniforms);
+  trunkPivot.userData.buttStubMesh = buttStubMesh;
+  trunkPivot.userData.buttStubUniforms = buttStubUniforms;
 
   // 3. Humboldt Face Notch (2 clean cylindrical-segment wood faces: flat horizontal ceiling + 47° sloped floor)
   const notchCutoutGroup = new THREE.Group();
@@ -1623,13 +1677,21 @@ export function buildTreeRuntime(
   const backTopFace = new THREE.Mesh(new THREE.BufferGeometry(), notchCeilingMat);
   const backBottomFace = new THREE.Mesh(new THREE.BufferGeometry(), notchFloorMat);
   const backHingeMat = new THREE.MeshStandardMaterial({
-    color: '#5a3820',
-    roughness: 0.9,
+    map: pbrEndGrain.map,
+    normalMap: quality === 'high' ? pbrEndGrain.normalMap : null,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    color: new THREE.Color('#c4a07a').lerp(endTint, 0.4),
+    roughness: 0.86,
+    metalness: 0.02,
   });
   const backHingeWall = new THREE.Mesh(new THREE.BufferGeometry(), backHingeMat);
   const holdingWoodMat = new THREE.MeshStandardMaterial({
-    color: '#6b4226',
-    roughness: 0.92,
+    map: pbrEndGrain.map,
+    normalMap: quality === 'high' ? pbrEndGrain.normalMap : null,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: quality === 'high' ? pbrEndGrain.armMap : null,
+    color: new THREE.Color('#d7b48a').lerp(endTint, 0.42),
+    roughness: 0.84,
     metalness: 0.02,
   });
   const holdingWoodTop = new THREE.Mesh(new THREE.BufferGeometry(), holdingWoodMat);
@@ -1637,6 +1699,11 @@ export function buildTreeRuntime(
   const holdingWoodButt = new THREE.Mesh(new THREE.BufferGeometry(), holdingWoodMat);
   const faceShelfButt = new THREE.Mesh(new THREE.BufferGeometry(), notchFloorMat);
   const notchCeilingButt = new THREE.Mesh(new THREE.BufferGeometry(), notchCeilingMat);
+  const stepWallMat = backHingeMat.clone();
+  stepWallMat.side = THREE.DoubleSide;
+  const hingeStepTop = new THREE.Mesh(new THREE.BufferGeometry(), stepWallMat);
+  const hingeStepButt = new THREE.Mesh(new THREE.BufferGeometry(), stepWallMat);
+  const buttBackWall = new THREE.Mesh(new THREE.BufferGeometry(), stepWallMat);
   for (const m of [
     backTopFace,
     backBottomFace,
@@ -1646,21 +1713,27 @@ export function buildTreeRuntime(
     holdingWoodButt,
     faceShelfButt,
     notchCeilingButt,
+    hingeStepTop,
+    hingeStepButt,
+    buttBackWall,
   ]) {
     m.frustumCulled = false;
   }
-  backCutGroup.add(backBottomFace, backHingeWall, holdingWoodTop, faceShelfTop);
+  backCutGroup.add(backBottomFace, backHingeWall, holdingWoodTop, faceShelfTop, hingeStepTop);
   backCutGroup.userData.holdingWoodTop = holdingWoodTop;
   backCutGroup.userData.faceShelfTop = faceShelfTop;
+  backCutGroup.userData.hingeStepTop = hingeStepTop;
   hingeCollarGroup.add(backCutGroup);
 
   const buttCutGroup = new THREE.Group();
   buttCutGroup.position.set(cutCenterXZ.x, 0, cutCenterXZ.y);
   buttCutGroup.visible = false;
-  buttCutGroup.add(backTopFace, holdingWoodButt, faceShelfButt, notchCeilingButt);
+  buttCutGroup.add(backTopFace, holdingWoodButt, faceShelfButt, notchCeilingButt, hingeStepButt, buttBackWall);
   buttCutGroup.userData.holdingWoodButt = holdingWoodButt;
   buttCutGroup.userData.faceShelfButt = faceShelfButt;
   buttCutGroup.userData.notchCeilingButt = notchCeilingButt;
+  buttCutGroup.userData.hingeStepButt = hingeStepButt;
+  buttCutGroup.userData.buttBackWall = buttBackWall;
   trunkPivot.add(buttCutGroup);
   trunkPivot.userData.buttCutGroup = buttCutGroup;
 
@@ -4236,7 +4309,7 @@ function applyTrunkCutDiscardShader(
   mat: THREE.MeshStandardMaterial,
   uniforms: CutShaderUniforms
 ): void {
-  mat.customProgramCacheKey = () => 'trunk-cut-humboldt-local-v5';
+  mat.customProgramCacheKey = () => 'trunk-cut-humboldt-local-v6';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -4268,12 +4341,17 @@ function applyTrunkCutDiscardShader(
         uniform float uBackHalfH;
         uniform float uBackTipX;
         uniform float uCollarOpen;
-        uniform float uCollarBackY;`
+        uniform float uCollarBackY;
+        uniform float uStemReleased;
+        uniform float uButtStub;`
       )
       .replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
-        if (uFaceEnabled > 0.5 || uBackEnabled > 0.5) {
+        if (uButtStub > 0.5) {
+          float lx = dot(vPivotPos.xz - uCutCenterXZ, uAimDir);
+          if (uBackEnabled > 0.5 && lx < uBackTipX && vPivotPos.y < uBackCenterY + uBackHalfH) discard;
+        } else if (uStemReleased < 0.5 && (uFaceEnabled > 0.5 || uBackEnabled > 0.5)) {
           float lx = dot(vPivotPos.xz - uCutCenterXZ, uAimDir);
           if (uFaceEnabled > 0.5 && lx > uFaceHingeX) {
             // Match inner bark radius (0.992) so the bark cleanly frames the sloped floor lip with zero gap
@@ -4449,7 +4527,12 @@ function buildBackHingeWall(
       3
     )
   );
-  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  geo.setAttribute(
+    'uv',
+    new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)
+  );
+  // Both windings so the step stays visible from the cut face and from the side.
+  geo.setIndex([0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]);
   geo.computeVertexNormals();
   return geo;
 }
@@ -4521,6 +4604,11 @@ export function syncTrunkCutVisuals(tree: TreeRuntime): void {
     tree.fallReleased || tree.stage === 'fallen' || tree.stage === 'bucked';
   tree.collarCutUniforms.uCollarOpen.value =
     stemSeparated && (tree.notchDepth > 0.015 || tree.backCutDepth > 0.015) ? 1 : 0;
+  u.uStemReleased.value = stemSeparated ? 1 : 0;
+  const buttStubMesh = tree.trunkPivot.userData.buttStubMesh as THREE.Mesh | undefined;
+  if (buttStubMesh) {
+    buttStubMesh.visible = stemSeparated && !tree.segments[0]?.detached;
+  }
   // After the stem leaves, the stump keeps the sloped face. The ceiling travels with the butt.
   tree.notchParts.ceiling.visible = showFace && !stemSeparated;
   tree.notchParts.floor.visible = showFace;
@@ -4568,9 +4656,15 @@ export function syncTrunkCutVisuals(tree: TreeRuntime): void {
     const faceShelfButt = buttCutGroup.userData.faceShelfButt as THREE.Mesh | undefined;
     // A full face cap reads as the old flat circle. The matching face is the notch ceiling.
     if (faceShelfButt) faceShelfButt.visible = false;
+    const hingeStepButt = buttCutGroup.userData.hingeStepButt as THREE.Mesh | undefined;
+    if (hingeStepButt) hingeStepButt.visible = showFace && stemSeparated;
+    const buttBackWall = buttCutGroup.userData.buttBackWall as THREE.Mesh | undefined;
+    if (buttBackWall) buttBackWall.visible = showBack && stemSeparated;
   }
   const faceShelfTop = tree.backCutGroup.userData.faceShelfTop as THREE.Mesh | undefined;
   if (faceShelfTop) faceShelfTop.visible = showBack && !stemSeparated;
+  const hingeStepTop = tree.backCutGroup.userData.hingeStepTop as THREE.Mesh | undefined;
+  if (hingeStepTop) hingeStepTop.visible = showFace && showBack;
 
   u.uBackEnabled.value = showBack ? 1 : 0;
   u.uBackCenterY.value = yBack;
@@ -4624,6 +4718,21 @@ export function syncTrunkCutVisuals(tree: TreeRuntime): void {
           faceShelfButt,
           buildHoldingWoodTop(rAtY(yBack), hinge.xHinge, rAtY(yBack) * 0.98, yBack, true)
         );
+      }
+      const xStep = THREE.MathUtils.clamp(hinge.xHinge, -rBack * 0.92, rBack * 0.92);
+      const zStep = Math.sqrt(Math.max(0.0001, rAtY(yTop) * rAtY(yTop) - xStep * xStep));
+      const hingeStepTop = tree.backCutGroup.userData.hingeStepTop as THREE.Mesh | undefined;
+      if (hingeStepTop) {
+        replaceMeshGeometry(hingeStepTop, buildBackHingeWall(xStep, yTop, yBack, zStep));
+      }
+      const hingeStepButt = buttCutGroup?.userData.hingeStepButt as THREE.Mesh | undefined;
+      if (hingeStepButt) {
+        replaceMeshGeometry(hingeStepButt, buildBackHingeWall(xStep, yTop, yBack, zStep));
+      }
+      const buttBackWall = buttCutGroup?.userData.buttBackWall as THREE.Mesh | undefined;
+      if (buttBackWall) {
+        // Close only the back-cut lip. A wall down to the notch ceiling reads as a bar across the butt.
+        replaceMeshGeometry(buttBackWall, buildBackHingeWall(clampedTip, yBack, yBack + halfH, zHalf));
       }
     }
   }
