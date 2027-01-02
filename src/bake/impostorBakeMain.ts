@@ -24,7 +24,6 @@ function canvasFromPixels(pixels: Uint8Array, size: number): string {
 }
 
 function readTarget(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): Uint8Array {
-  // MSAA targets resolve into the sampled texture only when unbound.
   renderer.setRenderTarget(null);
   const pixels = new Uint8Array(target.width * target.height * 4);
   renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, pixels);
@@ -127,13 +126,12 @@ async function bakeSpecies(species: ImpostorSpecies): Promise<AtlasPixels> {
   const quadW = bounds.radius * 2.15;
   const quadH = bounds.height * 1.04;
   const camera = new THREE.OrthographicCamera(-quadW / 2, quadW / 2, quadH / 2, -quadH / 2, 0.2, 80);
+  // Non-MSAA targets keep silhouette RGB from averaging against the transparent
+  // clear color. Alpha-tested cutouts already define the tree edge.
   const albedoTarget = new THREE.WebGLRenderTarget(IMPOSTOR_FRAME, IMPOSTOR_FRAME, {
     type: THREE.UnsignedByteType,
-    samples: 4,
   });
   albedoTarget.texture.colorSpace = THREE.SRGBColorSpace;
-  // Normal and depth stay on a non-MSAA target so the resolve does not average
-  // covered samples against the clear color and darken silhouette edges.
   const dataTarget = new THREE.WebGLRenderTarget(IMPOSTOR_FRAME, IMPOSTOR_FRAME, {
     type: THREE.UnsignedByteType,
   });
@@ -229,7 +227,6 @@ async function bakeSpecies(species: ImpostorSpecies): Promise<AtlasPixels> {
       vertexColors: src.vertexColors === true,
       side: src.side,
       alphaTest: src.alphaTest ?? 0,
-      alphaToCoverage: true,
       transparent: false,
     });
     albedoMats.push(basic);

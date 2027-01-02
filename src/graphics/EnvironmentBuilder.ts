@@ -4668,10 +4668,10 @@ export function buildEnvironment(
         trunks.setMatrixAt(i, useImpostor ? hiddenMatrix : live);
         cards.setMatrixAt(i, useImpostor ? hiddenMatrix : live);
         impostors.setMatrixAt(i, useImpostor ? live : hiddenMatrix);
-        // Distant impostors cast through the rounded proxy. Hide it when the
-        // occlusion fade has dissolved the tree so a see-through crown cannot
-        // keep a full ground shadow. Near card trees stay shadowless.
-        const proxyLive = useImpostor && m.fade >= 0.03;
+        // Distant impostors cast through the rounded proxy. Hide it as soon as
+        // occlusion fade starts Bayer-dissolving the crown so a see-through tree
+        // cannot keep a full ground shadow. Near card trees stay shadowless.
+        const proxyLive = useImpostor && m.fade >= 0.995;
         proxies.setMatrixAt(i, proxyLive ? live : hiddenMatrix);
         swapped = true;
       }
