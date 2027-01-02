@@ -24,7 +24,7 @@ const browser = await puppeteer.launch({
   executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   headless: 'new',
   args: ['--use-angle=metal', '--enable-webgl', '--ignore-gpu-blocklist'],
-  defaultViewport: { width: 256, height: 256, deviceScaleFactor: 1 },
+  defaultViewport: { width: 1024, height: 1024, deviceScaleFactor: 1 },
 });
 const page = await browser.newPage();
 page.setDefaultTimeout(120000);
@@ -48,7 +48,7 @@ for (const species of ['conifer', 'dragon_tree']) {
   for (const kind of ['albedo', 'normal', 'depth']) {
     const png = pngBuffer(baked[species][kind]);
     const dest = join(outDir, `${species}_${kind}.webp`);
-    await sharp(png).webp({ quality: kind === 'albedo' ? 86 : 92, alphaQuality: 90 }).toFile(dest);
+    await sharp(png).webp({ quality: kind === 'albedo' ? 94 : 95, alphaQuality: 100 }).toFile(dest);
   }
 }
 
@@ -58,8 +58,8 @@ writeFileSync(
     {
       species: ['conifer', 'dragon_tree'],
       grid: 8,
-      frame: 128,
-      atlas: 1024,
+      frame: 512,
+      atlas: 4096,
       hemisphere: 'upper',
       maps: ['albedo', 'normal', 'depth'],
     },

@@ -24,6 +24,8 @@ function canvasFromPixels(pixels: Uint8Array, size: number): string {
 }
 
 function readTarget(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): Uint8Array {
+  // MSAA targets resolve into the sampled texture only when unbound.
+  renderer.setRenderTarget(null);
   const pixels = new Uint8Array(target.width * target.height * 4);
   renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, pixels);
   return pixels;
@@ -40,7 +42,7 @@ function dilateAtlasRgb(atlas: Uint8Array): void {
           const dst = ((y0 + y) * IMPOSTOR_ATLAS + (x0 + x)) * 4;
           if (src[dst + 3] >= 20) continue;
           let found = false;
-          for (let radius = 1; radius <= 3 && !found; radius++) {
+          for (let radius = 1; radius <= 5 && !found; radius++) {
             for (let oy = -radius; oy <= radius && !found; oy++) {
               for (let ox = -radius; ox <= radius; ox++) {
                 const sx = x + ox;
@@ -106,7 +108,7 @@ async function waitForTextures(root: THREE.Object3D): Promise<void> {
 }
 
 async function bakeSpecies(species: ImpostorSpecies): Promise<AtlasPixels> {
-  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(IMPOSTOR_FRAME, IMPOSTOR_FRAME, false);
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -127,10 +129,12 @@ async function bakeSpecies(species: ImpostorSpecies): Promise<AtlasPixels> {
   const camera = new THREE.OrthographicCamera(-quadW / 2, quadW / 2, quadH / 2, -quadH / 2, 0.2, 80);
   const albedoTarget = new THREE.WebGLRenderTarget(IMPOSTOR_FRAME, IMPOSTOR_FRAME, {
     type: THREE.UnsignedByteType,
+    samples: 4,
   });
   albedoTarget.texture.colorSpace = THREE.SRGBColorSpace;
   const dataTarget = new THREE.WebGLRenderTarget(IMPOSTOR_FRAME, IMPOSTOR_FRAME, {
     type: THREE.UnsignedByteType,
+    samples: 4,
   });
   dataTarget.texture.colorSpace = THREE.NoColorSpace;
 
@@ -145,10 +149,12 @@ async function bakeSpecies(species: ImpostorSpecies): Promise<AtlasPixels> {
     varying vec2 vUv;
   `;
   const cutoutDiscard = `
-    if (useMap > 0.5 && texture2D(map, vUv).a < alphaTest) discard;
+    float cutoutAlpha = useMap > 0.5 ? texture2D(map, vUv).a : 1.0;
+    if (cutoutAlpha < 0.02) discard;
   `;
   const normalMat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
+    alphaToCoverage: true,
     uniforms: {
       map: { value: null },
       alphaTest: { value: 0 },
@@ -169,12 +175,13 @@ async function bakeSpecies(species: ImpostorSpecies): Promise<AtlasPixels> {
       void main() {
         ${cutoutDiscard}
         vec3 n = normalize(vWorldNormal);
-        gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);
+        gl_FragColor = vec4(n * 0.5 + 0.5, cutoutAlpha);
       }
     `,
   });
   const depthMat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
+    alphaToCoverage: true,
     uniforms: {
       map: { value: null },
       alphaTest: { value: 0 },
@@ -200,7 +207,7 @@ async function bakeSpecies(species: ImpostorSpecies): Promise<AtlasPixels> {
       void main() {
         ${cutoutDiscard}
         float d = clamp((vViewDepth - uNearDepth) / max(1e-4, uFarDepth - uNearDepth), 0.0, 1.0);
-        gl_FragColor = vec4(vec3(d), 1.0);
+        gl_FragColor = vec4(vec3(d), cutoutAlpha);
       }
     `,
   });
@@ -222,7 +229,8 @@ async function bakeSpecies(species: ImpostorSpecies): Promise<AtlasPixels> {
       color: src.color?.clone() ?? new THREE.Color('#ffffff'),
       vertexColors: src.vertexColors === true,
       side: src.side,
-      alphaTest: src.alphaTest ?? 0,
+      alphaTest: 0.02,
+      alphaToCoverage: true,
       transparent: false,
     });
     albedoMats.push(basic);

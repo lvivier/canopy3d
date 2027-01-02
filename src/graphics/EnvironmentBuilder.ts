@@ -4167,20 +4167,23 @@ export function buildEnvironment(
   // Includes per-instance misty dissolve fade so background trees obstructing the camera smoothly fade out!
   const applyBgTreeFadeShader = (mat: THREE.MeshStandardMaterial, isFoliage = false) => {
     const useDetail = isFoliage && quality === 'high';
-    mat.customProgramCacheKey = () => (useDetail ? 'bg-tree-dither-fade-fol-high' : 'bg-tree-dither-fade');
+    mat.customProgramCacheKey = () => (useDetail ? 'bg-tree-ign-lod-fol-high' : 'bg-tree-ign-lod');
     mat.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
           `#include <common>
           attribute float aFade;
+          attribute float aLod;
           varying float vBgFade;
+          varying float vBgLod;
           ${useDetail ? 'varying vec3 vBgWorldPos;' : ''}`
         )
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          vBgFade = aFade;`
+          vBgFade = aFade;
+          vBgLod = aLod;`
         )
         .replace(
           '#include <worldpos_vertex>',
@@ -4193,6 +4196,7 @@ export function buildEnvironment(
           '#include <common>',
           `#include <common>
           varying float vBgFade;
+          varying float vBgLod;
           ${
             useDetail
               ? `varying vec3 vBgWorldPos;
@@ -4233,6 +4237,9 @@ export function buildEnvironment(
             if (idx == 13) return 7.0 / 16.0;
             if (idx == 14) return 13.0 / 16.0;
             return 5.0 / 16.0;
+          }
+          float bgIgn(vec2 p) {
+            return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
           }`
         )
         .replace(
@@ -4256,6 +4263,11 @@ export function buildEnvironment(
             #endif
             float bayer = bgBayer4x4(floor(gl_FragCoord.xy));
             if (vBgFade <= bayer) discard;
+          }
+          if (vBgLod < 0.995) {
+            if (vBgLod < 0.03) discard;
+            float lodNoise = bgIgn(floor(gl_FragCoord.xy));
+            if (vBgLod <= lodNoise) discard;
           }
           #include <dithering_fragment>`
         );
@@ -4438,8 +4450,16 @@ export function buildEnvironment(
   const bgFadeArray = new Float32Array(bgTreeCount).fill(1);
   const bgFadeAttr = new THREE.InstancedBufferAttribute(bgFadeArray, 1);
   bgFadeAttr.setUsage(THREE.DynamicDrawUsage);
+  const bgCardLodArray = new Float32Array(bgTreeCount).fill(1);
+  const bgCardLodAttr = new THREE.InstancedBufferAttribute(bgCardLodArray, 1);
+  bgCardLodAttr.setUsage(THREE.DynamicDrawUsage);
+  const bgImpostorLodArray = new Float32Array(bgTreeCount).fill(0);
+  const bgImpostorLodAttr = new THREE.InstancedBufferAttribute(bgImpostorLodArray, 1);
+  bgImpostorLodAttr.setUsage(THREE.DynamicDrawUsage);
   bgTrunkGeo.setAttribute('aFade', bgFadeAttr);
   bgFolGeo.setAttribute('aFade', bgFadeAttr);
+  bgTrunkGeo.setAttribute('aLod', bgCardLodAttr);
+  bgFolGeo.setAttribute('aLod', bgCardLodAttr);
 
   const bgTrunks = new THREE.InstancedMesh(bgTrunkGeo, bgTrunkMat, bgTreeCount);
   const bgFolCards = new THREE.InstancedMesh(bgFolGeo, bgFolMat, bgTreeCount);
@@ -4449,7 +4469,8 @@ export function buildEnvironment(
   const bgTreeMeta: Array<{ x: number; y: number; z: number; rMax: number; yMax: number; fade: number }> = [];
   const bgMatrices: THREE.Matrix4[] = [];
   const hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
-  const IMPOSTOR_SWAP_M = 36;
+  const IMPOSTOR_FADE_START_M = 40;
+  const IMPOSTOR_FADE_END_M = 56;
 
   const col = new THREE.Color();
   let tPlaced = 0;
@@ -4540,6 +4561,7 @@ export function buildEnvironment(
     const impostorSpecies = isSocotra ? 'dragon_tree' : 'conifer';
     const impostorGeo = createImpostorGeometry(impostorSpecies);
     impostorGeo.setAttribute('aFade', bgFadeAttr);
+    impostorGeo.setAttribute('aLod', bgImpostorLodAttr);
     const impostors = new THREE.InstancedMesh(impostorGeo, createImpostorMaterial(impostorSpecies), tPlaced);
     const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     const proxies = new THREE.InstancedMesh(createImpostorShadowProxy(impostorSpecies), proxyMat, tPlaced);
@@ -4571,12 +4593,14 @@ export function buildEnvironment(
     group.userData.backdropCards = bgFolCards;
     group.userData.backdropTrunks = bgTrunks;
     group.userData.backdropProxies = proxies;
+    group.userData.backdropCardLod = bgCardLodArray;
+    group.userData.backdropImpostorLod = bgImpostorLodArray;
+    group.userData.backdropCardLodAttr = bgCardLodAttr;
+    group.userData.backdropImpostorLodAttr = bgImpostorLodAttr;
     for (let i = 0; i < tPlaced; i++) {
       impostors.setMatrixAt(i, hiddenMatrix);
-      proxies.setMatrixAt(i, hiddenMatrix);
     }
     impostors.instanceMatrix.needsUpdate = true;
-    proxies.instanceMatrix.needsUpdate = true;
   } else {
     group.add(bgTrunks, bgFolCards);
   }
@@ -4640,13 +4664,21 @@ export function buildEnvironment(
       if (impostors) {
         const cards = group.userData.backdropCards as THREE.InstancedMesh;
         const trunks = group.userData.backdropTrunks as THREE.InstancedMesh;
-        const proxies = group.userData.backdropProxies as THREE.InstancedMesh;
-        const useImpostor = camHorizDist > IMPOSTOR_SWAP_M;
+        const cardLod = group.userData.backdropCardLod as Float32Array;
+        const impostorLod = group.userData.backdropImpostorLod as Float32Array;
+        const fadeT = THREE.MathUtils.clamp(
+          (camHorizDist - IMPOSTOR_FADE_START_M) / (IMPOSTOR_FADE_END_M - IMPOSTOR_FADE_START_M),
+          0,
+          1
+        );
+        const impostorAmount = fadeT * fadeT * (3 - 2 * fadeT);
+        const cardAmount = 1 - impostorAmount;
+        cardLod[i] = cardAmount;
+        impostorLod[i] = impostorAmount;
         const live = bgMatrices[i];
-        trunks.setMatrixAt(i, useImpostor ? hiddenMatrix : live);
-        cards.setMatrixAt(i, useImpostor ? hiddenMatrix : live);
-        impostors.setMatrixAt(i, useImpostor ? live : hiddenMatrix);
-        proxies.setMatrixAt(i, useImpostor ? live : hiddenMatrix);
+        trunks.setMatrixAt(i, cardAmount > 0.02 ? live : hiddenMatrix);
+        cards.setMatrixAt(i, cardAmount > 0.02 ? live : hiddenMatrix);
+        impostors.setMatrixAt(i, impostorAmount > 0.02 ? live : hiddenMatrix);
         swapped = true;
       }
     }
@@ -4658,9 +4690,11 @@ export function buildEnvironment(
       bgTrunks.instanceMatrix.needsUpdate = true;
       bgFolCards.instanceMatrix.needsUpdate = true;
       const impostors = group.userData.backdropImpostors as THREE.InstancedMesh | undefined;
-      const proxies = group.userData.backdropProxies as THREE.InstancedMesh | undefined;
+      const cardLodAttr = group.userData.backdropCardLodAttr as THREE.InstancedBufferAttribute | undefined;
+      const impostorLodAttr = group.userData.backdropImpostorLodAttr as THREE.InstancedBufferAttribute | undefined;
       if (impostors) impostors.instanceMatrix.needsUpdate = true;
-      if (proxies) proxies.instanceMatrix.needsUpdate = true;
+      if (cardLodAttr) cardLodAttr.needsUpdate = true;
+      if (impostorLodAttr) impostorLodAttr.needsUpdate = true;
     }
   };
 

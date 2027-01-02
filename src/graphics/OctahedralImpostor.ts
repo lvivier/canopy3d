@@ -6,7 +6,7 @@ import { pbrAssets } from './PbrAssetManager';
 export const SHADOW_PROXY_LAYER = 4;
 
 export const IMPOSTOR_GRID = 8;
-export const IMPOSTOR_FRAME = 128;
+export const IMPOSTOR_FRAME = 512;
 export const IMPOSTOR_ATLAS = IMPOSTOR_GRID * IMPOSTOR_FRAME;
 
 export type ImpostorSpecies = 'conifer' | 'dragon_tree';
@@ -246,11 +246,11 @@ export function createImpostorMaterial(species: ImpostorSpecies): THREE.MeshStan
     roughness: 0.88,
     metalness: 0.02,
     side: THREE.DoubleSide,
-    alphaTest: 0.46,
+    alphaTest: 0.28,
     alphaToCoverage: true,
     envMapIntensity: 0.34,
   });
-  mat.customProgramCacheKey = () => `octahedral-impostor-${species}`;
+  mat.customProgramCacheKey = () => `octahedral-impostor-ign-lod-${species}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uImpostorAlbedo = { value: atlases.albedo };
     shader.uniforms.uImpostorNormal = { value: atlases.normal };
@@ -261,7 +261,9 @@ export function createImpostorMaterial(species: ImpostorSpecies): THREE.MeshStan
         '#include <common>',
         `#include <common>
         attribute float aFade;
+        attribute float aLod;
         varying float vBgFade;
+        varying float vBgLod;
         varying vec3 vImpostorWorld;
         varying vec3 vImpostorCenter;
         varying vec2 vImpostorUv;`
@@ -270,6 +272,7 @@ export function createImpostorMaterial(species: ImpostorSpecies): THREE.MeshStan
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vBgFade = aFade;
+        vBgLod = aLod;
         float sx = length(instanceMatrix[0].xyz);
         float sy = length(instanceMatrix[1].xyz);
         vec3 instCenter = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
@@ -301,6 +304,7 @@ export function createImpostorMaterial(species: ImpostorSpecies): THREE.MeshStan
         uniform sampler2D uImpostorDepth;
         uniform float uImpostorGrid;
         varying float vBgFade;
+        varying float vBgLod;
         varying vec3 vImpostorWorld;
         varying vec3 vImpostorCenter;
         varying vec2 vImpostorUv;
@@ -347,6 +351,9 @@ export function createImpostorMaterial(species: ImpostorSpecies): THREE.MeshStan
           if (idx == 13) return 7.0 / 16.0;
           if (idx == 14) return 13.0 / 16.0;
           return 5.0 / 16.0;
+        }
+        float bgIgn(vec2 p) {
+          return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
         }`
       )
       .replace(
@@ -375,36 +382,67 @@ export function createImpostorMaterial(species: ImpostorSpecies): THREE.MeshStan
           float bayer = bgBayer4x4(floor(gl_FragCoord.xy));
           if (vBgFade <= bayer) discard;
         }
+        if (vBgLod < 0.995) {
+          if (vBgLod < 0.03) discard;
+          float lodNoise = bgIgn(floor(gl_FragCoord.xy));
+          // vBgLod is impostor amount. Cards keep pixels where noise < cardLod,
+          // so impostors fill the complementary pixels.
+          if (vBgLod < 1.0 - lodNoise) discard;
+        }
         #include <dithering_fragment>`
       );
   };
   return mat;
 }
 
+function appendProxyPart(
+  targetPos: number[],
+  targetNor: number[],
+  geometry: THREE.BufferGeometry
+): void {
+  const src = geometry.index ? geometry.toNonIndexed() : geometry;
+  const p = src.attributes.position;
+  const n = src.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    targetPos.push(p.getX(i), p.getY(i), p.getZ(i));
+    targetNor.push(n.getX(i), n.getY(i), n.getZ(i));
+  }
+  if (src !== geometry) src.dispose();
+  geometry.dispose();
+}
+
 export function createImpostorShadowProxy(species: ImpostorSpecies): THREE.BufferGeometry {
   const { radius, height } = impostorBounds(species);
-  const trunk = new THREE.CylinderGeometry(0.12, 0.38, height * 0.72, 5);
+  const pos: number[] = [];
+  const nor: number[] = [];
+
+  const trunk = new THREE.CylinderGeometry(0.12, 0.38, height * 0.72, 12);
   trunk.translate(0, height * 0.36, 0);
-  const crown = new THREE.ConeGeometry(radius * 0.72, height * 0.62, 6);
-  crown.translate(0, height * 0.58, 0);
-  const trunkPos = trunk.index ? trunk.toNonIndexed() : trunk;
-  const crownPos = crown.index ? crown.toNonIndexed() : crown;
+  appendProxyPart(pos, nor, trunk);
+
+  // Round crown volumes so the ground shadow reads as a canopy, not a 6-sided cone.
+  if (species === 'dragon_tree') {
+    const crown = new THREE.SphereGeometry(radius * 0.78, 16, 10);
+    crown.scale(1.05, 0.42, 1.05);
+    crown.translate(0, height * 0.72, 0);
+    appendProxyPart(pos, nor, crown);
+  } else {
+    const lower = new THREE.SphereGeometry(radius * 0.7, 16, 10);
+    lower.scale(1.0, 0.78, 1.0);
+    lower.translate(0, height * 0.4, 0);
+    appendProxyPart(pos, nor, lower);
+    const mid = new THREE.SphereGeometry(radius * 0.5, 14, 9);
+    mid.scale(1.0, 0.92, 1.0);
+    mid.translate(0, height * 0.62, 0);
+    appendProxyPart(pos, nor, mid);
+    const tip = new THREE.SphereGeometry(radius * 0.28, 12, 8);
+    tip.scale(0.9, 1.35, 0.9);
+    tip.translate(0, height * 0.82, 0);
+    appendProxyPart(pos, nor, tip);
+  }
+
   const merged = new THREE.BufferGeometry();
-  const p1 = trunkPos.attributes.position;
-  const p2 = crownPos.attributes.position;
-  const n1 = trunkPos.attributes.normal;
-  const n2 = crownPos.attributes.normal;
-  const pos = new Float32Array((p1.count + p2.count) * 3);
-  const nor = new Float32Array((p1.count + p2.count) * 3);
-  pos.set(p1.array as Float32Array, 0);
-  pos.set(p2.array as Float32Array, p1.count * 3);
-  nor.set(n1.array as Float32Array, 0);
-  nor.set(n2.array as Float32Array, p1.count * 3);
-  merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  merged.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  trunk.dispose();
-  crown.dispose();
-  if (trunkPos !== trunk) trunkPos.dispose();
-  if (crownPos !== crown) crownPos.dispose();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  merged.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   return merged;
 }
