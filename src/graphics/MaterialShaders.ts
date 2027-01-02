@@ -189,6 +189,8 @@ export function applyBarkSurfaceShader(
       uBackTipX: { value: number };
       uCollarOpen: { value: number };
       uCollarBackY: { value: number };
+      uStemReleased: { value: number };
+      uButtStub: { value: number };
     };
   }
 ): void {
@@ -215,7 +217,7 @@ export function applyBarkSurfaceShader(
   const isArbutus = Boolean(opts.arbutusMode);
 
   mat.customProgramCacheKey = () =>
-    `bark-surface-${isArbutus ? 'arbutus-' : ''}${hasCut ? 'cut2-' : ''}${opts.site}-${opts.weather}-${Math.round(mossAmount * 10)}`;
+    `bark-surface-${isArbutus ? 'arbutus-' : ''}${hasCut ? 'cut4-' : ''}${opts.site}-${opts.weather}-${Math.round(mossAmount * 10)}`;
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uMossAmount = { value: mossAmount };
@@ -262,6 +264,8 @@ export function applyBarkSurfaceShader(
       uniform float uBackTipX;
       uniform float uCollarOpen;
       uniform float uCollarBackY;
+      uniform float uStemReleased;
+      uniform float uButtStub;
       varying vec3 vCutLocalPos;`
           : ''
       }
@@ -411,22 +415,33 @@ export function applyBarkSurfaceShader(
 
     const cutDiscardSnippet = hasCut
       ? `
-        if (uFaceEnabled > 0.5 || uBackEnabled > 0.5) {
+        if (uButtStub > 0.5) {
           vec3 tp = vCutLocalPos + uSeg0Pos;
           float lx = dot(tp.xz - uCutCenterXZ, uAimDir);
-          if (uFaceEnabled > 0.5 && lx > uFaceHingeX) {
-            float yFloor = uFaceTopY - uFaceSlope * max(0.0, lx * 0.992 - uFaceHingeX);
-            if (uCollarOpen > 0.5) {
-              if (tp.y > yFloor) discard;
-            } else if (tp.y < uFaceTopY - 0.002 && tp.y > yFloor) {
+          if (uBackEnabled > 0.5 && lx < uBackTipX && tp.y < uBackCenterY + uBackHalfH) discard;
+        } else if (uFaceEnabled > 0.5 || uBackEnabled > 0.5) {
+          vec3 tp = vCutLocalPos + uSeg0Pos;
+          float lx = dot(tp.xz - uCutCenterXZ, uAimDir);
+          if (uStemReleased > 0.5) {
+            // Fallen butt bark stays closed on the face. The back-cut lip still overlaps this log.
+            if (uBackEnabled > 0.5 && lx < uBackTipX && abs(tp.y - uBackCenterY) < uBackHalfH - 0.001) {
               discard;
             }
-          }
-          if (uBackEnabled > 0.5 && lx < uBackTipX) {
-            if (uCollarOpen > 0.5) {
-              if (tp.y > uCollarBackY) discard;
-            } else if (abs(tp.y - uBackCenterY) < uBackHalfH - 0.001) {
-              discard;
+          } else {
+            if (uFaceEnabled > 0.5 && lx > uFaceHingeX) {
+              float yFloor = uFaceTopY - uFaceSlope * max(0.0, lx * 0.992 - uFaceHingeX);
+              if (uCollarOpen > 0.5) {
+                if (tp.y > yFloor) discard;
+              } else if (tp.y < uFaceTopY - 0.002 && tp.y > yFloor) {
+                discard;
+              }
+            }
+            if (uBackEnabled > 0.5 && lx < uBackTipX) {
+              if (uCollarOpen > 0.5) {
+                if (tp.y > uCollarBackY) discard;
+              } else if (abs(tp.y - uBackCenterY) < uBackHalfH - 0.001) {
+                discard;
+              }
             }
           }
         }
