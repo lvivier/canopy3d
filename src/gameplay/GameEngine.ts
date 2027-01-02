@@ -4041,6 +4041,23 @@ export class GameEngine {
       samples: live.samples,
       impactIndex: live.impactIndex,
     });
+    this.presentAfterFallIfReady();
+  }
+
+  /** Debrief waits until the fall recording is closed, so Watch Again has the samples. */
+  private presentAfterFallIfReady(): void {
+    if (this.fallReplay || this.liveFallRecord || this.recordedPlayback) return;
+    if (this.screen !== 'playing') return;
+    if (this.jobFailed && this.failureDelay <= 0) {
+      this.presentJobFailure();
+      return;
+    }
+    if (!this.contractFinished || this.completionDelay > 0) return;
+    if (this.currentContract?.isQuickFell) {
+      if (!this.quickFellAfterFall) this.presentQuickFellAfterFall();
+      return;
+    }
+    this.finalizeContractDebrief();
   }
 
   private beginRecordedFallPlayback(index: number): void {
@@ -6448,15 +6465,10 @@ export class GameEngine {
       this.updateStemSettle(simDt);
       if (!this.fallReplay && this.jobFailed && this.failureDelay > 0) {
         this.failureDelay -= dt;
-        if (this.failureDelay <= 0) {
-          this.presentJobFailure();
-        }
+        if (this.failureDelay <= 0) this.presentAfterFallIfReady();
       } else if (!this.fallReplay && this.contractFinished && this.completionDelay > 0) {
         this.completionDelay -= dt;
-        if (this.completionDelay <= 0) {
-          if (this.currentContract?.isQuickFell) this.presentQuickFellAfterFall();
-          else this.finalizeContractDebrief();
-        }
+        if (this.completionDelay <= 0) this.presentAfterFallIfReady();
       }
     }
 
