@@ -498,32 +498,107 @@ function placeSandboxDropZone(
   return zone;
 }
 
-const CAMPAIGN_CONTRACTS_UNSORTED: ContractSpec[] = CAMPAIGN_JOBS;
-
 /** Opening Career job. Start Game and Quick Fell both use this creek alder. */
 export const OPENING_CAREER_JOB_ID = 'c2-creek-alder';
 
-/** Campaign order: ascending difficulty, then base payout. `index` is renumbered 1–N. */
-const CAMPAIGN_CONTRACTS_SORTED: ContractSpec[] = [...CAMPAIGN_CONTRACTS_UNSORTED].sort((a, b) =>
-  a.difficulty !== b.difficulty ? a.difficulty - b.difficulty : a.basePayout - b.basePayout
-);
+export interface CareerChapter {
+  id: string;
+  title: string;
+  jobIds: readonly string[];
+}
 
-/** Keep the rest of the difficulty/payout order; only the creek alder opens Career. */
+/** Career chapters shown on the Jobs board. Chapter order is campaign order. */
+export const CAREER_CHAPTERS: readonly CareerChapter[] = [
+  {
+    id: 'first-calls',
+    title: 'First Calls',
+    jobIds: ['c2-creek-alder', 'c1-homestead-prune', 'c3-cedar-over-shed'],
+  },
+  {
+    id: 'backyards',
+    title: 'Backyards',
+    jobIds: [
+      'c4-maple-crown',
+      'c12-headland-savanna',
+      'c9b-coastal-palms',
+      'c9c-coastal-birches',
+      'c9-pondside-willow',
+    ],
+  },
+  {
+    id: 'wind-country',
+    title: 'Wind Country',
+    jobIds: [
+      'c15-kootenay-aframe',
+      'c5-timber-ridge',
+      'c6-bluff-sitka',
+      'c16-larch-aspen-cabin',
+      'c19-nootka-bluff',
+    ],
+  },
+  {
+    id: 'tight-quarters',
+    title: 'Tight Quarters',
+    jobIds: [
+      'c10-hedge-smoke',
+      'c7-tight-clearance',
+      'c11-roadside-poplars',
+      'c13-redwood-grove',
+      'c14-eucalyptus-windbreak',
+      'c17-rockies-white-pine',
+    ],
+  },
+  {
+    id: 'master-arborist',
+    title: 'Master Arborist',
+    jobIds: [
+      'c18-sequoia-monarchs',
+      'c20-kootenay-gold',
+      'c21-scarlet-town',
+      'c22-valley-color',
+      'c8-cascadia-master',
+    ],
+  },
+];
+
+/** Campaign jobs in chapter order. `index` is renumbered 1–N; saves stay keyed by job id. */
 export const CAMPAIGN_CONTRACTS: ContractSpec[] = (() => {
-  const opening = CAMPAIGN_CONTRACTS_SORTED.find((c) => c.id === OPENING_CAREER_JOB_ID);
-  const rest = CAMPAIGN_CONTRACTS_SORTED.filter((c) => c.id !== OPENING_CAREER_JOB_ID);
-  const ordered = opening ? [opening, ...rest] : CAMPAIGN_CONTRACTS_SORTED;
+  const jobsById = new Map(CAMPAIGN_JOBS.map((job) => [job.id, job]));
+  const seen = new Set<string>();
+  const ordered: ContractSpec[] = [];
+  for (const chapter of CAREER_CHAPTERS) {
+    for (const id of chapter.jobIds) {
+      const job = jobsById.get(id);
+      if (!job) throw new Error(`Career chapter job is missing: ${id}`);
+      if (seen.has(id)) throw new Error(`Career chapter job is listed twice: ${id}`);
+      seen.add(id);
+      ordered.push(job);
+    }
+  }
+  for (const job of CAMPAIGN_JOBS) {
+    if (!seen.has(job.id)) throw new Error(`Campaign job is not in a career chapter: ${job.id}`);
+  }
+  if (ordered.length !== 24) throw new Error(`Career must keep all 24 jobs, found ${ordered.length}`);
+  if (ordered[0]?.id !== OPENING_CAREER_JOB_ID) {
+    throw new Error('Career must open with Creekside Alder Felling');
+  }
   return ordered.map((c, i) => ({ ...c, index: i + 1 }));
 })();
 
-/** First campaign job at each difficulty tier — finishing it raises arborist level to that tier. */
-export const LEVEL_GATE_CONTRACT_IDS: Record<number, string> = (() => {
-  const gates: Record<number, string> = {};
-  for (const c of CAMPAIGN_CONTRACTS) {
-    if (gates[c.difficulty] === undefined) gates[c.difficulty] = c.id;
-  }
-  return gates;
-})();
+export function getCareerChapterJobs(chapter: CareerChapter): ContractSpec[] {
+  return chapter.jobIds
+    .map((id) => CAMPAIGN_CONTRACTS.find((job) => job.id === id))
+    .filter((job): job is ContractSpec => job !== undefined);
+}
+
+/** Level-up jobs stay tied to these ids so existing saves keep the same unlocks. */
+export const LEVEL_GATE_CONTRACT_IDS: Record<number, string> = {
+  1: 'c2-creek-alder',
+  2: 'c3-cedar-over-shed',
+  3: 'c5-timber-ridge',
+  4: 'c6-bluff-sitka',
+  5: 'c8-cascadia-master',
+};
 
 export type CampaignCompletionMap = Record<string, { stars: number; score: number; earnings: number }>;
 
