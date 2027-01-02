@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SiteId, WeatherId } from '../types';
 import { DISPLAY_CURVE_FRAGMENT } from './DisplayCurve';
+import { getHeightFogParams, HEIGHT_FOG_GLSL, heightFogCustomUniforms, syncHeightFogCustomUniforms } from './HeightFog';
 
 export interface WaterShaderConfig {
   site: SiteId;
@@ -66,6 +67,7 @@ function createStandardOceanMaterial(cfg: WaterShaderConfig): AnimatedWaterMater
     uDeepColor: { value: deepColor },
     uFogColor: { value: cfg.fogColor.clone() },
     uFogDensity: { value: cfg.fogDensity },
+    ...heightFogCustomUniforms(),
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -97,18 +99,24 @@ function createStandardOceanMaterial(cfg: WaterShaderConfig): AnimatedWaterMater
       uniform vec3 uDeepColor;
       uniform vec3 uFogColor;
       uniform float uFogDensity;
+      uniform float uFogFalloff;
+      uniform float uFogBase;
+      uniform float uFogSunAmount;
+      uniform vec3 uFogSunDir;
+      uniform vec3 uFogSunColor;
       varying float vWaveCrest;
       varying float vShoreDepth;
       varying vec3 vWorldPos;
+      ${HEIGHT_FOG_GLSL}
       void main() {
         float depth = clamp(vShoreDepth, 0.15, 6.0);
         float shore = smoothstep(1.55, 0.22, depth);
         vec3 col = mix(uDeepColor, uShallowColor, clamp(shore * 0.85 + 0.08, 0.0, 1.0));
         float foam = max(smoothstep(0.62, 0.92, vWaveCrest) * uFoamAmount, shore * shore * 0.62);
         col = mix(col, vec3(0.93, 0.96, 0.97), clamp(foam, 0.0, 0.72));
-        float camDist = length(cameraPosition - vWorldPos);
-        float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * camDist * camDist);
-        col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+        float fogFactor = heightFogFactor(cameraPosition, vWorldPos, uFogDensity, uFogFalloff, uFogBase);
+        vec3 fogTint = heightFogTint(uFogColor, uFogSunColor, vWorldPos - cameraPosition, uFogSunDir, uFogSunAmount);
+        col = mix(col, fogTint, fogFactor);
         gl_FragColor = vec4(col, 1.0);
         ${DISPLAY_CURVE_FRAGMENT}
       }
@@ -118,6 +126,8 @@ function createStandardOceanMaterial(cfg: WaterShaderConfig): AnimatedWaterMater
     material,
     update: (elapsed: number, windSpeed?: number) => {
       uniforms.uTime.value = elapsed;
+      uniforms.uFogDensity.value = getHeightFogParams().density;
+      syncHeightFogCustomUniforms(uniforms);
       if (windSpeed === undefined) return;
       const next = oceanResponse(windSpeed, waveAmp, flowSpeed, foamAmount);
       uniforms.uWaveAmp.value = next.amp;
@@ -191,6 +201,7 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
     uBedColor: { value: bedColor },
     uFogColor: { value: cfg.fogColor.clone() },
     uFogDensity: { value: cfg.fogDensity },
+    ...heightFogCustomUniforms(),
     uWaveScale: { value: waveScale },
     uWaveAmp: { value: isOcean ? oceanResponse(cfg.windSpeed, waveAmp, flowSpeed, foamAmount).amp : waveAmp },
     uFlowDir: { value: flowDir },
@@ -252,6 +263,11 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
       uniform vec3 uBedColor;
       uniform vec3 uFogColor;
       uniform float uFogDensity;
+      uniform float uFogFalloff;
+      uniform float uFogBase;
+      uniform float uFogSunAmount;
+      uniform vec3 uFogSunDir;
+      uniform vec3 uFogSunColor;
       uniform float uWaveScale;
       uniform float uWaveAmp;
       uniform vec2 uFlowDir;
@@ -267,6 +283,7 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
       varying vec2 vStreamUv;
       varying float vWaveCrest;
       varying float vShoreDepth;
+      ${HEIGHT_FOG_GLSL}
 
       float hash21(vec2 p) {
         p = fract(p * vec2(234.34, 435.345));
@@ -410,10 +427,9 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
         vec3 color = mix(underwater, skyRefl, clamp(fresnel, 0.05, maxFresnel)) + sunGlint;
         color = mix(color, foamColor, clamp((crestFoam + bankEdgeFoam) * 0.60, 0.0, 0.65));
 
-        // Exponential distance fog matching Three.js FogExp2
-        float camDist = length(cameraPosition - vWorldPos);
-        float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * camDist * camDist);
-        color = mix(color, uFogColor, clamp(fogFactor, 0.0, 1.0));
+        float fogFactor = heightFogFactor(cameraPosition, vWorldPos, uFogDensity, uFogFalloff, uFogBase);
+        vec3 fogTint = heightFogTint(uFogColor, uFogSunColor, vWorldPos - cameraPosition, uFogSunDir, uFogSunAmount);
+        color = mix(color, fogTint, fogFactor);
 
         gl_FragColor = vec4(color, alpha);
         ${DISPLAY_CURVE_FRAGMENT}
@@ -425,6 +441,8 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
     material,
     update: (elapsed: number, windSpeed?: number) => {
       uniforms.uTime.value = elapsed;
+      uniforms.uFogDensity.value = getHeightFogParams().density;
+      syncHeightFogCustomUniforms(uniforms);
       if (!isOcean || windSpeed === undefined) return;
       const next = oceanResponse(windSpeed, waveAmp, flowSpeed, foamAmount);
       uniforms.uWaveAmp.value = next.amp;

@@ -6,7 +6,13 @@ import { ensureAoUv, pbrAssets, SITE_TERRAIN_PROFILES } from './PbrAssetManager'
 import { createWaterShaderMaterial } from './WaterShader';
 import { DISPLAY_CURVE_FRAGMENT, STANDARD_HASHED_ALPHA } from './DisplayCurve';
 import { markSkipScreenFx, tagSkipScreenFx } from './ScreenFxSkip';
-import { applyGroundCoverShader, applyGroundedRockShader, applyTerrainDetailShader, FoliageWindUniforms } from './MaterialShaders';
+import {
+  configureHeightFog,
+  getHeightFogParams,
+  HEIGHT_FOG_GLSL,
+  heightFogSceneDensity,
+} from './HeightFog';
+import { applyCreekBankTriplanarShader, applyGroundCoverShader, applyGroundedRockShader, applyTerrainDetailShader, FoliageWindUniforms } from './MaterialShaders';
 import {
   buildBackdropConiferCrownAssets,
   buildBotanicalFoliageCluster,
@@ -445,6 +451,11 @@ function createSkyDome(
     uCloudCover: { value: quality === 'high' ? p.cloudCover : 0.0 },
     uCloudTint: { value: new THREE.Color(p.cloudTint) },
     uCloudDark: { value: new THREE.Color(p.cloudDark) },
+    uFogColor: { value: new THREE.Color(p.fog) },
+    uFogDensity: { value: p.density },
+    uFogFalloff: { value: 0.11 },
+    uFogBase: { value: -1.35 },
+    uFogSunAmount: { value: 0.26 },
   };
 
   const useSkyPano = site === 'kootenay_rockies' || site === 'socotra_island';
@@ -502,7 +513,13 @@ function createSkyDome(
       uniform float uCloudCover;
       uniform vec3 uCloudTint;
       uniform vec3 uCloudDark;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      uniform float uFogFalloff;
+      uniform float uFogBase;
+      uniform float uFogSunAmount;
       varying vec3 vWorldPos;
+      ${HEIGHT_FOG_GLSL}
 
       float sHash(vec2 p) {
         p = fract(p * vec2(127.1, 311.7));
@@ -556,6 +573,11 @@ function createSkyDome(
           col = mix(col, cloudCol, density * horizonFade * 0.78);
         }
 
+        vec3 fogView = normalize(vWorldPos - cameraPosition);
+        float skyFog = heightFogSkyFactor(fogView, uFogDensity, uFogFalloff, uFogBase, cameraPosition.y);
+        vec3 skyFogTint = heightFogTint(uFogColor, uSunColor, fogView, uSunDir, uFogSunAmount);
+        col = mix(col, skyFogTint, skyFog);
+
         gl_FragColor = vec4(col, 1.0);
         ${DISPLAY_CURVE_FRAGMENT}
       }
@@ -570,7 +592,15 @@ function createSkyDome(
       uniform float uPanoHaze;
       uniform float uPanoYaw;
       uniform float uPanoHorizon;
+      uniform vec3 uFogColor;
+      uniform vec3 uSunColor;
+      uniform vec3 uSunDir;
+      uniform float uFogDensity;
+      uniform float uFogFalloff;
+      uniform float uFogBase;
+      uniform float uFogSunAmount;
       varying vec3 vWorldPos;
+      ${HEIGHT_FOG_GLSL}
 
       void main() {
         vec3 dir = normalize(vWorldPos - cameraPosition);
@@ -583,6 +613,9 @@ function createSkyDome(
         col = mix(col, zenith, smoothstep(0.52, 0.84, dir.y));
         float haze = smoothstep(0.05, -0.08, dir.y);
         col = mix(col, uHorizon, haze * uPanoHaze);
+        float skyFog = heightFogSkyFactor(dir, uFogDensity, uFogFalloff, uFogBase, cameraPosition.y);
+        vec3 skyFogTint = heightFogTint(uFogColor, uSunColor, dir, uSunDir, uFogSunAmount);
+        col = mix(col, skyFogTint, skyFog * 0.72);
         gl_FragColor = vec4(col, 1.0);
         ${DISPLAY_CURVE_FRAGMENT}
       }
@@ -604,6 +637,12 @@ function createSkyDome(
     sunColor,
     updateSky: (elapsed: number, windSpeed: number) => {
       uniforms.uTime.value = elapsed * (0.65 + windSpeed * 1.6);
+      const fog = getHeightFogParams();
+      uniforms.uFogDensity.value = fog.density;
+      uniforms.uFogFalloff.value = fog.falloff;
+      uniforms.uFogBase.value = fog.baseY;
+      uniforms.uFogSunAmount.value = fog.sunAmount;
+      (uniforms.uFogColor.value as THREE.Color).copy(fog.fogColor);
     },
   };
 }
@@ -654,7 +693,7 @@ function createGroundedRockMat(
   repeatY = 2
 ): THREE.MeshStandardMaterial {
   const mat = createStonePbrMat(tint, quality, repeatX, repeatY);
-  applyGroundedRockShader(mat, site, weather);
+  applyGroundedRockShader(mat, site, weather, quality);
   return mat;
 }
 
@@ -2497,7 +2536,15 @@ export function buildEnvironment(
   effectUpdaters.push((elapsed, windSpeed) => updateSky(elapsed, windSpeed));
   const fogScale =
     contract.site === 'socotra_island' ? 0.28 : contract.site === 'kootenay_rockies' ? 0.56 : 0.88;
-  const effectiveFogDensity = fogDensity * fogScale;
+  const effectiveFogDensity = heightFogSceneDensity(fogDensity * fogScale, contract.weather);
+  configureHeightFog({
+    site: contract.site,
+    weather: contract.weather,
+    density: fogDensity * fogScale,
+    fogColor,
+    sunDir,
+    sunColor,
+  });
   scene.fog = new THREE.FogExp2(fogColor, effectiveFogDensity);
   scene.background = new THREE.Color(fogColor);
 
@@ -2619,7 +2666,7 @@ export function buildEnvironment(
         skyHorizon,
         skyZenith: skyTop,
         fogColor: new THREE.Color(fogColor),
-        fogDensity: effectiveFogDensity,
+        fogDensity: getHeightFogParams().density,
         windSpeed: contract.windSpeed,
         detail: quality === 'high' ? 'high' : 'standard',
       });
@@ -2986,6 +3033,7 @@ export function buildEnvironment(
       roughness: quality === 'high' ? 0.56 : 0.72,
       metalness: 0.03,
     });
+    if (quality === 'high') applyCreekBankTriplanarShader(bankMat);
     const bankMesh = new THREE.Mesh(bankGeo, bankMat);
     bankMesh.receiveShadow = true;
     group.add(bankMesh);
