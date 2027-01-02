@@ -414,10 +414,10 @@ export class UIManager {
             ? `
         <div class="sandbox-section">
           <label>Number of trees</label>
-          <div class="choice-grid count-choices">
+          <div class="count-segmented" role="group" aria-label="Number of trees">
             ${Array.from({ length: SANDBOX_TREE_COUNT_MAX - SANDBOX_TREE_COUNT_MIN + 1 }, (_, i) => {
               const count = SANDBOX_TREE_COUNT_MIN + i;
-              return `<button class="choice-btn ${this.sbTreeCount === count ? 'active' : ''}" data-tree-count="${count}">${count}</button>`;
+              return `<button type="button" class="choice-btn ${this.sbTreeCount === count ? 'active' : ''}" data-tree-count="${count}" aria-pressed="${this.sbTreeCount === count}">${count}</button>`;
             }).join('')}
           </div>
         </div>
@@ -585,7 +585,9 @@ export class UIManager {
     if (!wrap) return;
 
     wrap.querySelectorAll<HTMLElement>('[data-tree-count]').forEach((el) => {
-      el.classList.toggle('active', Number(el.dataset.treeCount) === this.sbTreeCount);
+      const active = Number(el.dataset.treeCount) === this.sbTreeCount;
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
     wrap.querySelectorAll<HTMLElement>('[data-species]').forEach((el) => {
       const active = this.sbSpeciesIds.includes(el.dataset.species as SpeciesId);

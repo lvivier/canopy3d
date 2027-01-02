@@ -515,14 +515,42 @@ body,
   color: var(--text-muted);
 }
 
-.choice-grid.count-choices {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+.count-segmented {
+  display: flex;
+  width: min(100%, 360px);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
 }
 
-.choice-grid.count-choices .choice-btn {
+.count-segmented .choice-btn {
+  flex: 1 1 0;
+  min-width: 0;
   align-items: center;
+  justify-content: center;
   text-align: center;
   font-weight: 700;
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  padding: 10px 0;
+}
+
+.count-segmented .choice-btn:last-child {
+  border-right: 0;
+}
+
+.count-segmented .choice-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.count-segmented .choice-btn.active,
+.count-segmented .choice-btn.active:hover {
+  background: rgba(16, 185, 129, 0.28);
+  color: #eafff4;
 }
 
 .sandbox-section label {
@@ -1881,7 +1909,7 @@ body:has(.fall-replay-active) #canopy-boot-perf {
   .choice-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .choice-grid.count-choices {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+  .count-segmented {
+    width: 100%;
   }
 }
