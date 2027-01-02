@@ -64,6 +64,7 @@ export class PlanarReflection {
     this.target.texture.generateMipmaps = false;
     this.target.texture.minFilter = THREE.LinearFilter;
     this.target.texture.magFilter = THREE.LinearFilter;
+    this.camera.layers.enable(2);
   }
 
   public get texture(): THREE.Texture {

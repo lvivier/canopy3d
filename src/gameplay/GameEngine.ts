@@ -60,6 +60,7 @@ import {
   PlanarReflection,
   planarWaterPlaneY,
 } from '../graphics/PlanarReflection';
+import { CascadedShadowSystem, LEAF_SHADOW_LAYER } from '../graphics/CascadedShadows';
 
 type HUDListener = (state: GameHUDState) => void;
 
@@ -105,6 +106,7 @@ export class GameEngine {
   public audio: AudioEngine;
 
   private env: BuiltEnvironment | null = null;
+  private cascadedShadows: CascadedShadowSystem | null = null;
   private trees: TreeRuntime[] = [];
   private currentContract: ContractSpec | null = null;
   private graphicsQuality: GraphicsQuality = 'high';
@@ -307,6 +309,8 @@ export class GameEngine {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#c4b49a');
     this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.25, 400);
+    this.camera.layers.enable(LEAF_SHADOW_LAYER);
+    this.raycaster.layers.enable(LEAF_SHADOW_LAYER);
     pbrAssets.configureRenderer(this.renderer, this.graphicsQuality);
     this.cameraCtrl = new CameraController(this.camera, canvas);
     this.particles = new ParticleSystem(this.scene);
@@ -612,6 +616,9 @@ export class GameEngine {
       | 'trunkmid'
       | 'cedarreflect'
       | 'pond'
+      | 'trunkshadow'
+      | 'treeline'
+      | 'ridgeforest'
   ): void {
     this.cameraCtrl.cancelIntro(false);
     const tree = this.getActiveTree();
@@ -646,6 +653,12 @@ export class GameEngine {
       this.cameraCtrl.focusOn(new THREE.Vector3(0, 0.35, cz), 26, 1.18, 1.62);
     } else if (view === 'ridge') {
       this.cameraCtrl.focusOn(new THREE.Vector3(tx, 2.6, tz), 24, 1.36, 2.35);
+    } else if (view === 'trunkshadow') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(tx, 0.55, tz), 5.2, 1.34, 0.42);
+    } else if (view === 'treeline') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(tx * 0.15, 1.4, tz * 0.15), 28, 1.22, 2.55);
+    } else if (view === 'ridgeforest') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(tx, 6.5, tz), 42, 1.08, 2.72);
     } else {
       this.cameraCtrl.focusOn(
         new THREE.Vector3(tx, height * 0.36, tz),
@@ -693,6 +706,7 @@ export class GameEngine {
       }
       this.env = buildEnvironment(this.scene, this.currentContract, this.graphicsQuality);
       this.applyEnvironmentLighting(this.currentContract, this.env);
+      this.syncCascadedShadows();
       this.showToast(
         quality === 'high'
           ? 'Detail: High (2K PBR · HDRI · God Rays · Water)'
@@ -783,6 +797,8 @@ export class GameEngine {
     const released = releaseWorld(this.scene, this.env, this.trees);
     this.env = released.env;
     this.trees = released.trees;
+    this.cascadedShadows?.dispose();
+    this.cascadedShadows = null;
     this.standardShadowKey = '';
     this.settlingStems = [];
     this.aimGuideGroup.visible = false;
@@ -910,6 +926,7 @@ export class GameEngine {
 
     this.env = buildEnvironment(this.scene, contract, this.graphicsQuality);
     this.applyEnvironmentLighting(contract, this.env);
+    this.syncCascadedShadows();
     this.particles.setWeather(contract.weather);
     this.audio.setEnvironment(contract.site, contract.weather);
     this.audio.setWindLevel(contract.windSpeed);
@@ -969,6 +986,8 @@ export class GameEngine {
       this.scene.add(tree.dropZoneGroup);
     }
     this.trees.push(tree);
+    this.cascadedShadows?.setupScene(tree.rootGroup);
+    this.applyLeafShadowPolicy();
   }
 
   private armFirstTree(): void {
@@ -1240,6 +1259,12 @@ export class GameEngine {
     if (this.graphicsQuality === 'standard' && this.screen === 'playing') {
       this.updateStandardShadowFit(sun);
     }
+    const falling = this.trees.some((tree) => tree.stage === 'falling');
+    if (this.cascadedShadows?.enabled) {
+      this.cascadedShadows.setupScene(this.scene);
+      this.cascadedShadows.update(dt, falling);
+      return;
+    }
     for (const tree of this.trees) {
       if (tree.stage === 'falling') {
         if (this.graphicsQuality === 'high') this.fitHighShadow(sun);
@@ -1257,13 +1282,35 @@ export class GameEngine {
 
   private applyLeafShadowPolicy(): void {
     const cast = this.graphicsQuality === 'high';
+    const csm = this.cascadedShadows?.enabled === true;
     for (const tree of this.trees) {
       tree.rootGroup.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
         if (!mesh.isMesh || mesh.userData?.leafShadowCard !== true) return;
         mesh.castShadow = cast;
+        mesh.layers.set(csm ? LEAF_SHADOW_LAYER : 0);
       });
     }
+  }
+
+  private syncCascadedShadows(): void {
+    const playHigh = this.graphicsQuality === 'high' && this.screen === 'playing' && !!this.env;
+    if (!playHigh || !this.env) {
+      this.cascadedShadows?.disable();
+      this.applyLeafShadowPolicy();
+      return;
+    }
+    if (this.cascadedShadows && !this.cascadedShadows.ownsSun(this.env.sunLight)) {
+      this.cascadedShadows.dispose();
+      this.cascadedShadows = null;
+    }
+    if (!this.cascadedShadows) {
+      this.cascadedShadows = new CascadedShadowSystem(this.camera, this.scene, this.env.sunLight);
+    }
+    this.cascadedShadows.setSunDirection(this.env.sunDir);
+    this.cascadedShadows.enable();
+    this.cascadedShadows.setupScene(this.scene);
+    this.applyLeafShadowPolicy();
   }
 
   private updateStandardShadowFit(sun: THREE.DirectionalLight): void {
@@ -5798,6 +5845,8 @@ export class GameEngine {
     this.timer.dispose();
     this.audio.dispose();
     this.postPipeline?.dispose();
+    this.cascadedShadows?.dispose();
+    this.cascadedShadows = null;
     this.planarReflection?.dispose();
     this.planarReflection = null;
     pbrAssets.dispose();

@@ -1,0 +1,15 @@
+{
+  "species": [
+    "conifer",
+    "dragon_tree"
+  ],
+  "grid": 8,
+  "frame": 128,
+  "atlas": 1024,
+  "hemisphere": "upper",
+  "maps": [
+    "albedo",
+    "normal",
+    "depth"
+  ]
+}
