@@ -187,6 +187,8 @@ export function applyBarkSurfaceShader(
       uBackCenterY: { value: number };
       uBackHalfH: { value: number };
       uBackTipX: { value: number };
+      uCollarOpen: { value: number };
+      uCollarBackY: { value: number };
     };
   }
 ): void {
@@ -213,7 +215,7 @@ export function applyBarkSurfaceShader(
   const isArbutus = Boolean(opts.arbutusMode);
 
   mat.customProgramCacheKey = () =>
-    `bark-surface-${isArbutus ? 'arbutus-' : ''}${hasCut ? 'cut-' : ''}${opts.site}-${opts.weather}-${Math.round(mossAmount * 10)}`;
+    `bark-surface-${isArbutus ? 'arbutus-' : ''}${hasCut ? 'cut2-' : ''}${opts.site}-${opts.weather}-${Math.round(mossAmount * 10)}`;
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uMossAmount = { value: mossAmount };
@@ -258,6 +260,8 @@ export function applyBarkSurfaceShader(
       uniform float uBackCenterY;
       uniform float uBackHalfH;
       uniform float uBackTipX;
+      uniform float uCollarOpen;
+      uniform float uCollarBackY;
       varying vec3 vCutLocalPos;`
           : ''
       }
@@ -412,12 +416,16 @@ export function applyBarkSurfaceShader(
           float lx = dot(tp.xz - uCutCenterXZ, uAimDir);
           if (uFaceEnabled > 0.5 && lx > uFaceHingeX) {
             float yFloor = uFaceTopY - uFaceSlope * max(0.0, lx * 0.992 - uFaceHingeX);
-            if (tp.y < uFaceTopY - 0.002 && tp.y > yFloor) {
+            if (uCollarOpen > 0.5) {
+              if (tp.y > yFloor) discard;
+            } else if (tp.y < uFaceTopY - 0.002 && tp.y > yFloor) {
               discard;
             }
           }
           if (uBackEnabled > 0.5 && lx < uBackTipX) {
-            if (abs(tp.y - uBackCenterY) < uBackHalfH - 0.001) {
+            if (uCollarOpen > 0.5) {
+              if (tp.y > uCollarBackY) discard;
+            } else if (abs(tp.y - uBackCenterY) < uBackHalfH - 0.001) {
               discard;
             }
           }

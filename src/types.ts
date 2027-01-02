@@ -341,7 +341,13 @@ export interface TreeRuntime {
     uBackCenterY: { value: number };
     uBackHalfH: { value: number };
     uBackTipX: { value: number };
+    /** Collar only: after the hinge releases, open the stump down to the player's cuts. */
+    uCollarOpen: { value: number };
+    /** Collar only: height of the back-cut shelf left on the stump after the stem leaves. */
+    uCollarBackY: { value: number };
   };
+  /** Collar bark uniforms. Shares cut planes with the stem, with its own open flag. */
+  collarCutUniforms: TreeRuntime['cutShaderUniforms'];
   /** Height (in trunkPivot local Y) of the horizontal Humboldt ceiling cut */
   cutTopY: number;
   /** Exact trunk centerline XZ offset (in trunkPivot local coords) at cutTopY */
