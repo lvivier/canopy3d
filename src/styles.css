@@ -504,6 +504,10 @@ body,
   margin-bottom: 18px;
 }
 
+.sandbox-species-group + .sandbox-species-group {
+  margin-top: 16px;
+}
+
 .sandbox-section label {
   display: block;
   font-size: 0.82rem;

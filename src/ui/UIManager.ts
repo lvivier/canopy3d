@@ -11,7 +11,7 @@ import {
 } from '../data/contracts';
 import { SPECIES_LIST } from '../data/species';
 import { GameEngine } from '../gameplay/GameEngine';
-import { GameHUDState, GraphicsQuality, SawHand, SiteId, SpeciesId, ToneMappingLook, ToolId, WeatherId } from '../types';
+import { GameHUDState, GraphicsQuality, SawHand, SiteId, SpeciesId, SpeciesSpec, ToneMappingLook, ToolId, WeatherId } from '../types';
 import { isTouchUi } from './inputHints';
 
 const TOOL_META: Record<ToolId, { name: string; key: string; icon: string; desc: string }> = {
@@ -40,6 +40,27 @@ const TOOL_META: Record<ToolId, { name: string; key: string; icon: string; desc:
     desc: 'Limb fallen logs & slice sawlogs',
   },
 };
+
+/** Card type already printed on Free Cut species buttons. Palms use crown shape, not category. */
+function sandboxSpeciesTypeLabel(species: SpeciesSpec): 'Conifer' | 'Hardwood' | 'Palm' {
+  if (species.crownShape === 'palm_rosette') return 'Palm';
+  return species.category === 'conifer' ? 'Conifer' : 'Hardwood';
+}
+
+const SANDBOX_SPECIES_GROUPS: { type: 'Conifer' | 'Hardwood' | 'Palm'; label: string }[] = [
+  { type: 'Conifer', label: 'Conifers' },
+  { type: 'Hardwood', label: 'Hardwoods' },
+  { type: 'Palm', label: 'Palms' },
+];
+
+function groupSandboxSpeciesChoices(speciesChoices: SpeciesSpec[]): { label: string; items: SpeciesSpec[] }[] {
+  return SANDBOX_SPECIES_GROUPS.map(({ type, label }) => ({
+    label,
+    items: speciesChoices
+      .filter((species) => sandboxSpeciesTypeLabel(species) === type)
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  })).filter((group) => group.items.length > 0);
+}
 
 const SITE_NAMES: Record<SiteId, string> = {
   coastal_homestead: 'Coastal Homestead',
@@ -354,6 +375,7 @@ export class UIManager {
     const availableSpecies = sandboxAvailableSpecies(state.encounteredSpecies);
     const availableSites = sandboxAvailableSites(state.encounteredSites);
     const speciesChoices = SPECIES_LIST.filter((s) => availableSpecies.includes(s.id));
+    const speciesGroups = groupSandboxSpeciesChoices(speciesChoices);
     const siteChoices = (Object.keys(SITE_NAMES) as SiteId[]).filter((id) =>
       availableSites.includes(id)
     );
@@ -377,19 +399,27 @@ export class UIManager {
             ? `
         <div class="sandbox-section">
           <label>Select tree species</label>
-          <div class="choice-grid species-choices">
-            ${speciesChoices
-              .map(
-                (s) => `
+          ${speciesGroups
+            .map(
+              ({ label, items }) => `
+          <section class="species-group sandbox-species-group" aria-label="${label}">
+            <h3 class="species-group-title">${label} <span class="species-group-count">${items.length}</span></h3>
+            <div class="choice-grid species-choices">
+              ${items
+                .map(
+                  (s) => `
               <button class="choice-btn ${this.sbSpecies === s.id ? 'active' : ''}" data-species="${s.id}">
                 <strong>${s.name}</strong>
                 <span>${s.latinName}</span>
-                <small>${s.crownShape === 'palm_rosette' ? 'Palm' : s.category === 'conifer' ? 'Conifer' : 'Hardwood'}</small>
+                <small>${sandboxSpeciesTypeLabel(s)}</small>
               </button>
             `
-              )
-              .join('')}
-          </div>
+                )
+                .join('')}
+            </div>
+          </section>`
+            )
+            .join('')}
         </div>
 
         <div class="sandbox-section" id="sb-foliage-section">
