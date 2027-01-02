@@ -401,6 +401,10 @@ export interface TreeRuntime {
   /** Scoring outcomes */
   landedInDropZone: boolean;
   hitHazards: string[];
+  /** Meters from the scored stem midpoint to the drop-zone center, once the stem has landed. */
+  landingDistanceM: number | null;
+  /** Clean landing, safe miss, or property hit after the stem is scored. */
+  landingKind: 'clean' | 'safe_miss' | 'property_hit' | null;
   prunedTargetCount: number;
   prunedHealthyPenaltyCount: number;
   limbedCount: number;
@@ -478,6 +482,14 @@ export interface GameHUDState {
   quickFellSpeciesPickerOpen: boolean;
   /** Protected objects struck on this Quick Fell, if any. */
   quickFellHitHazards: string[];
+  /** After-fall landing proximity for trees that have a drop zone. */
+  landingReadouts: Array<{
+    treeId: string;
+    speciesName: string;
+    zoneLabel: string;
+    kind: 'clean' | 'safe_miss' | 'property_hit';
+    distanceM: number;
+  }>;
   cameraAngleDeg: number;
   /** Contract progress */
   completedContracts: Record<string, { stars: number; score: number; earnings: number }>;
@@ -503,6 +515,12 @@ export interface GameHUDState {
     penalties: string[];
     highlights: string[];
     hasNextContract: boolean;
+    landings: Array<{
+      speciesName: string;
+      zoneLabel: string;
+      kind: 'clean' | 'safe_miss' | 'property_hit';
+      distanceM: number;
+    }>;
   };
   /** Live floating toast notifications */
   toast?: {

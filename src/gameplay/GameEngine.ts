@@ -62,7 +62,13 @@ import {
   setExtraFramePhasesEnabled,
 } from './bootPerf';
 import { mountTitlePreview, releasePlayableTrees, releaseWorld } from './sceneSession';
-import { fallFitsDropZone } from './dropZoneAllowance';
+import {
+  classifyLanding,
+  fallFitsDropZone,
+  landingReadoutSentence,
+  measureFallLanding,
+  type LandingKind,
+} from './dropZoneAllowance';
 import {
   applyFallSample,
   captureFallSample,
@@ -345,6 +351,8 @@ export class GameEngine {
   private fallRecordings: FallRecording[] = [];
   private liveFallRecord: LiveFallRecord | null = null;
   private recordedPlayback: RecordedFallPlayback | null = null;
+  /** Ground marks from each scored stem midpoint to its drop-zone center. */
+  private landingMarkerGroups: THREE.Group[] = [];
 
   constructor(canvas: HTMLCanvasElement, hudListener: HUDListener, config: GameEngineConfig = {}) {
     this.canvas = canvas;
@@ -895,6 +903,7 @@ export class GameEngine {
     this.pendingFallReplay = null;
     this.recordedPlayback = null;
     this.liveFallRecord = null;
+    this.clearLandingMarkers();
     this.particles.setLooseTimberFrozen(false);
     this.endFallReplay(false);
     this.activeWedgeAnim = null;
@@ -1133,6 +1142,7 @@ export class GameEngine {
       this.recordedPlayback = null;
       this.particles.setLooseTimberFrozen(false);
     }
+    this.clearLandingMarkers();
   }
 
   private preparePlayWorld(): void {
@@ -3819,6 +3829,115 @@ export class GameEngine {
     return any;
   }
 
+  private collectLandingReadouts(): GameHUDState['landingReadouts'] {
+    const rows: GameHUDState['landingReadouts'] = [];
+    for (const tree of this.trees) {
+      if (tree.landingDistanceM === null || !tree.landingKind || !tree.spec.dropZone) continue;
+      rows.push({
+        treeId: tree.spec.id,
+        speciesName: tree.speciesSpec.name,
+        zoneLabel: tree.spec.dropZone.label ?? 'drop zone',
+        kind: tree.landingKind,
+        distanceM: tree.landingDistanceM,
+      });
+    }
+    return rows;
+  }
+
+  private clearLandingMarkers(): void {
+    for (const group of this.landingMarkerGroups) {
+      disposeSceneResources(group);
+      this.scene.remove(group);
+    }
+    this.landingMarkerGroups = [];
+  }
+
+  private landingMarkerColor(kind: LandingKind): string {
+    if (kind === 'clean') return '#34d399';
+    if (kind === 'safe_miss') return '#fbbf24';
+    return '#f87171';
+  }
+
+  /** Draw the scored stem midpoint, the drop-zone center, and the gap between them. */
+  private showLandingMarkers(
+    tree: TreeRuntime,
+    midX: number,
+    midZ: number,
+    kind: LandingKind
+  ): void {
+    const zone = tree.spec.dropZone;
+    const site = this.currentContract?.site;
+    if (!zone || !site) return;
+
+    this.landingMarkerGroups = this.landingMarkerGroups.filter((group) => {
+      if (group.userData.treeId !== tree.spec.id) return true;
+      disposeSceneResources(group);
+      this.scene.remove(group);
+      return false;
+    });
+
+    const color = this.landingMarkerColor(kind);
+    const group = new THREE.Group();
+    group.userData.treeId = tree.spec.id;
+    const groundY = (x: number, z: number) => getTerrainHeight(x, z, site) + 0.12;
+
+    const pip = (x: number, z: number, radius: number) => {
+      const mesh = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.45, radius, 20),
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: 0.92,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          depthTest: false,
+        })
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, groundY(x, z), z);
+      mesh.renderOrder = 12;
+      group.add(mesh);
+    };
+    pip(zone.x, zone.z, 0.42);
+    pip(midX, midZ, 0.55);
+
+    const dx = midX - zone.x;
+    const dz = midZ - zone.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.08) {
+      const line = new THREE.Mesh(
+        new THREE.PlaneGeometry(dist, 0.09),
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: 0.8,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          depthTest: false,
+        })
+      );
+      line.rotation.x = -Math.PI / 2;
+      line.rotation.z = -Math.atan2(dz, dx);
+      line.position.set((zone.x + midX) * 0.5, (groundY(zone.x, zone.z) + groundY(midX, midZ)) * 0.5, (zone.z + midZ) * 0.5);
+      line.renderOrder = 12;
+      group.add(line);
+    }
+
+    markSkipScreenFx(group, { isOverlay: true });
+    this.scene.add(group);
+    this.landingMarkerGroups.push(group);
+  }
+
+  private syncLandingMarkerVisibility(): void {
+    const hide =
+      this.screen !== 'playing' && this.screen !== 'debrief'
+        ? true
+        : this.fallReplay !== null || this.recordedPlayback !== null;
+    for (const group of this.landingMarkerGroups) {
+      group.visible = !hide;
+    }
+  }
+
   private evaluateFallOutcome(tree: TreeRuntime): void {
     const contract = this.currentContract;
     if (!contract) return;
@@ -3861,22 +3980,32 @@ export class GameEngine {
     }
     tree.hitHazards = hitHazards;
 
-    // 2. Check Drop Zone accuracy
+    // 2. Check Drop Zone accuracy with the same allowance the aim preview uses.
     if (tree.spec.dropZone) {
-      tree.landedInDropZone = fallFitsDropZone(
+      const landing = measureFallLanding(
         tree.spec.x,
         tree.spec.z,
         h,
         tree.actualFallDirection,
         tree.spec.dropZone
       );
+      tree.landedInDropZone = landing.fits;
+      tree.landingDistanceM = landing.distanceM;
+      tree.landingKind = classifyLanding(landing.fits, hitHazards.length > 0);
+      this.showLandingMarkers(tree, landing.midX, landing.midZ, tree.landingKind);
     } else {
       tree.landedInDropZone = hitHazards.length === 0;
+      tree.landingDistanceM = null;
+      tree.landingKind = hitHazards.length > 0 ? 'property_hit' : null;
     }
 
     if (hitHazards.length > 0) {
       for (const r of tree.buckRings) r.ringMesh.visible = false;
-      this.showToast(`Impact! Damaged: ${hitHazards.join(', ')}`, 'danger');
+      const proximity =
+        tree.landingDistanceM !== null
+          ? ` ${landingReadoutSentence('property_hit', tree.landingDistanceM)}`
+          : '';
+      this.showToast(`Impact! Damaged: ${hitHazards.join(', ')}.${proximity}`, 'danger');
       this.audio.playWarningBuzz();
       this.beginProtectedObjectFailure(tree);
       return;
@@ -3889,7 +4018,10 @@ export class GameEngine {
       r.ringMesh.visible = showBuckRings;
     }
 
-    if (tree.landedInDropZone) {
+    if (tree.landingKind && tree.landingDistanceM !== null) {
+      this.showToast(landingReadoutSentence(tree.landingKind, tree.landingDistanceM), tree.landingKind === 'clean' ? 'good' : 'info');
+      if (tree.landingKind === 'clean') this.audio.playSuccessChime();
+    } else if (tree.landedInDropZone) {
       this.showToast('Bullseye drop! Right in the drop zone!', 'good');
       this.audio.playSuccessChime();
     } else {
@@ -4027,6 +4159,12 @@ export class GameEngine {
       penalties: strikes.flatMap((t) => t.hitHazards.map((h) => `${t.speciesSpec.name} struck ${h}`)),
       highlights: [],
       hasNextContract: false,
+      landings: this.collectLandingReadouts().map((row) => ({
+        speciesName: row.speciesName,
+        zoneLabel: row.zoneLabel,
+        kind: row.kind,
+        distanceM: row.distanceM,
+      })),
     };
 
     this.audio.setSawActive('none');
@@ -4286,10 +4424,16 @@ export class GameEngine {
           safetyBonus = 0;
           penalties.push(`${t.speciesSpec.name} struck: ${t.hitHazards.join(', ')}`);
         } else if (t.landedInDropZone) {
-          highlights.push(`Pinpoint drop into ${t.spec.dropZone?.label ?? 'drop zone'} (${t.speciesSpec.name})`);
+          const proximity =
+            t.landingDistanceM !== null ? ` · stem sat ${t.landingDistanceM.toFixed(1)} m from center` : '';
+          highlights.push(
+            `Clean landing in ${t.spec.dropZone?.label ?? 'drop zone'} (${t.speciesSpec.name})${proximity}`
+          );
         } else {
           accuracyPoints -= 18;
-          penalties.push(`${t.speciesSpec.name} landed outside the drop zone`);
+          const proximity =
+            t.landingDistanceM !== null ? ` · stem sat ${t.landingDistanceM.toFixed(1)} m from center` : '';
+          penalties.push(`${t.speciesSpec.name} safe miss outside the drop zone${proximity}`);
         }
 
         if (t.hingeIntegrity > 0.75) {
@@ -4371,6 +4515,12 @@ export class GameEngine {
       penalties,
       highlights,
       hasNextContract: !contract.isSandbox && nextUnlocked !== undefined,
+      landings: this.collectLandingReadouts().map((row) => ({
+        speciesName: row.speciesName,
+        zoneLabel: row.zoneLabel,
+        kind: row.kind,
+        distanceM: row.distanceM,
+      })),
     };
 
     this.screen = 'debrief';
@@ -6088,7 +6238,13 @@ export class GameEngine {
 
       const isDone = tree.completed || tree.stage === 'fallen' || tree.stage === 'bucked';
       const isActive = activeTree?.spec.id === tree.spec.id;
-      const targetFade = !isDone && isActive ? 1 : 0;
+      const landed = tree.landingDistanceM !== null;
+      // Keep the landing lane after the stem is down so the player can see how close it sat.
+      const targetFade = landed && (isActive || this.quickFellAfterFall || this.screen === 'debrief')
+        ? 0.9
+        : !isDone && isActive
+          ? 1
+          : 0;
       const fadeSpeed = targetFade === 0 ? 6.5 : 4.2;
       dzData.fade += (targetFade - dzData.fade) * Math.min(1, fadeSpeed * dt);
 
@@ -6473,6 +6629,7 @@ export class GameEngine {
         this.quickFellAfterFall && this.fallReplay === null && this.recordedPlayback === null,
       quickFellSpeciesPickerOpen: this.quickFellSpeciesPickerOpen,
       quickFellHitHazards: this.trees.flatMap((t) => t.hitHazards),
+      landingReadouts: this.collectLandingReadouts(),
       cameraAngleDeg: this.cameraCtrl.getAzimuthDeg(),
       completedContracts: this.completedContracts,
       totalEarnings: this.totalEarnings,
@@ -6535,6 +6692,7 @@ export class GameEngine {
     }
 
     this.updateVisualGuides(dt);
+    this.syncLandingMarkerVisibility();
     const activeWindSpeed = this.currentContract?.windSpeed ?? 0.18;
     const activeWindAngle = this.currentContract?.windAngle ?? 0.5;
     this.foliageWindUniforms.uTime.value = this.elapsed;

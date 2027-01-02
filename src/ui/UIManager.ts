@@ -19,6 +19,11 @@ import { SPECIES_LIST } from '../data/species';
 import { GameEngine, type GameEngineConfig } from '../gameplay/GameEngine';
 import { GameHUDState, GraphicsQuality, SawHand, SiteId, SpeciesId, SpeciesSpec, ToneMappingLook, ToolId, WeatherId } from '../types';
 import { isTouchUi } from './inputHints';
+import {
+  formatLandingDistance,
+  landingKindLabel,
+  landingReadoutSentence,
+} from '../gameplay/dropZoneAllowance';
 
 const TOOL_META: Record<ToolId, { name: string; key: string; icon: string; desc: string }> = {
   prune: {
@@ -714,6 +719,8 @@ export class UIManager {
 
       <div class="hud-toast" id="hud-toast"></div>
 
+      <div class="landing-readout" id="hud-landing-readout" hidden></div>
+
       <div class="hud-cut-gauge" id="hud-cut-gauge">
         <div class="gauge-header">
           <span class="gauge-label" id="gauge-label">Face Notch Depth</span>
@@ -759,6 +766,7 @@ export class UIManager {
         <div class="quick-fell-after-card">
           <div class="eyebrow">Quick Fell</div>
           <h2 id="qf-after-title">Tree is down</h2>
+          <p class="landing-readout-line" id="qf-after-landing" hidden></p>
           <p class="quick-fell-after-note" id="qf-after-note">
             Watch Again plays the recorded fall.
           </p>
@@ -1193,8 +1201,26 @@ export class UIManager {
     if (showAfter) {
       const titleEl = hud.querySelector('#qf-after-title') as HTMLElement;
       const noteEl = hud.querySelector('#qf-after-note') as HTMLElement;
+      const landingEl = hud.querySelector('#qf-after-landing') as HTMLElement | null;
+      const landing = state.landingReadouts[0];
       const hit = state.quickFellHitHazards.length > 0;
-      titleEl.textContent = hit ? 'The tree struck protected property' : 'Tree is down';
+      titleEl.textContent = hit
+        ? 'Property hit'
+        : landing?.kind === 'clean'
+          ? 'Clean landing'
+          : landing?.kind === 'safe_miss'
+            ? 'Safe miss'
+            : 'Tree is down';
+      if (landingEl) {
+        if (landing) {
+          landingEl.hidden = false;
+          landingEl.dataset.kind = landing.kind;
+          landingEl.textContent = landingReadoutSentence(landing.kind, landing.distanceM);
+        } else {
+          landingEl.hidden = true;
+          landingEl.textContent = '';
+        }
+      }
       noteEl.textContent = hit
         ? `Watch Again plays the recorded fall. Struck: ${state.quickFellHitHazards.join(', ')}.`
         : 'Watch Again plays the recorded fall.';
@@ -1202,9 +1228,29 @@ export class UIManager {
       if (watchBtn) watchBtn.hidden = !state.canWatchFallAgain;
     }
 
+    this.syncLandingReadout(hud, state);
+
     if (state.quickFellSpeciesPickerOpen) {
       this.renderQuickFellSpeciesList(hud, state);
     }
+  }
+
+  private syncLandingReadout(hud: HTMLElement, state: GameHUDState): void {
+    const readout = hud.querySelector('#hud-landing-readout') as HTMLElement | null;
+    if (!readout) return;
+    const landing =
+      state.landingReadouts.find((row) => row.treeId === state.activeTreeId) ?? null;
+    const hide =
+      !landing ||
+      state.fallReplayActive ||
+      (state.quickFell && (state.quickFellAfterFall || state.quickFellSpeciesPickerOpen));
+    readout.hidden = hide;
+    if (hide || !landing) {
+      readout.textContent = '';
+      return;
+    }
+    readout.dataset.kind = landing.kind;
+    readout.innerHTML = `<span class="landing-kind">${landingKindLabel(landing.kind)}</span><strong>${landing.speciesName} · ${formatLandingDistance(landing.distanceM)}</strong>`;
   }
 
   private renderQuickFellSpeciesList(hud: HTMLElement, state: GameHUDState): void {
@@ -1241,6 +1287,22 @@ export class UIManager {
     });
   }
 
+  private renderDebriefLandings(
+    landings: NonNullable<GameHUDState['debrief']>['landings'] | undefined
+  ): string {
+    if (!landings || landings.length === 0) return '';
+    return `<div class="debrief-landings">${landings
+      .map(
+        (row) => `
+        <div class="landing-readout-line" data-kind="${row.kind}">
+          <span class="landing-kind">${landingKindLabel(row.kind)}</span>
+          <strong>${row.speciesName} · ${formatLandingDistance(row.distanceM)}</strong>
+          <em>${row.zoneLabel}</em>
+        </div>`
+      )
+      .join('')}</div>`;
+  }
+
   private renderDebriefScreen(state: GameHUDState): void {
     const d = state.debrief;
     if (!d || !state.contract) return;
@@ -1267,8 +1329,10 @@ export class UIManager {
         ${
           failed
             ? `<p class="debrief-fail-lead">${d.failureSummary ?? 'A felled tree struck protected property.'}</p>
+               ${this.renderDebriefLandings(d.landings)}
                <p class="debrief-fail-note">${failNote}</p>`
             : `<div class="debrief-stars">${'★'.repeat(d.stars)}<span>${'☆'.repeat(3 - d.stars)}</span></div>
+        ${this.renderDebriefLandings(d.landings)}
         <div class="debrief-stats">
           <div class="stat-box">
             <label>Accuracy</label>
