@@ -1,5 +1,15 @@
 import { SiteId, SpeciesSpec, WeatherId } from '../types';
 import { FALL_CRASH_TAIL_SECONDS, SILENCE_AFTER_IMPACT_SECONDS, fallAudioScale } from './fallAudioScale';
+import {
+  loadRecordedLayerBuffers,
+  RecordedLayers,
+  type RecordedLayerBuffers,
+} from './recordedLayers';
+
+export interface AudioEngineConfig {
+  /** Layer recorded chainsaw and fall clips under the synth. Default on. */
+  recordedLayers?: boolean;
+}
 
 interface SiteAcousticProfile {
   /** Stereo reverb tail length in seconds */
@@ -110,6 +120,8 @@ const SITE_ACOUSTICS: Record<SiteId, SiteAcousticProfile> = {
  * bar/chain rasp, and coast-down), wedge hammer hits, species-tuned hinge
  * snapping/splitting/creaking, live falling foliage air-rush, timber impact crash,
  * and pleasant UI/success chimes.
+ * Recorded chainsaw start, idle, and load clips, plus recorded fall creak,
+ * rush, and crash, sit under that synth when the buffers are available.
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -204,6 +216,13 @@ export class AudioEngine {
   private muted = false;
   private initialized = false;
   private activeSawMode: 'none' | 'prune' | 'chainsaw' = 'none';
+  private readonly recordedLayersEnabled: boolean;
+  private readonly recorded = new RecordedLayers();
+  private recordedLoad: Promise<void> | null = null;
+
+  constructor(config: AudioEngineConfig = {}) {
+    this.recordedLayersEnabled = config.recordedLayers !== false;
+  }
 
   public init(): void {
     if (this.initialized) {
@@ -256,6 +275,7 @@ export class AudioEngine {
       this.startBirdAmbience();
       this.initialized = true;
       this.applyEnvironmentState();
+      this.loadRecordedLayers();
     } catch {
       // AudioContext unavailable
     }
@@ -703,9 +723,11 @@ export class AudioEngine {
       if (this.csRpm < 1800) {
         this.csRpm = 2200;
       }
+      this.playRecordedChainsawStart();
     } else if (!selected) {
       this.csCutting = false;
       this.csBlipTimer = 0;
+      if (this.ctx) this.recorded.stopChainsaw(this.ctx);
     }
   }
 
@@ -749,6 +771,7 @@ export class AudioEngine {
         this.csSubOsc.frequency.setTargetAtTime(hz * 0.5, now, 0.03);
       }
       this.csPrevCutting = false;
+      this.mixRecordedChainsaw(0, 0, 1);
       return;
     }
 
@@ -846,7 +869,13 @@ export class AudioEngine {
     const targetBusGain = this.csCutting
       ? 0.24 + Math.min(0.05, this.csCutIntensity * 0.03)
       : 0.088 + revNorm * 0.095;
-    this.csBusGain.gain.setTargetAtTime(targetBusGain * (0.9 + 0.1 * sputterPulse), now, 0.03);
+    const recordedBlend = this.recorded.ready ? 0.62 : 1;
+    this.csBusGain.gain.setTargetAtTime(
+      targetBusGain * (0.9 + 0.1 * sputterPulse) * recordedBlend,
+      now,
+      0.03
+    );
+    this.mixRecordedChainsaw(revNorm, idleFactor, sputterPulse);
 
     // Living weather & site ambience modulation (rain drips, creek burble, slow ocean surf swell)
     this.ambienceClock += dt;
@@ -949,6 +978,7 @@ export class AudioEngine {
     if (mode === 'none') {
       this.sawGain.gain.setTargetAtTime(0.0001, now, 0.05);
       this.csCutting = false;
+      this.mixRecordedChainsaw(0, 1, 1);
       return;
     }
 
@@ -958,11 +988,13 @@ export class AudioEngine {
       this.csCutting = true;
       this.csCutIntensity = intensity;
       this.csWoodDensity = woodDensity;
+      this.mixRecordedChainsaw(1, 0, 1);
       return;
     }
 
     // Electric Prune Saw: crisp rhythmic electric pole pruner hum
     this.csCutting = false;
+    this.mixRecordedChainsaw(0, 1, 1);
     const freq = 145 + intensity * 70 + Math.sin(now * 28) * 14;
     this.sawOsc.frequency.setTargetAtTime(freq, now, 0.03);
     this.sawSubOsc.frequency.setTargetAtTime(freq * 0.5, now, 0.03);
@@ -1383,6 +1415,8 @@ export class AudioEngine {
       tearCrackFired: false,
       clock: 0,
     };
+
+    this.recorded.startFall(this.ctx, out, fall.weight, fall.timing, fall.sizeScale);
   }
 
   /** Loud hinge-wood split as the holding strap finally lets the stem go. */
@@ -1500,10 +1534,12 @@ export class AudioEngine {
       now,
       0.035
     );
+    this.recorded.updateFallRush(this.ctx, rushEnergy, sizeScale);
   }
 
   public stopTreeFallSound(): void {
     const fv = this.fallVoice;
+    if (this.ctx) this.recorded.stopFall(this.ctx);
     if (!fv || !this.ctx) {
       this.fallVoice = null;
       return;
@@ -1625,6 +1661,8 @@ export class AudioEngine {
     rumbleGain.connect(out);
     rumble.start(now);
     rumble.stop(now + 1.0 * tail);
+
+    this.recorded.playCrash(this.ctx, out, fall.weight, tail);
   }
 
   /**
@@ -1746,9 +1784,40 @@ export class AudioEngine {
 
   public dispose(): void {
     this.stopTreeFallSound();
+    this.recorded.dispose(this.ctx);
     if (this.birdTimer !== null) clearTimeout(this.birdTimer);
     if (this.ctx) {
       this.ctx.close().catch(() => {});
     }
+  }
+
+  private loadRecordedLayers(): void {
+    if (!this.recordedLayersEnabled || !this.ctx || this.recordedLoad) return;
+    const ctx = this.ctx;
+    this.recordedLoad = loadRecordedLayerBuffers(ctx).then((buffers: RecordedLayerBuffers | null) => {
+      if (this.ctx !== ctx) return;
+      this.recorded.setBuffers(buffers);
+    });
+  }
+
+  private recordedDest(): AudioNode | null {
+    return this.worldBus ?? this.masterGain;
+  }
+
+  private playRecordedChainsawStart(): void {
+    const dest = this.recordedDest();
+    if (!this.ctx || !dest || !this.recorded.ready) return;
+    this.recorded.playChainsawStart(this.ctx, dest);
+  }
+
+  private mixRecordedChainsaw(revNorm: number, idleFactor: number, sputterPulse: number): void {
+    const dest = this.recordedDest();
+    if (!this.ctx || !dest || !this.recorded.ready) return;
+    const running = this.csSelected || this.csCutting;
+    const idleLevel = running && !this.csCutting ? 0.11 * (0.75 + 0.25 * idleFactor) * sputterPulse : 0;
+    const loadRate = 0.92 + Math.min(0.22, this.csCutIntensity * 0.08) + revNorm * 0.08;
+    const loadLevel = this.csCutting ? 0.16 + Math.min(0.05, this.csCutIntensity * 0.03) : 0;
+    this.recorded.setIdleActive(this.ctx, dest, idleLevel > 0, idleLevel);
+    this.recorded.setLoadActive(this.ctx, dest, loadLevel > 0, loadLevel, loadRate);
   }
 }
