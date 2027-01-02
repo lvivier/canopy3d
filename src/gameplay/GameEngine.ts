@@ -3745,7 +3745,7 @@ export class GameEngine {
         hitHazards.push(haz.label);
       }
     }
-    if (contract.isSandbox) {
+    if (contract.isSandbox || contract.isQuickFell) {
       for (const label of protectedStemLabels(
         contract.site,
         contract.hazards,
@@ -3826,7 +3826,7 @@ export class GameEngine {
     const contract = this.currentContract;
     if (!contract) return false;
     if (
-      contract.isSandbox &&
+      (contract.isSandbox || contract.isQuickFell) &&
       protectedStemLabels(contract.site, contract.hazards, tree.spec.x, tree.spec.z, tree.currentHeight, angle)
         .length > 0
     ) {
