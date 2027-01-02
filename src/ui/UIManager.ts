@@ -3,10 +3,10 @@ import {
   clampSandboxTreeCount,
   createRandomSandboxContract,
   createSandboxContract,
-  findNextUnlockedJob,
   getLevelGateJob,
   getSandboxEnvForSpecies,
   isCampaignJobUnlocked,
+  OPENING_CAREER_JOB_ID,
   SANDBOX_TREE_COUNT_DEFAULT,
   SANDBOX_TREE_COUNT_MAX,
   SANDBOX_TREE_COUNT_MIN,
@@ -181,9 +181,8 @@ export class UIManager {
   }
 
   private renderTitleScreen(state: GameHUDState): void {
-    const completedCount = Object.keys(state.completedContracts).length;
-    const nextContract =
-      findNextUnlockedJob(state.completedContracts, state.playerLevel) ?? CAMPAIGN_CONTRACTS[0];
+    const openingJob =
+      CAMPAIGN_CONTRACTS.find((job) => job.id === OPENING_CAREER_JOB_ID) ?? CAMPAIGN_CONTRACTS[0];
 
     const wrap = document.createElement('div');
     wrap.className = 'overlay-screen title-screen';
@@ -197,10 +196,10 @@ export class UIManager {
 
         <div class="title-actions">
           <button class="btn btn-primary btn-lg" id="btn-play-campaign">
-            ${completedCount > 0 ? `Continue Job #${nextContract.index}` : 'Start Game'}
+            Start Game
           </button>
           <button class="btn btn-secondary" id="btn-open-contracts">
-            Jobs (${completedCount}/${CAMPAIGN_CONTRACTS.length})
+            Jobs
           </button>
           <button class="btn btn-secondary" id="btn-open-sandbox">
             Free Cut
@@ -229,7 +228,7 @@ export class UIManager {
     this.root.appendChild(wrap);
 
     wrap.querySelector('#btn-play-campaign')?.addEventListener('click', () => {
-      this.engine.startContract(nextContract);
+      this.engine.startContract(openingJob);
     });
     wrap.querySelector('#btn-open-contracts')?.addEventListener('click', () => {
       this.engine.openScreen('contracts');
