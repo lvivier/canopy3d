@@ -27,6 +27,7 @@ import {
   settleDropZoneOffWater,
   LEVEL_GATE_CONTRACT_IDS,
   mergeEncounterLists,
+  createQuickFellContract,
 } from '../data/contracts';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { createLazyAudio } from '../audio/lazyAudio';
@@ -83,6 +84,24 @@ export interface GameEngineConfig {
   debugDepth?: boolean;
   /** Sample cut, heavy-fall, and retry frame times. Title sampling stays on either way. */
   measureFrames?: boolean;
+  /** Start Quick Fell immediately after boot. Read from launch query params at the app entry. */
+  launchQuickFell?: boolean;
+}
+
+/** Cuts and fall direction captured so Watch Again can replay the live slow-motion fall. */
+interface QuickFellFallSnapshot {
+  treeId: string;
+  severedHinge: boolean;
+  actualFallDirection: number;
+  hingeIntegrity: number;
+  fallHold: number;
+  fallTwist: number;
+  aimAngle: number;
+  notchDepth: number;
+  notchQuality: number;
+  backCutDepth: number;
+  wedgesDriven: number;
+  prunedBranchIds: string[];
 }
 
 /** How long the camera stays put after a felling cut, and after a tree's last action. */
@@ -304,6 +323,12 @@ export class GameEngine {
   /** A felled tree struck protected property; the fail card is pending or showing. */
   private jobFailed = false;
   private failureDelay = 0;
+  private skipContractIntro = false;
+  private silentContractStart = false;
+  private quickFellAfterFall = false;
+  private quickFellSpeciesPickerOpen = false;
+  private quickFellFallSnapshot: QuickFellFallSnapshot | null = null;
+  private pendingQuickFellWatchAgain: QuickFellFallSnapshot | null = null;
 
   constructor(canvas: HTMLCanvasElement, hudListener: HUDListener, config: GameEngineConfig = {}) {
     this.canvas = canvas;
@@ -438,11 +463,8 @@ export class GameEngine {
     if (this.titleDioramaStarted) return;
     if (this.currentContract && this.screen === 'playing') return;
     this.titleDioramaStarted = true;
+    this.preparePlayWorld();
     this.audio.init();
-    void import('../graphics/PropModelLoader').then(({ initPropModelLoader }) => {
-      initPropModelLoader(this.renderer);
-    });
-    this.ensurePostPipeline();
     markBoot('canopy:diorama-start');
     this.loadDioramaScene();
     markBoot('canopy:diorama-end');
@@ -501,7 +523,7 @@ export class GameEngine {
 
   /** Remember trees and the site from a campaign job the player has actually opened. */
   private rememberCampaignEncounter(contract: ContractSpec): void {
-    if (contract.isSandbox) return;
+    if (contract.isSandbox || contract.isQuickFell) return;
     let changed = false;
     for (const tree of contract.trees) {
       if (!this.encounteredSpecies.includes(tree.species)) {
@@ -929,15 +951,22 @@ export class GameEngine {
       this.jobFailed = false;
       this.failureDelay = 0;
       this.debriefData = undefined;
+      this.quickFellAfterFall = false;
+      this.quickFellSpeciesPickerOpen = false;
+      this.quickFellFallSnapshot = null;
+      this.pendingQuickFellWatchAgain = null;
     }
     this.screen = 'title';
     this.cameraCtrl.setAutoRotate(0.08);
     this.emitHUD();
   }
 
-  public startContract(contract: ContractSpec): void {
+  public startContract(
+    contract: ContractSpec,
+    opts: { skipIntro?: boolean; silentStart?: boolean } = {}
+  ): void {
     contract = resolveContractFoliage(contract);
-    if (contract.isSandbox) {
+    if (!contract.isQuickFell && contract.isSandbox) {
       const allowed = contract.trees.every((tree) =>
         isSandboxSelectionAllowed(
           tree.species,
@@ -960,10 +989,13 @@ export class GameEngine {
     this.audio.init();
     this.audio.playClick();
     this.stopGameplayFrameSamples();
+    this.preparePlayWorld();
     markBoot('canopy:job-start');
     this.clearCurrentScene();
 
     this.currentContract = contract;
+    this.skipContractIntro = opts.skipIntro === true;
+    this.silentContractStart = opts.silentStart === true;
     this.cameraCtrl.setGroundHeight((x, z) => getTerrainHeight(x, z, contract.site));
     this.screen = 'playing';
     this.contractFinished = false;
@@ -971,6 +1003,9 @@ export class GameEngine {
     this.failureDelay = 0;
     this.completionDelay = 0;
     this.debriefData = undefined;
+    this.quickFellAfterFall = false;
+    this.quickFellSpeciesPickerOpen = false;
+    if (!this.pendingQuickFellWatchAgain) this.quickFellFallSnapshot = null;
     this.cameraCtrl.setAutoRotate(0);
 
     this.env = buildEnvironment(this.scene, contract, this.graphicsQuality);
@@ -980,9 +1015,78 @@ export class GameEngine {
     this.audio.setEnvironment(contract.site, contract.weather);
     this.audio.setWindLevel(contract.windSpeed);
 
-    this.showToast(`Job Started: ${contract.title}`, 'info');
+    if (!this.silentContractStart) {
+      this.showToast(
+        contract.isQuickFell ? `Quick Fell: ${contract.subtitle}` : `Job Started: ${contract.title}`,
+        'info'
+      );
+    }
     this.emitHUD();
     this.queueContractTrees(contract);
+  }
+
+  /** Default Quick Fell: the creek alder on Misty Valley Creek when that job exists. */
+  public startQuickFell(opts: { species?: SpeciesId; site?: SiteId; seed?: number } = {}): void {
+    this.pendingQuickFellWatchAgain = null;
+    this.startContract(createQuickFellContract(opts));
+  }
+
+  public replayQuickFellSameTree(): void {
+    if (!this.currentContract?.isQuickFell) return;
+    this.pendingQuickFellWatchAgain = null;
+    this.startContract(this.currentContract);
+  }
+
+  public startQuickFellNextTree(): void {
+    if (!this.currentContract?.isQuickFell) return;
+    const tree = this.currentContract.trees[0];
+    if (!tree) return;
+    this.pendingQuickFellWatchAgain = null;
+    this.startContract(
+      createQuickFellContract({
+        species: tree.species,
+        site: this.currentContract.site,
+        seed: Math.floor(Math.random() * 90000) + 1000,
+      })
+    );
+  }
+
+  public openQuickFellSpeciesPicker(): void {
+    if (!this.currentContract?.isQuickFell) return;
+    this.quickFellSpeciesPickerOpen = true;
+    this.emitHUD();
+  }
+
+  public closeQuickFellSpeciesPicker(): void {
+    if (!this.quickFellSpeciesPickerOpen) return;
+    this.quickFellSpeciesPickerOpen = false;
+    this.emitHUD();
+  }
+
+  public changeQuickFellSpecies(species: SpeciesId): void {
+    if (!this.currentContract?.isQuickFell) return;
+    this.pendingQuickFellWatchAgain = null;
+    this.quickFellSpeciesPickerOpen = false;
+    this.startQuickFell({ species });
+  }
+
+  /**
+   * Recorded fall playback is not available. Watch Again rebuilds the same tree,
+   * restores the cuts, and replays the live slow-motion fall.
+   */
+  public watchQuickFellAgain(): void {
+    if (!this.currentContract?.isQuickFell || !this.quickFellFallSnapshot) return;
+    this.pendingQuickFellWatchAgain = this.quickFellFallSnapshot;
+    this.quickFellAfterFall = false;
+    this.quickFellSpeciesPickerOpen = false;
+    this.startContract(this.currentContract, { skipIntro: true, silentStart: true });
+  }
+
+  private preparePlayWorld(): void {
+    void import('../graphics/PropModelLoader').then(({ initPropModelLoader }) => {
+      initPropModelLoader(this.renderer);
+    });
+    this.ensurePostPipeline();
   }
 
   /** Environment is already up. Each playable tree arrives on its own frame, starting with the intro subject. */
@@ -1048,7 +1152,19 @@ export class GameEngine {
     } else {
       this.activeTool = 'fell';
     }
-    this.playContractIntro();
+    if (this.pendingQuickFellWatchAgain) {
+      const snapshot = this.pendingQuickFellWatchAgain;
+      this.pendingQuickFellWatchAgain = null;
+      this.applyQuickFellWatchAgain(firstTree, snapshot);
+      this.emitHUD();
+      return;
+    }
+    if (this.skipContractIntro) {
+      this.skipContractIntro = false;
+      this.focusCameraForCurrentState(true);
+    } else {
+      this.playContractIntro();
+    }
     this.emitHUD();
   }
 
@@ -1173,6 +1289,10 @@ export class GameEngine {
     this.jobFailed = false;
     this.failureDelay = 0;
     this.debriefData = undefined;
+    this.quickFellAfterFall = false;
+    this.quickFellSpeciesPickerOpen = false;
+    this.quickFellFallSnapshot = null;
+    this.pendingQuickFellWatchAgain = null;
     this.clearCurrentScene();
     this.loadDioramaScene();
     this.openScreen('title');
@@ -3510,6 +3630,23 @@ export class GameEngine {
 
     syncTrunkCutVisuals(tree);
 
+    if (this.currentContract?.isQuickFell) {
+      this.quickFellFallSnapshot = {
+        treeId: tree.spec.id,
+        severedHinge,
+        actualFallDirection: tree.actualFallDirection,
+        hingeIntegrity: tree.hingeIntegrity,
+        fallHold: tree.fallHold,
+        fallTwist: tree.fallTwist,
+        aimAngle: tree.aimAngle,
+        notchDepth: tree.notchDepth,
+        notchQuality: tree.notchQuality,
+        backCutDepth: tree.backCutDepth,
+        wedgesDriven: tree.wedgesDriven,
+        prunedBranchIds: tree.branches.filter((b) => b.pruned).map((b) => b.id),
+      };
+    }
+
     // A short look at the open kerf, then the replay camera takes the fall.
     const fallH = tree.currentHeight;
     const tx = tree.spec.x + Math.cos(tree.actualFallDirection) * fallH * 0.35;
@@ -3630,7 +3767,7 @@ export class GameEngine {
         hitHazards.push(haz.label);
       }
     }
-    if (contract.isSandbox) {
+    if (contract.isSandbox || contract.isQuickFell) {
       for (const label of protectedStemLabels(
         contract.site,
         contract.hazards,
@@ -3695,7 +3832,7 @@ export class GameEngine {
     const contract = this.currentContract;
     if (!contract) return false;
     if (
-      contract.isSandbox &&
+      (contract.isSandbox || contract.isQuickFell) &&
       protectedStemLabels(contract.site, contract.hazards, tree.spec.x, tree.spec.z, tree.currentHeight, angle)
         .length > 0
     ) {
@@ -3814,8 +3951,56 @@ export class GameEngine {
 
     this.audio.setSawActive('none');
     this.audio.setChainsawSelected(false);
+    if (contract.isQuickFell) {
+      this.presentQuickFellAfterFall();
+      return;
+    }
     this.screen = 'debrief';
     this.emitHUD();
+  }
+
+  private presentQuickFellAfterFall(): void {
+    if (!this.currentContract?.isQuickFell) return;
+    this.quickFellAfterFall = true;
+    this.quickFellSpeciesPickerOpen = false;
+    this.completionDelay = 0;
+    this.failureDelay = 0;
+    this.audio.setSawActive('none');
+    this.audio.setChainsawSelected(false);
+    this.emitHUD();
+  }
+
+  private applyQuickFellWatchAgain(tree: TreeRuntime, snapshot: QuickFellFallSnapshot): void {
+    tree.aimAngle = snapshot.aimAngle;
+    tree.stage = 'aimed';
+    tree.notchDepth = snapshot.notchDepth;
+    tree.notchQuality = snapshot.notchQuality;
+    tree.backCutDepth = snapshot.backCutDepth;
+    tree.wedgesDriven = snapshot.wedgesDriven;
+    this.positionTrunkCutsForAim(tree);
+    for (const branch of tree.branches) {
+      if (!snapshot.prunedBranchIds.includes(branch.id) || branch.pruned) continue;
+      branch.pruned = true;
+      branch.cutProgress = 1;
+      branch.collarRing.visible = false;
+      branch.colliderMesh.visible = false;
+      if (branch.hazardFlag) branch.hazardFlag.visible = false;
+      leaveLimbStub(branch, tree);
+      branch.meshGroup.visible = false;
+    }
+    recomputeTreeLean(tree);
+    this.initiateTreeFall(tree, snapshot.severedHinge);
+    tree.actualFallDirection = snapshot.actualFallDirection;
+    tree.hingeIntegrity = snapshot.hingeIntegrity;
+    tree.fallHold = snapshot.fallHold;
+    tree.fallTwist = snapshot.fallTwist;
+    this.quickFellFallSnapshot = snapshot;
+    this.cutAdmire = null;
+    this.pendingFallReplay = tree;
+    this.holdCutViewThen(() => {
+      this.pendingFallReplay = null;
+      if (tree.stage === 'falling' || tree.stage === 'fallen') this.beginFallReplay(tree);
+    }, 0.4);
   }
 
   private checkContractCompletion(): void {
@@ -3831,7 +4016,7 @@ export class GameEngine {
 
     if (allDone) {
       this.contractFinished = true;
-      this.completionDelay = 1.65;
+      this.completionDelay = this.currentContract.isQuickFell ? 0.85 : 1.65;
     }
   }
 
@@ -3922,7 +4107,7 @@ export class GameEngine {
       Math.round(contract.basePayout * (accuracyPoints / 100) + safetyBonus + timberValue * 0.25)
     );
 
-    if (!contract.isSandbox) {
+    if (!contract.isSandbox && !contract.isQuickFell) {
       const prev = this.completedContracts[contract.id];
       if (!prev || stars > prev.stars || accuracyPoints > prev.score) {
         this.completedContracts[contract.id] = {
@@ -6057,6 +6242,10 @@ export class GameEngine {
       sawHand: this.sawHand,
       fallReplayEnabled: this.fallReplayEnabled,
       fallReplayActive: this.fallReplay !== null,
+      quickFell: contract?.isQuickFell === true,
+      quickFellAfterFall: this.quickFellAfterFall && this.fallReplay === null,
+      quickFellSpeciesPickerOpen: this.quickFellSpeciesPickerOpen,
+      quickFellHitHazards: this.trees.flatMap((t) => t.hitHazards),
       cameraAngleDeg: this.cameraCtrl.getAzimuthDeg(),
       completedContracts: this.completedContracts,
       totalEarnings: this.totalEarnings,
@@ -6113,7 +6302,8 @@ export class GameEngine {
       } else if (!this.fallReplay && this.contractFinished && this.completionDelay > 0) {
         this.completionDelay -= dt;
         if (this.completionDelay <= 0) {
-          this.finalizeContractDebrief();
+          if (this.currentContract?.isQuickFell) this.presentQuickFellAfterFall();
+          else this.finalizeContractDebrief();
         }
       }
     }

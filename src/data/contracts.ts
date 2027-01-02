@@ -937,3 +937,135 @@ export function createSandboxContract(opts: {
     trees,
   };
 }
+
+/** Career job that supplies the default Quick Fell tree when it exists. */
+export const QUICK_FELL_DEFAULT_JOB_ID = 'c2-creek-alder';
+
+function cloneDropZone(zone: DropZoneSpec | undefined): DropZoneSpec | undefined {
+  return zone ? { ...zone } : undefined;
+}
+
+function cloneQuickFellTree(tree: TreePlacementSpec, seed?: number): TreePlacementSpec {
+  return {
+    ...tree,
+    task: 'fell',
+    hazardBranches: 0,
+    requireBucking: false,
+    standingTopCutHeights: undefined,
+    dropZone: cloneDropZone(tree.dropZone),
+    seed: seed ?? tree.seed,
+  };
+}
+
+function creekAlderQuickFellContract(): ContractSpec | null {
+  const job = CAMPAIGN_JOBS.find((c) => c.id === QUICK_FELL_DEFAULT_JOB_ID);
+  const alder = job?.trees.find((t) => t.species === 'red_alder' && t.task !== 'prune_only');
+  if (!job || !alder || !alder.dropZone) return null;
+  return {
+    ...job,
+    id: 'quick-fell-creek-alder',
+    index: 0,
+    title: 'Quick Fell',
+    subtitle: 'Misty Valley Creek · Creek Alder',
+    unlockedTools: job.unlockedTools.includes('wedge')
+      ? [...job.unlockedTools]
+      : [...job.unlockedTools, 'wedge'],
+    briefing:
+      'One Red Alder and one meadow landing. Aim, notch, and fell. Pruning and cleanup are optional.',
+    tips: [
+      'Aim the fall path into the green Drop Zone, then lock it.',
+      'Carve a face notch, then finish the back cut. Watch the fall when the stem comes down.',
+    ],
+    basePayout: 0,
+    isQuickFell: true,
+    isSandbox: false,
+    hazards: job.hazards.map((h) => ({ ...h })),
+    trees: [cloneQuickFellTree(alder)],
+  };
+}
+
+function generatedQuickFellContract(opts: {
+  species: SpeciesId;
+  site: SiteId;
+  weather: WeatherId;
+  windSpeed: number;
+  seed: number;
+}): ContractSpec {
+  const rand = sandboxRng(opts.seed);
+  const hazards = sandboxHazardsForSite(opts.site);
+  const positions = pickSandboxTreePositions(1, opts.site, rand);
+  const { x, z } = positions[0]!;
+  const height = SANDBOX_HEIGHT_BY_SPECIES[opts.species];
+  const leanAngle = -2.2 + (rand() - 0.5) * 1.2;
+  const dropZone = placeSandboxDropZone(
+    opts.site,
+    x,
+    z,
+    height,
+    hazards,
+    [],
+    rand,
+    'Quick Fell Landing'
+  );
+  const speciesName = SPECIES_LIST.find((s) => s.id === opts.species)?.name ?? 'Tree';
+  return {
+    id: `quick-fell-${opts.species}-${opts.seed}`,
+    index: 0,
+    title: 'Quick Fell',
+    subtitle: `${speciesName} · One tree, one landing`,
+    site: opts.site,
+    weather: opts.weather,
+    difficulty: 1,
+    windSpeed: opts.windSpeed,
+    windAngle: 0.7,
+    unlockedTools: ['prune', 'fell', 'wedge'],
+    briefing:
+      'One tree and one landing. Aim, notch, and fell. Pruning and cleanup are optional.',
+    tips: [
+      'Aim the fall path into the green Drop Zone, then lock it.',
+      'Carve a face notch, then finish the back cut.',
+    ],
+    basePayout: 0,
+    isQuickFell: true,
+    hazards,
+    trees: [
+      {
+        id: 'qf-tree-1',
+        species: opts.species,
+        x,
+        z,
+        height,
+        leanAngle,
+        leanStrength: 0.22 + opts.windSpeed * 0.2 + (rand() - 0.5) * 0.08,
+        task: 'fell',
+        hazardBranches: 0,
+        dropZone,
+        requireBucking: false,
+        seed: opts.seed,
+      },
+    ],
+  };
+}
+
+/**
+ * One-tree Quick Fell contract. Defaults to the creek alder on Misty Valley Creek
+ * when that career job exists. A seed always builds a fresh tree of the chosen species.
+ */
+export function createQuickFellContract(opts: {
+  species?: SpeciesId;
+  site?: SiteId;
+  seed?: number;
+} = {}): ContractSpec {
+  const species = opts.species ?? 'red_alder';
+  if (opts.seed === undefined && species === 'red_alder' && (opts.site === undefined || opts.site === 'misty_creek')) {
+    const creek = creekAlderQuickFellContract();
+    if (creek) return creek;
+  }
+
+  const env = getSandboxEnvForSpecies(species);
+  const site = opts.site ?? (species === 'red_alder' ? 'misty_creek' : env.site);
+  const weather = site === env.site ? env.weather : site === 'misty_creek' ? 'misty_fog' : env.weather;
+  const windSpeed = site === env.site ? env.windSpeed : 0.14;
+  const seed = opts.seed ?? Math.floor(Math.random() * 90000) + 1000;
+  return generatedQuickFellContract({ species, site, weather, windSpeed, seed });
+}

@@ -14,7 +14,7 @@ import {
   sandboxAvailableSpecies,
 } from '../data/contracts';
 import { SPECIES_LIST } from '../data/species';
-import { GameEngine } from '../gameplay/GameEngine';
+import { GameEngine, type GameEngineConfig } from '../gameplay/GameEngine';
 import { GameHUDState, GraphicsQuality, SawHand, SiteId, SpeciesId, SpeciesSpec, ToneMappingLook, ToolId, WeatherId } from '../types';
 import { isTouchUi } from './inputHints';
 
@@ -88,6 +88,7 @@ const WEATHER_NAMES: Record<WeatherId, string> = {
 export class UIManager {
   private root: HTMLElement;
   private engine: GameEngine;
+  private launchConfig: GameEngineConfig;
   private cursorRingEl: HTMLDivElement;
   private cursorRingFill: SVGCircleElement;
   private cursorRingLabel: HTMLDivElement;
@@ -110,9 +111,13 @@ export class UIManager {
   private hudMenuTab: 'game' | 'settings' = 'game';
   private resetConfirmOpen = false;
 
-  constructor(root: HTMLElement, engine: GameEngine) {
+  constructor(root: HTMLElement, engine: GameEngine, config: GameEngineConfig = {}) {
     this.root = root;
     this.engine = engine;
+    this.launchConfig = config;
+    if (this.launchConfig.launchQuickFell) {
+      document.title = 'Canopy 3D: Quick Fell';
+    }
 
     // Create dedicated high-DPI cursor progress ring overlay
     this.cursorRingEl = document.createElement('div');
@@ -200,6 +205,9 @@ export class UIManager {
           <button class="btn btn-secondary" id="btn-open-sandbox">
             Free Cut
           </button>
+          <button class="btn btn-secondary" id="btn-quick-fell">
+            Quick Fell
+          </button>
         </div>
 
         <div class="controls-legend">
@@ -228,6 +236,9 @@ export class UIManager {
     });
     wrap.querySelector('#btn-open-sandbox')?.addEventListener('click', () => {
       this.engine.openScreen('sandbox');
+    });
+    wrap.querySelector('#btn-quick-fell')?.addEventListener('click', () => {
+      this.engine.startQuickFell();
     });
   }
 
@@ -590,6 +601,7 @@ export class UIManager {
             <button type="button" class="hud-menu-item" id="btn-menu-restart">↻ Restart job</button>
             <button type="button" class="hud-menu-item" id="btn-menu-contracts">All Jobs</button>
             <button type="button" class="hud-menu-item" id="btn-menu-sandbox">Free Cut</button>
+            <button type="button" class="hud-menu-item" id="btn-menu-quick-fell">Quick Fell</button>
           </div>
           <div class="hud-menu-panel" data-menu-panel="settings" role="tabpanel" hidden>
             <div class="hud-menu-setting-row">
@@ -731,6 +743,35 @@ export class UIManager {
       </div>
       </div>
 
+      <div class="quick-fell-after" id="hud-quick-fell-after" hidden>
+        <div class="quick-fell-after-card">
+          <div class="eyebrow">Quick Fell</div>
+          <h2 id="qf-after-title">Tree is down</h2>
+          <p class="quick-fell-after-note" id="qf-after-note">
+            Watch Again replays the live slow-motion fall.
+          </p>
+          <div class="quick-fell-after-actions">
+            <button class="btn btn-primary" id="btn-qf-watch">Watch Again</button>
+            <button class="btn btn-secondary" id="btn-qf-same">Same Tree</button>
+            <button class="btn btn-secondary" id="btn-qf-next">Next Tree</button>
+            <button class="btn btn-ghost" id="btn-qf-species">Change Species</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="quick-fell-species" id="hud-quick-fell-species" hidden>
+        <div class="panel-shell sandbox-shell">
+          <div class="panel-header">
+            <div>
+              <div class="eyebrow">Quick Fell</div>
+              <h2>Change Species</h2>
+            </div>
+            <button class="btn btn-ghost" id="btn-qf-species-back">← Back</button>
+          </div>
+          <div class="sandbox-scroll" id="qf-species-list"></div>
+        </div>
+      </div>
+
       <div class="hud-confirm-modal" id="hud-reset-confirm" hidden>
         <button type="button" class="hud-confirm-scrim" id="btn-reset-confirm-scrim" aria-label="Close"></button>
         <div class="hud-confirm-card" role="dialog" aria-labelledby="hud-reset-confirm-title" aria-modal="true">
@@ -755,6 +796,7 @@ export class UIManager {
     const restartJob = () => this.engine.replayContract();
     const openContracts = () => this.engine.openScreen('contracts');
     const openSandbox = () => this.engine.openScreen('sandbox');
+    const startQuickFell = () => this.engine.startQuickFell();
     const goHome = () => this.engine.goHome();
 
     hud.querySelector('#btn-restart')?.addEventListener('click', restartJob);
@@ -799,6 +841,15 @@ export class UIManager {
       this.setHudMenuOpen(false);
       openSandbox();
     });
+    hud.querySelector('#btn-menu-quick-fell')?.addEventListener('click', () => {
+      this.setHudMenuOpen(false);
+      startQuickFell();
+    });
+    hud.querySelector('#btn-qf-watch')?.addEventListener('click', () => this.engine.watchQuickFellAgain());
+    hud.querySelector('#btn-qf-same')?.addEventListener('click', () => this.engine.replayQuickFellSameTree());
+    hud.querySelector('#btn-qf-next')?.addEventListener('click', () => this.engine.startQuickFellNextTree());
+    hud.querySelector('#btn-qf-species')?.addEventListener('click', () => this.engine.openQuickFellSpeciesPicker());
+    hud.querySelector('#btn-qf-species-back')?.addEventListener('click', () => this.engine.closeQuickFellSpeciesPicker());
     hud.querySelector('#btn-menu-reset-progress')?.addEventListener('click', () => {
       this.setResetConfirmOpen(true);
     });
@@ -1102,6 +1153,8 @@ export class UIManager {
       el.classList.toggle('attention', pulseWedge || pulseBuck);
     });
 
+    this.syncQuickFellOverlays(hud, state);
+
     // Toast notification
     const toastEl = hud.querySelector('#hud-toast') as HTMLElement;
     if (state.toast) {
@@ -1111,6 +1164,67 @@ export class UIManager {
     } else {
       toastEl.classList.remove('visible');
     }
+  }
+
+  private syncQuickFellOverlays(hud: HTMLElement, state: GameHUDState): void {
+    const afterEl = hud.querySelector('#hud-quick-fell-after') as HTMLElement | null;
+    const pickerEl = hud.querySelector('#hud-quick-fell-species') as HTMLElement | null;
+    if (!afterEl || !pickerEl) return;
+
+    const showAfter = state.quickFell && state.quickFellAfterFall && !state.quickFellSpeciesPickerOpen;
+    afterEl.hidden = !showAfter;
+    pickerEl.hidden = !state.quickFellSpeciesPickerOpen;
+    hud.classList.toggle('quick-fell-after-active', showAfter || state.quickFellSpeciesPickerOpen);
+    const list = hud.querySelector('#qf-species-list') as HTMLElement | null;
+    if (list && !state.quickFellSpeciesPickerOpen) list.dataset.ready = '';
+
+    if (showAfter) {
+      const titleEl = hud.querySelector('#qf-after-title') as HTMLElement;
+      const noteEl = hud.querySelector('#qf-after-note') as HTMLElement;
+      const hit = state.quickFellHitHazards.length > 0;
+      titleEl.textContent = hit ? 'The tree struck protected property' : 'Tree is down';
+      noteEl.textContent = hit
+        ? `Watch Again replays the live slow-motion fall. Struck: ${state.quickFellHitHazards.join(', ')}.`
+        : 'Watch Again replays the live slow-motion fall.';
+    }
+
+    if (state.quickFellSpeciesPickerOpen) {
+      this.renderQuickFellSpeciesList(hud, state);
+    }
+  }
+
+  private renderQuickFellSpeciesList(hud: HTMLElement, state: GameHUDState): void {
+    const list = hud.querySelector('#qf-species-list') as HTMLElement | null;
+    if (!list || list.dataset.ready === '1') return;
+    const current = state.contract?.trees[0]?.species;
+    const groups = groupSandboxSpeciesChoices(SPECIES_LIST);
+    list.innerHTML = groups
+      .map(
+        ({ label, items }) => `
+        <section class="species-group sandbox-species-group" aria-label="${label}">
+          <h3 class="species-group-title">${label} <span class="species-group-count">${items.length}</span></h3>
+          <div class="choice-grid species-choices">
+            ${items
+              .map(
+                (s) => `
+              <button class="choice-btn ${current === s.id ? 'active' : ''}" data-qf-species="${s.id}">
+                <strong>${s.name}</strong>
+                <span>${s.latinName}</span>
+                <small>${sandboxSpeciesTypeLabel(s)}</small>
+              </button>`
+              )
+              .join('')}
+          </div>
+        </section>`
+      )
+      .join('');
+    list.dataset.ready = '1';
+    list.querySelectorAll<HTMLButtonElement>('[data-qf-species]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const species = btn.dataset.qfSpecies as SpeciesId | undefined;
+        if (species) this.engine.changeQuickFellSpecies(species);
+      });
+    });
   }
 
   private renderDebriefScreen(state: GameHUDState): void {
