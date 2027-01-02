@@ -1,17 +1,24 @@
 import './styles.css';
-import { GameEngine } from './gameplay/GameEngine';
+import { GameEngine, type GameEngineConfig } from './gameplay/GameEngine';
 import { UIManager } from './ui/UIManager';
 import { markBoot, noteEngineAndTitle } from './gameplay/bootPerf';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const uiRoot = document.getElementById('ui-root') as HTMLElement;
 
+function readLaunchConfig(): GameEngineConfig {
+  const params = new URLSearchParams(window.location.search);
+  return {
+    debugDepth: params.get('debugDepth') === '1',
+  };
+}
+
 let ui: UIManager | null = null;
 
 markBoot('canopy:boot-start');
 const engine = new GameEngine(canvas, (state) => {
   ui?.render(state);
-});
+}, readLaunchConfig());
 markBoot('canopy:engine-ready');
 
 ui = new UIManager(uiRoot, engine);

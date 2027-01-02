@@ -65,6 +65,10 @@ import { atmosphere } from '../graphics/Atmosphere';
 
 type HUDListener = (state: GameHUDState) => void;
 
+export interface GameEngineConfig {
+  debugDepth?: boolean;
+}
+
 /** How long the camera stays put after a felling cut, and after a tree's last action. */
 const CUT_LINGER_SECONDS = 1.8;
 
@@ -282,7 +286,7 @@ export class GameEngine {
   private jobFailed = false;
   private failureDelay = 0;
 
-  constructor(canvas: HTMLCanvasElement, hudListener: HUDListener) {
+  constructor(canvas: HTMLCanvasElement, hudListener: HUDListener, config: GameEngineConfig = {}) {
     this.canvas = canvas;
     this.hudListener = hudListener;
 
@@ -291,7 +295,7 @@ export class GameEngine {
     this.toneMappingLook = this.loadToneMappingLook();
     this.sawHand = this.loadSawHand();
     this.fallReplayEnabled = this.loadFallReplayEnabled();
-    this.debugDepth = new URLSearchParams(window.location.search).get('debugDepth') === '1';
+    this.debugDepth = config.debugDepth === true;
 
     // Renderer setup with rich filmic tone mapping & crisp shadows
     this.renderer = new THREE.WebGLRenderer({
