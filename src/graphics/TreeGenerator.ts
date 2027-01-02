@@ -4310,7 +4310,7 @@ function applyTrunkCutDiscardShader(
   mat: THREE.MeshStandardMaterial,
   uniforms: CutShaderUniforms
 ): void {
-  mat.customProgramCacheKey = () => 'trunk-cut-humboldt-local-v6';
+  mat.customProgramCacheKey = () => 'trunk-cut-humboldt-local-v7';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -4352,22 +4352,29 @@ function applyTrunkCutDiscardShader(
         if (uButtStub > 0.5) {
           float lx = dot(vPivotPos.xz - uCutCenterXZ, uAimDir);
           if (uBackEnabled > 0.5 && lx < uBackTipX && vPivotPos.y < uBackCenterY + uBackHalfH) discard;
-        } else if (uStemReleased < 0.5 && (uFaceEnabled > 0.5 || uBackEnabled > 0.5)) {
+        } else if (uFaceEnabled > 0.5 || uBackEnabled > 0.5) {
           float lx = dot(vPivotPos.xz - uCutCenterXZ, uAimDir);
-          if (uFaceEnabled > 0.5 && lx > uFaceHingeX) {
-            // Match inner bark radius (0.992) so the bark cleanly frames the sloped floor lip with zero gap
-            float yFloor = uFaceTopY - uFaceSlope * max(0.0, lx * 0.992 - uFaceHingeX);
-            if (uCollarOpen > 0.5) {
-              if (vPivotPos.y > yFloor) discard;
-            } else if (vPivotPos.y < uFaceTopY - 0.002 && vPivotPos.y > yFloor) {
+          if (uStemReleased > 0.5) {
+            // Fallen butt bark stays closed on the face. The back-cut lip still overlaps this log.
+            if (uBackEnabled > 0.5 && lx < uBackTipX && abs(vPivotPos.y - uBackCenterY) < uBackHalfH - 0.001) {
               discard;
             }
-          }
-          if (uBackEnabled > 0.5 && lx < uBackTipX) {
-            if (uCollarOpen > 0.5) {
-              if (vPivotPos.y > uCollarBackY) discard;
-            } else if (abs(vPivotPos.y - uBackCenterY) < uBackHalfH - 0.001) {
-              discard;
+          } else {
+            if (uFaceEnabled > 0.5 && lx > uFaceHingeX) {
+              // Match inner bark radius (0.992) so the bark cleanly frames the sloped floor lip with zero gap
+              float yFloor = uFaceTopY - uFaceSlope * max(0.0, lx * 0.992 - uFaceHingeX);
+              if (uCollarOpen > 0.5) {
+                if (vPivotPos.y > yFloor) discard;
+              } else if (vPivotPos.y < uFaceTopY - 0.002 && vPivotPos.y > yFloor) {
+                discard;
+              }
+            }
+            if (uBackEnabled > 0.5 && lx < uBackTipX) {
+              if (uCollarOpen > 0.5) {
+                if (vPivotPos.y > uCollarBackY) discard;
+              } else if (abs(vPivotPos.y - uBackCenterY) < uBackHalfH - 0.001) {
+                discard;
+              }
             }
           }
         }`

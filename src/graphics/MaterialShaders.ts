@@ -217,7 +217,7 @@ export function applyBarkSurfaceShader(
   const isArbutus = Boolean(opts.arbutusMode);
 
   mat.customProgramCacheKey = () =>
-    `bark-surface-${isArbutus ? 'arbutus-' : ''}${hasCut ? 'cut3-' : ''}${opts.site}-${opts.weather}-${Math.round(mossAmount * 10)}`;
+    `bark-surface-${isArbutus ? 'arbutus-' : ''}${hasCut ? 'cut4-' : ''}${opts.site}-${opts.weather}-${Math.round(mossAmount * 10)}`;
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uMossAmount = { value: mossAmount };
@@ -419,22 +419,29 @@ export function applyBarkSurfaceShader(
           vec3 tp = vCutLocalPos + uSeg0Pos;
           float lx = dot(tp.xz - uCutCenterXZ, uAimDir);
           if (uBackEnabled > 0.5 && lx < uBackTipX && tp.y < uBackCenterY + uBackHalfH) discard;
-        } else if (uStemReleased < 0.5 && (uFaceEnabled > 0.5 || uBackEnabled > 0.5)) {
+        } else if (uFaceEnabled > 0.5 || uBackEnabled > 0.5) {
           vec3 tp = vCutLocalPos + uSeg0Pos;
           float lx = dot(tp.xz - uCutCenterXZ, uAimDir);
-          if (uFaceEnabled > 0.5 && lx > uFaceHingeX) {
-            float yFloor = uFaceTopY - uFaceSlope * max(0.0, lx * 0.992 - uFaceHingeX);
-            if (uCollarOpen > 0.5) {
-              if (tp.y > yFloor) discard;
-            } else if (tp.y < uFaceTopY - 0.002 && tp.y > yFloor) {
+          if (uStemReleased > 0.5) {
+            // Fallen butt bark stays closed on the face. The back-cut lip still overlaps this log.
+            if (uBackEnabled > 0.5 && lx < uBackTipX && abs(tp.y - uBackCenterY) < uBackHalfH - 0.001) {
               discard;
             }
-          }
-          if (uBackEnabled > 0.5 && lx < uBackTipX) {
-            if (uCollarOpen > 0.5) {
-              if (tp.y > uCollarBackY) discard;
-            } else if (abs(tp.y - uBackCenterY) < uBackHalfH - 0.001) {
-              discard;
+          } else {
+            if (uFaceEnabled > 0.5 && lx > uFaceHingeX) {
+              float yFloor = uFaceTopY - uFaceSlope * max(0.0, lx * 0.992 - uFaceHingeX);
+              if (uCollarOpen > 0.5) {
+                if (tp.y > yFloor) discard;
+              } else if (tp.y < uFaceTopY - 0.002 && tp.y > yFloor) {
+                discard;
+              }
+            }
+            if (uBackEnabled > 0.5 && lx < uBackTipX) {
+              if (uCollarOpen > 0.5) {
+                if (tp.y > uCollarBackY) discard;
+              } else if (abs(tp.y - uBackCenterY) < uBackHalfH - 0.001) {
+                discard;
+              }
             }
           }
         }
