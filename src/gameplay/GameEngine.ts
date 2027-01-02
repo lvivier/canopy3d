@@ -39,7 +39,7 @@ import {
   getTerrainHeight,
   isInWatercourse,
 } from '../graphics/EnvironmentBuilder';
-import { buildTreeRuntime, recomputeTreeLean, syncTrunkCutVisuals } from '../graphics/TreeGenerator';
+import { buildTreeRuntime, leaveLimbStub, recomputeTreeLean, syncTrunkCutVisuals } from '../graphics/TreeGenerator';
 import { pbrAssets } from '../graphics/PbrAssetManager';
 import { SawCursor, SawCursorTarget } from '../graphics/SawCursor';
 import { FoliageWindUniforms } from '../graphics/MaterialShaders';
@@ -3515,6 +3515,7 @@ export class GameEngine {
       b.collarRing.visible = false;
       b.colliderMesh.visible = false;
       if (b.hazardFlag) b.hazardFlag.visible = false;
+      leaveLimbStub(b, tree);
       b.meshGroup.visible = false;
       if (this.cuttingBranch?.id === b.id) {
         this.cuttingBranch = null;
@@ -4037,10 +4038,12 @@ export class GameEngine {
         b.pruned = true;
         b.collarRing.visible = false;
         b.colliderMesh.visible = false;
+        if (b.hazardFlag) b.hazardFlag.visible = false;
         this.releaseHazardBranch(b.meshGroup);
         this.audio.setSawActive('none');
         this.audio.playBranchSnap();
 
+        leaveLimbStub(b, tree);
         this.particles.dissolveLimb(
           b.meshGroup,
           tree.speciesSpec.foliageColors,

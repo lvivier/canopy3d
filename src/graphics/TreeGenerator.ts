@@ -4452,3 +4452,106 @@ export function recomputeTreeLean(tree: TreeRuntime): void {
 
   tree.currentLeanVec.set(vx + bx, vz + bz);
 }
+
+const _stubOrigin = new THREE.Vector3();
+const _stubCollar = new THREE.Vector3();
+const _stubDir = new THREE.Vector3();
+const _stubStart = new THREE.Vector3();
+const _stubParentQuat = new THREE.Quaternion();
+const _stubWorldQuat = new THREE.Quaternion();
+const _stubX = new THREE.Vector3();
+const _stubY = new THREE.Vector3();
+const _stubZ = new THREE.Vector3();
+const _stubBasis = new THREE.Matrix4();
+
+function barkMaterialOf(tree: TreeRuntime): THREE.Material {
+  const trunkMat = tree.trunkMesh.material;
+  if (trunkMat && !Array.isArray(trunkMat)) return trunkMat;
+  const segMat = tree.segments[0]?.barkMesh.material;
+  if (segMat && !Array.isArray(segMat)) return segMat;
+  return new THREE.MeshStandardMaterial({
+    color: tree.speciesSpec.barkPrimary,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+}
+
+/**
+ * Leave a short woody collar remnant after a limb is cut.
+ * The stub stays attached to the trunk or parent limb and is not a remaining hazard.
+ */
+export function leaveLimbStub(branch: BranchData, tree: TreeRuntime): void {
+  const parent = branch.meshGroup.parent ?? tree.trunkPivot;
+  if (!parent) return;
+  const stubName = `stub-${branch.id}`;
+  if (parent.getObjectByName(stubName)) return;
+
+  branch.meshGroup.updateWorldMatrix(true, true);
+  branch.collarRing.updateWorldMatrix(true, false);
+  branch.meshGroup.getWorldPosition(_stubOrigin);
+  branch.collarRing.getWorldPosition(_stubCollar);
+
+  _stubDir.copy(_stubCollar).sub(_stubOrigin);
+  if (_stubDir.lengthSq() < 1e-8) {
+    _stubDir.copy(branch.worldDirection);
+    if (_stubDir.lengthSq() < 1e-8) _stubDir.set(1, 0, 0);
+  }
+  _stubDir.normalize();
+
+  // Standing limbs attach at the bark; crown bough groups sit on the trunk center,
+  // so their collar ring is the woody start of the remnant.
+  if (branch.groundLimbOnly) _stubStart.copy(_stubCollar);
+  else _stubStart.copy(_stubOrigin);
+
+  const radius = Math.max(0.026, branch.radius * 0.9);
+  const length = THREE.MathUtils.clamp(branch.radius * 2.2, 0.09, 0.3);
+  const embed = Math.min(radius * 0.5, 0.055);
+
+  const barkMat = barkMaterialOf(tree);
+  const cutMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(tree.speciesSpec.sapwoodColor).lerp(
+      new THREE.Color(tree.speciesSpec.heartwoodColor),
+      0.3
+    ),
+    roughness: 0.76,
+    metalness: 0.02,
+  });
+  tree.occlusionMaterials.push({ mat: cutMat, baseOpacity: cutMat.opacity ?? 1 });
+
+  const geo = new THREE.CylinderGeometry(radius * 0.8, radius, length, 10, 1, false);
+  geo.rotateZ(-Math.PI / 2);
+  geo.translate(length * 0.5 - embed, 0, 0);
+  // Match limb bark flow: shared trunk maps already tile, so a 0..1 stub V would smear.
+  const uv = geo.getAttribute('uv');
+  const vScale = length / 3.8;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * vScale);
+  uv.needsUpdate = true;
+  geo.deleteAttribute('uv1');
+  ensureAoUv(geo);
+
+  const stubMesh = new THREE.Mesh(geo, [barkMat, cutMat, barkMat]);
+  stubMesh.castShadow = true;
+  stubMesh.receiveShadow = true;
+  stubMesh.userData.isLimbStub = true;
+
+  const stub = new THREE.Group();
+  stub.name = stubName;
+  stub.userData.isLimbStub = true;
+  stub.add(stubMesh);
+
+  _stubX.copy(_stubDir);
+  _stubY.set(0, 1, 0);
+  if (Math.abs(_stubX.dot(_stubY)) > 0.94) _stubY.set(1, 0, 0);
+  _stubZ.crossVectors(_stubX, _stubY).normalize();
+  _stubY.crossVectors(_stubZ, _stubX).normalize();
+  _stubBasis.makeBasis(_stubX, _stubY, _stubZ);
+  _stubWorldQuat.setFromRotationMatrix(_stubBasis);
+
+  parent.updateWorldMatrix(true, false);
+  stub.position.copy(_stubStart);
+  parent.worldToLocal(stub.position);
+  parent.getWorldQuaternion(_stubParentQuat);
+  stub.quaternion.copy(_stubParentQuat).invert().multiply(_stubWorldQuat);
+
+  parent.add(stub);
+}
