@@ -1130,13 +1130,13 @@ const SPRIG_BASE: Record<string, SprigAssetConfig> = {
     // Restrained dark-neutral tints prevent sunlit specular silvering while keeping crimson berries vivid
     tintPalette: ['#c4ccc0', '#b8c2b4', '#ccd4c8', '#aeb8aa', '#bec8ba'],
     broadleafHabit: {
-      horizCountHigh: 12,
-      topCountHigh: 7,
+      horizCountHigh: 28,
+      topCountHigh: 16,
       pitchMin: -0.34,
       pitchMax: 0.16,
       topPitchMin: -0.92,
       topPitchMax: -0.44,
-      cardScale: 0.92,
+      cardScale: 0.27,
       archDroop: 0.12,
       tierSpread: 0.24,
     },
