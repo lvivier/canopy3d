@@ -61,7 +61,7 @@ import {
   pushFrameSample,
   setExtraFramePhasesEnabled,
 } from './bootPerf';
-import { mountTitlePreview, releaseWorld } from './sceneSession';
+import { mountTitlePreview, releasePlayableTrees, releaseWorld } from './sceneSession';
 import { fallFitsDropZone } from './dropZoneAllowance';
 import {
   applyFallSample,
@@ -872,19 +872,14 @@ export class GameEngine {
     this.cameraCtrl.setAutoRotate(0.08);
   }
 
-  private clearCurrentScene(): void {
+  /** Stop cuts, falls, and guides so a scene or tree swap can start clean. */
+  private resetPlayInteractionState(): void {
     this.spawnToken++;
     this.pendingTreeCount = 0;
     this.hazardHighlight = false;
     this.hazardHighlightBranchId = null;
     this.restoreHazardMaterials();
     this.particles.clearAll();
-    const released = releaseWorld(this.scene, this.env, this.trees);
-    this.env = released.env;
-    this.trees = released.trees;
-    this.cascadedShadows?.dispose();
-    this.cascadedShadows = null;
-    this.standardShadowKey = '';
     this.settlingStems = [];
     this.aimGuideGroup.visible = false;
     this.leanArrowGroup.visible = false;
@@ -903,9 +898,29 @@ export class GameEngine {
     this.particles.setLooseTimberFrozen(false);
     this.endFallReplay(false);
     this.activeWedgeAnim = null;
+    this.cutFocusAmount = 0;
+    this.isLeftDown = false;
+    this.leftGesture = null;
     this.audio.setSawActive('none');
     this.audio.stopTreeFallSound();
     this.cameraCtrl.cancelIntro(false);
+  }
+
+  private clearCurrentScene(): void {
+    this.resetPlayInteractionState();
+    const released = releaseWorld(this.scene, this.env, this.trees);
+    this.env = released.env;
+    this.trees = released.trees;
+    this.cascadedShadows?.dispose();
+    this.cascadedShadows = null;
+    this.standardShadowKey = '';
+  }
+
+  /** Drop the live trees and keep the current site standing. */
+  private releaseCurrentTrees(): void {
+    this.resetPlayInteractionState();
+    this.trees = releasePlayableTrees(this.scene, this.trees);
+    this.standardShadowKey = '';
   }
 
   /** Paint the title HUD without starting audio or the diorama. */
@@ -1050,7 +1065,7 @@ export class GameEngine {
 
   public replayQuickFellSameTree(): void {
     if (!this.currentContract?.isQuickFell) return;
-    this.startContract(this.currentContract);
+    this.restoreCurrentContractSetup();
   }
 
   public startQuickFellNextTree(): void {
@@ -1213,12 +1228,54 @@ export class GameEngine {
     }
   }
 
+  /**
+   * Put the current job back to its opening setup without rebuilding the site.
+   * Try Again, Restart, and Same Tree all land here.
+   */
+  private restoreCurrentContractSetup(): void {
+    const contract = this.currentContract;
+    if (!contract) return;
+    if (!this.env || this.screen === 'title') {
+      this.startContract(contract, { skipIntro: true, silentStart: true });
+      return;
+    }
+
+    this.audio.init();
+    this.audio.playClick();
+    this.stopGameplayFrameSamples();
+    this.releaseCurrentTrees();
+
+    this.skipContractIntro = true;
+    this.silentContractStart = true;
+    this.screen = 'playing';
+    this.contractFinished = false;
+    this.jobFailed = false;
+    this.failureDelay = 0;
+    this.completionDelay = 0;
+    this.debriefData = undefined;
+    this.quickFellAfterFall = false;
+    this.quickFellSpeciesPickerOpen = false;
+    this.clearFallRecordings();
+    this.cameraCtrl.setAutoRotate(0);
+    this.cameraCtrl.setGroundHeight((x, z) => getTerrainHeight(x, z, contract.site));
+
+    markBoot('canopy:job-start');
+    for (const spec of contract.trees) {
+      this.addContractTree(contract, spec);
+    }
+    this.pendingTreeCount = 0;
+    markBoot('canopy:job-end');
+    noteJobLoad();
+    this.standardShadowKey = '';
+    this.armFirstTree();
+    if (this.trees.length === 0) this.emitHUD();
+  }
+
   public replayContract(): void {
     if (this.currentContract) {
       this.stopGameplayFrameSamples();
-      this.startContract(this.currentContract);
-      // Job rebuild can stall the main thread past a five-second window.
-      // Sample the frames that follow Try Again, after the new scene is up.
+      this.restoreCurrentContractSetup();
+      // Trees are already standing. Sample the frames that follow Try Again.
       if (this.measureFrames) beginFrameSample('retry');
     }
   }

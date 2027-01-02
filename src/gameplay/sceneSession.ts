@@ -46,6 +46,19 @@ export interface ReleasedWorld {
   trees: TreeRuntime[];
 }
 
+/** Dispose playable trees and their drop zones, leaving the site and shared caches alone. */
+export function releasePlayableTrees(scene: THREE.Scene, trees: TreeRuntime[]): TreeRuntime[] {
+  for (const tree of trees) {
+    disposeSceneResources(tree.rootGroup);
+    scene.remove(tree.rootGroup);
+    if (tree.dropZoneGroup) {
+      disposeSceneResources(tree.dropZoneGroup);
+      scene.remove(tree.dropZoneGroup);
+    }
+  }
+  return [];
+}
+
 /** Dispose the live environment and playable trees, leaving shared texture caches alone. */
 export function releaseWorld(
   scene: THREE.Scene,
@@ -56,14 +69,7 @@ export function releaseWorld(
     disposeSceneResources(env.group);
     scene.remove(env.group);
   }
-  for (const tree of trees) {
-    disposeSceneResources(tree.rootGroup);
-    scene.remove(tree.rootGroup);
-    if (tree.dropZoneGroup) {
-      disposeSceneResources(tree.dropZoneGroup);
-      scene.remove(tree.dropZoneGroup);
-    }
-  }
+  releasePlayableTrees(scene, trees);
   return { env: null, trees: [] };
 }
 
