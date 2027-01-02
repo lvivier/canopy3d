@@ -1,11 +1,15 @@
 import {
   CAMPAIGN_CONTRACTS,
+  clampSandboxTreeCount,
   createRandomSandboxContract,
   createSandboxContract,
   findNextUnlockedJob,
   getLevelGateJob,
   getSandboxEnvForSpecies,
   isCampaignJobUnlocked,
+  SANDBOX_TREE_COUNT_DEFAULT,
+  SANDBOX_TREE_COUNT_MAX,
+  SANDBOX_TREE_COUNT_MIN,
   sandboxAvailableSites,
   sandboxAvailableSpecies,
 } from '../data/contracts';
@@ -91,8 +95,9 @@ export class UIManager {
   private lastScreen: GameHUDState['screen'] | null = null;
   private lastState: GameHUDState | null = null;
 
-  // Sandbox selector choices (env defaults track the initially selected species)
-  private sbSpecies: SpeciesId = 'douglas_fir';
+  // Sandbox selector choices (env defaults track a single selected species)
+  private sbSpeciesIds: SpeciesId[] = ['douglas_fir'];
+  private sbTreeCount = SANDBOX_TREE_COUNT_DEFAULT;
   private sbSite: SiteId = getSandboxEnvForSpecies('douglas_fir').site;
   private sbWeather: WeatherId = getSandboxEnvForSpecies('douglas_fir').weather;
   private sbWind = getSandboxEnvForSpecies('douglas_fir').windSpeed;
@@ -314,10 +319,12 @@ export class UIManager {
     const sites = sandboxAvailableSites(state.encounteredSites);
     if (species.length === 0 || sites.length === 0) return;
 
-    const speciesChanged = !species.includes(this.sbSpecies);
-    if (speciesChanged) this.sbSpecies = species[0];
+    const kept = this.sbSpeciesIds.filter((id) => species.includes(id));
+    const speciesChanged = kept.length === 0;
+    this.sbSpeciesIds = speciesChanged ? [species[0]!] : kept;
+    this.sbTreeCount = clampSandboxTreeCount(this.sbTreeCount);
 
-    const env = getSandboxEnvForSpecies(this.sbSpecies);
+    const env = getSandboxEnvForSpecies(this.sbSpeciesIds[0]!);
     if (speciesChanged) {
       this.sbWeather = env.weather;
       this.sbWind = env.windSpeed;
@@ -325,6 +332,14 @@ export class UIManager {
     if (speciesChanged || !sites.includes(this.sbSite)) {
       this.sbSite = sites.includes(env.site) ? env.site : sites[0];
     }
+  }
+
+  private applySandboxEnvForSingleSpecies(sites: readonly SiteId[]): void {
+    if (this.sbSpeciesIds.length !== 1) return;
+    const env = getSandboxEnvForSpecies(this.sbSpeciesIds[0]!);
+    this.sbWeather = env.weather;
+    this.sbWind = env.windSpeed;
+    if (sites.includes(env.site)) this.sbSite = env.site;
   }
 
   private renderSandboxScreen(state: GameHUDState): void {
@@ -355,7 +370,18 @@ export class UIManager {
           ready
             ? `
         <div class="sandbox-section">
+          <label>Number of trees</label>
+          <div class="choice-grid count-choices">
+            ${Array.from({ length: SANDBOX_TREE_COUNT_MAX - SANDBOX_TREE_COUNT_MIN + 1 }, (_, i) => {
+              const count = SANDBOX_TREE_COUNT_MIN + i;
+              return `<button class="choice-btn ${this.sbTreeCount === count ? 'active' : ''}" data-tree-count="${count}">${count}</button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="sandbox-section">
           <label>Select tree species</label>
+          <p class="sandbox-species-hint">Pick one or more. A mixed stand uses every chosen species when the tree count allows.</p>
           ${speciesGroups
             .map(
               ({ label, items }) => `
@@ -365,7 +391,7 @@ export class UIManager {
               ${items
                 .map(
                   (s) => `
-              <button class="choice-btn ${this.sbSpecies === s.id ? 'active' : ''}" data-species="${s.id}">
+              <button class="choice-btn ${this.sbSpeciesIds.includes(s.id) ? 'active' : ''}" data-species="${s.id}" aria-pressed="${this.sbSpeciesIds.includes(s.id)}">
                 <strong>${s.name}</strong>
                 <span>${s.latinName}</span>
                 <small>${sandboxSpeciesTypeLabel(s)}</small>
@@ -434,15 +460,25 @@ export class UIManager {
     this.root.appendChild(wrap);
 
     wrap.querySelector('#btn-sb-back')?.addEventListener('click', () => this.engine.goBackFromSandbox());
+    wrap.querySelectorAll('[data-tree-count]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const next = Number((el as HTMLElement).dataset.treeCount);
+        this.sbTreeCount = clampSandboxTreeCount(next);
+        this.updateSandboxChoiceStates();
+      });
+    });
     wrap.querySelectorAll('[data-species]').forEach((el) => {
       el.addEventListener('click', () => {
         const next = (el as HTMLElement).dataset.species as SpeciesId;
         if (!sandboxAvailableSpecies(state.encounteredSpecies).includes(next)) return;
-        this.sbSpecies = next;
-        const env = getSandboxEnvForSpecies(this.sbSpecies);
-        this.sbWeather = env.weather;
-        this.sbWind = env.windSpeed;
-        if (sandboxAvailableSites(state.encounteredSites).includes(env.site)) this.sbSite = env.site;
+        const selected = this.sbSpeciesIds.includes(next);
+        if (selected) {
+          if (this.sbSpeciesIds.length === 1) return;
+          this.sbSpeciesIds = this.sbSpeciesIds.filter((id) => id !== next);
+        } else {
+          this.sbSpeciesIds = [...this.sbSpeciesIds, next];
+        }
+        this.applySandboxEnvForSingleSpecies(sandboxAvailableSites(state.encounteredSites));
         this.updateSandboxChoiceStates();
       });
     });
@@ -473,14 +509,17 @@ export class UIManager {
       valEl.textContent = `${Math.round(this.sbWind * 45)} mph`;
     });
     wrap.querySelector('#btn-launch-sandbox')?.addEventListener('click', () => {
+      const available = sandboxAvailableSpecies(state.encounteredSpecies);
       if (
-        !sandboxAvailableSpecies(state.encounteredSpecies).includes(this.sbSpecies) ||
+        this.sbSpeciesIds.length === 0 ||
+        this.sbSpeciesIds.some((id) => !available.includes(id)) ||
         !sandboxAvailableSites(state.encounteredSites).includes(this.sbSite)
       ) {
         return;
       }
       const c = createSandboxContract({
-        species: this.sbSpecies,
+        speciesList: this.sbSpeciesIds,
+        treeCount: this.sbTreeCount,
         site: this.sbSite,
         weather: this.sbWeather,
         windSpeed: this.sbWind,
@@ -502,8 +541,13 @@ export class UIManager {
     const wrap = this.root.querySelector('.sandbox-screen');
     if (!wrap) return;
 
+    wrap.querySelectorAll<HTMLElement>('[data-tree-count]').forEach((el) => {
+      el.classList.toggle('active', Number(el.dataset.treeCount) === this.sbTreeCount);
+    });
     wrap.querySelectorAll<HTMLElement>('[data-species]').forEach((el) => {
-      el.classList.toggle('active', el.dataset.species === this.sbSpecies);
+      const active = this.sbSpeciesIds.includes(el.dataset.species as SpeciesId);
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
     wrap.querySelectorAll<HTMLElement>('[data-site]').forEach((el) => {
       el.classList.toggle('active', el.dataset.site === this.sbSite);

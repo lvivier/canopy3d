@@ -463,6 +463,23 @@ body,
   margin-top: 16px;
 }
 
+.sandbox-species-hint {
+  margin: -2px 0 12px;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.choice-grid.count-choices {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.choice-grid.count-choices .choice-btn {
+  align-items: center;
+  text-align: center;
+  font-weight: 700;
+}
+
 .sandbox-section label {
   display: block;
   font-size: 0.82rem;
@@ -1813,5 +1830,8 @@ body:has(.fall-replay-active) #canopy-boot-perf {
   }
   .choice-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .choice-grid.count-choices {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
