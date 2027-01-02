@@ -1,5 +1,5 @@
 import { SiteId, SpeciesSpec, WeatherId } from '../types';
-import { fallAudioScale } from './fallAudioScale';
+import { FALL_CRASH_TAIL_SECONDS, SILENCE_AFTER_IMPACT_SECONDS, fallAudioScale } from './fallAudioScale';
 
 interface SiteAcousticProfile {
   /** Stereo reverb tail length in seconds */
@@ -114,6 +114,8 @@ const SITE_ACOUSTICS: Record<SiteId, SiteAcousticProfile> = {
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  /** Ducks the mix after the crash tail so the post-impact silence can read. */
+  private impactSilenceGain: GainNode | null = null;
   private worldBus: GainNode | null = null;
   private windGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
@@ -220,7 +222,10 @@ export class AudioEngine {
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : 0.65;
-      this.masterGain.connect(this.ctx.destination);
+      this.impactSilenceGain = this.ctx.createGain();
+      this.impactSilenceGain.gain.value = 1;
+      this.masterGain.connect(this.impactSilenceGain);
+      this.impactSilenceGain.connect(this.ctx.destination);
 
       // World SFX bus splits to dry master + site-specific convolution reverb
       this.worldBus = this.ctx.createGain();
@@ -1559,6 +1564,7 @@ export class AudioEngine {
     const fall = fallAudioScale(species, Math.max(4, height), baseRadius);
     const heavyScale = Math.min(2.15, fall.weight);
     const tail = fall.timing;
+    const crashTail = FALL_CRASH_TAIL_SECONDS * tail;
 
     // 1. Deep earth-shaking bass thump (heavier/lower for dense hardwoods & giant redwoods/firs)
     const bass = this.ctx.createOscillator();
@@ -1604,7 +1610,7 @@ export class AudioEngine {
     filter.connect(nGain);
     nGain.connect(out);
     src.start(now);
-    src.stop(now + 1.4 * tail);
+    src.stop(now + crashTail);
 
     // 4. Brief ground-coupled rumble after the bole plants.
     const rumble = this.ctx.createOscillator();
@@ -1619,6 +1625,31 @@ export class AudioEngine {
     rumbleGain.connect(out);
     rumble.start(now);
     rumble.stop(now + 1.0 * tail);
+  }
+
+  /**
+   * After the crash tail, drop the mix for a short silence, then restore it.
+   * Crash audio stays at full level; only the beat before the result card goes quiet.
+   */
+  public holdSilenceAfterCrash(crashTailSeconds: number, silenceSeconds = SILENCE_AFTER_IMPACT_SECONDS): void {
+    if (!this.ctx || !this.impactSilenceGain) return;
+    const now = this.ctx.currentTime;
+    const duckAt = now + Math.max(0, crashTailSeconds);
+    const restoreAt = duckAt + Math.max(0.05, silenceSeconds);
+    const gain = this.impactSilenceGain.gain;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(Math.max(0.0001, gain.value), now);
+    gain.setValueAtTime(1, duckAt);
+    gain.linearRampToValueAtTime(0.0001, duckAt + 0.05);
+    gain.setValueAtTime(0.0001, restoreAt);
+    gain.linearRampToValueAtTime(1, restoreAt + 0.12);
+  }
+
+  public clearImpactSilence(): void {
+    if (!this.ctx || !this.impactSilenceGain) return;
+    const now = this.ctx.currentTime;
+    this.impactSilenceGain.gain.cancelScheduledValues(now);
+    this.impactSilenceGain.gain.setTargetAtTime(1, now, 0.03);
   }
 
   /** Dry limb snaps as crown wood hits the ground. Visual limb breakage stays optional. */
