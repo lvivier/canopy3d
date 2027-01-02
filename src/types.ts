@@ -468,6 +468,8 @@ export interface GameHUDState {
   fallReplayEnabled: boolean;
   /** A felling replay is on screen right now. */
   fallReplayActive: boolean;
+  /** A recorded fall is available to play after the debrief or Quick Fell card. */
+  canWatchFallAgain: boolean;
   /** Quick Fell session is active. */
   quickFell: boolean;
   /** After-fall Quick Fell actions are on screen. */

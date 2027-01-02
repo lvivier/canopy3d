@@ -102,6 +102,8 @@ export class ParticleSystem {
   private rainLines: THREE.LineSegments;
   private rainDrops: Array<{ x: number; y: number; z: number; speed: number; len: number }> = [];
   private weather: WeatherId = 'sunny_morning';
+  /** Watch Again rewinds the stem; loose logs and limbs wait until playback ends. */
+  private looseTimberFrozen = false;
   private site: SiteId = 'coastal_homestead';
   private quality: GraphicsQuality = 'high';
   private chipGeo = new THREE.BoxGeometry(0.11, 0.05, 0.08);
@@ -1340,7 +1342,7 @@ export class ParticleSystem {
     // Cut limbs drop straight down onto open ground and stay flat
     for (let i = this.fallingBranches.length - 1; i >= 0; i--) {
       const fb = this.fallingBranches[i];
-      if (fb.settled) continue;
+      if (this.looseTimberFrozen || fb.settled) continue;
 
       fb.velY -= 22 * dt;
       fb.group.position.y += fb.velY * dt;
@@ -1360,7 +1362,7 @@ export class ParticleSystem {
     const upVec = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i < this.rollingLogs.length; i++) {
       const rl = this.rollingLogs[i];
-      if (rl.settled) continue;
+      if (this.looseTimberFrozen || rl.settled) continue;
 
       rl.vel.y -= 9.8 * dt;
       rl.group.position.addScaledVector(rl.vel, dt);
@@ -1404,6 +1406,7 @@ export class ParticleSystem {
     // Pieced-down standing top rounds tip clear and burst into chips/foliage on impact
     for (let i = this.fallingTopSections.length - 1; i >= 0; i--) {
       const fts = this.fallingTopSections[i];
+      if (this.looseTimberFrozen) continue;
       fts.age += dt;
       fts.vel.y -= 14.5 * dt;
       fts.pivot.position.addScaledVector(fts.vel, dt);
@@ -1417,6 +1420,24 @@ export class ParticleSystem {
         this.fallingTopSections.splice(i, 1);
       }
     }
+  }
+
+  public setLooseTimberFrozen(frozen: boolean): void {
+    this.looseTimberFrozen = frozen;
+    for (const fb of this.fallingBranches) fb.group.visible = !frozen;
+    for (const fts of this.fallingTopSections) fts.pivot.visible = !frozen;
+  }
+
+  /** Dust and chips from a replayed impact. Bucked logs stay in the scene. */
+  public clearTransientFx(): void {
+    for (const p of this.particles) {
+      this.scene.remove(p.mesh);
+    }
+    this.particles = [];
+    this.dustPuffs = [];
+    this.dustCloudGeo.instanceCount = 0;
+    this.impactMotes = [];
+    this.impactMotePoints.geometry.setDrawRange(0, 0);
   }
 
   public clearAll(): void {

@@ -63,6 +63,18 @@ import {
 } from './bootPerf';
 import { mountTitlePreview, releaseWorld } from './sceneSession';
 import { fallFitsDropZone } from './dropZoneAllowance';
+import {
+  applyFallSample,
+  captureFallSample,
+  captureTreeSnapshot,
+  hideBrokenBranches,
+  prepareTreeForRecordedFall,
+  restoreTreeSnapshot,
+  sampleFallRecording,
+  type FallPoseSample,
+  type FallRecording,
+  type FallTreeSnapshot,
+} from './FallRecording';
 import { markSkipScreenFx, tagSkipScreenFx } from '../graphics/ScreenFxSkip';
 import { installHeightFogChunks, syncHeightFogMaterials } from '../graphics/HeightFog';
 import {
@@ -88,20 +100,23 @@ export interface GameEngineConfig {
   launchQuickFell?: boolean;
 }
 
-/** Cuts and fall direction captured so Watch Again can replay the live slow-motion fall. */
-interface QuickFellFallSnapshot {
+interface LiveFallRecord {
   treeId: string;
   severedHinge: boolean;
-  actualFallDirection: number;
-  hingeIntegrity: number;
-  fallHold: number;
-  fallTwist: number;
-  aimAngle: number;
-  notchDepth: number;
-  notchQuality: number;
-  backCutDepth: number;
-  wedgesDriven: number;
-  prunedBranchIds: string[];
+  start: FallTreeSnapshot;
+  samples: FallPoseSample[];
+  simTime: number;
+  impactIndex: number;
+}
+
+interface RecordedFallPlayback {
+  recordings: FallRecording[];
+  index: number;
+  clock: number;
+  holdLeft: number;
+  impactFired: boolean;
+  returnScreen: GameHUDState['screen'];
+  restore: FallTreeSnapshot[];
 }
 
 /** How long the camera stays put after a felling cut, and after a tree's last action. */
@@ -327,8 +342,9 @@ export class GameEngine {
   private silentContractStart = false;
   private quickFellAfterFall = false;
   private quickFellSpeciesPickerOpen = false;
-  private quickFellFallSnapshot: QuickFellFallSnapshot | null = null;
-  private pendingQuickFellWatchAgain: QuickFellFallSnapshot | null = null;
+  private fallRecordings: FallRecording[] = [];
+  private liveFallRecord: LiveFallRecord | null = null;
+  private recordedPlayback: RecordedFallPlayback | null = null;
 
   constructor(canvas: HTMLCanvasElement, hudListener: HUDListener, config: GameEngineConfig = {}) {
     this.canvas = canvas;
@@ -882,6 +898,9 @@ export class GameEngine {
     this.cuttingTrunkStage = 'none';
     this.cutAdmire = null;
     this.pendingFallReplay = null;
+    this.recordedPlayback = null;
+    this.liveFallRecord = null;
+    this.particles.setLooseTimberFrozen(false);
     this.endFallReplay(false);
     this.activeWedgeAnim = null;
     this.audio.setSawActive('none');
@@ -953,8 +972,7 @@ export class GameEngine {
       this.debriefData = undefined;
       this.quickFellAfterFall = false;
       this.quickFellSpeciesPickerOpen = false;
-      this.quickFellFallSnapshot = null;
-      this.pendingQuickFellWatchAgain = null;
+      this.clearFallRecordings();
     }
     this.screen = 'title';
     this.cameraCtrl.setAutoRotate(0.08);
@@ -1005,7 +1023,7 @@ export class GameEngine {
     this.debriefData = undefined;
     this.quickFellAfterFall = false;
     this.quickFellSpeciesPickerOpen = false;
-    if (!this.pendingQuickFellWatchAgain) this.quickFellFallSnapshot = null;
+    this.clearFallRecordings();
     this.cameraCtrl.setAutoRotate(0);
 
     this.env = buildEnvironment(this.scene, contract, this.graphicsQuality);
@@ -1027,13 +1045,11 @@ export class GameEngine {
 
   /** Default Quick Fell: the creek alder on Misty Valley Creek when that job exists. */
   public startQuickFell(opts: { species?: SpeciesId; site?: SiteId; seed?: number } = {}): void {
-    this.pendingQuickFellWatchAgain = null;
     this.startContract(createQuickFellContract(opts));
   }
 
   public replayQuickFellSameTree(): void {
     if (!this.currentContract?.isQuickFell) return;
-    this.pendingQuickFellWatchAgain = null;
     this.startContract(this.currentContract);
   }
 
@@ -1041,7 +1057,6 @@ export class GameEngine {
     if (!this.currentContract?.isQuickFell) return;
     const tree = this.currentContract.trees[0];
     if (!tree) return;
-    this.pendingQuickFellWatchAgain = null;
     this.startContract(
       createQuickFellContract({
         species: tree.species,
@@ -1065,21 +1080,44 @@ export class GameEngine {
 
   public changeQuickFellSpecies(species: SpeciesId): void {
     if (!this.currentContract?.isQuickFell) return;
-    this.pendingQuickFellWatchAgain = null;
     this.quickFellSpeciesPickerOpen = false;
     this.startQuickFell({ species });
   }
 
-  /**
-   * Recorded fall playback is not available. Watch Again rebuilds the same tree,
-   * restores the cuts, and replays the live slow-motion fall.
-   */
+  /** Play the recorded fall after the Quick Fell card or the job debrief. */
   public watchQuickFellAgain(): void {
-    if (!this.currentContract?.isQuickFell || !this.quickFellFallSnapshot) return;
-    this.pendingQuickFellWatchAgain = this.quickFellFallSnapshot;
+    this.watchRecordedFalls();
+  }
+
+  public watchRecordedFalls(): void {
+    if (this.fallRecordings.length === 0 || this.recordedPlayback || this.liveFallRecord) return;
+    if (this.screen !== 'playing' && this.screen !== 'debrief') return;
+    this.audio.init();
+    this.audio.playClick();
     this.quickFellAfterFall = false;
     this.quickFellSpeciesPickerOpen = false;
-    this.startContract(this.currentContract, { skipIntro: true, silentStart: true });
+    this.recordedPlayback = {
+      recordings: this.fallRecordings,
+      index: 0,
+      clock: 0,
+      holdLeft: 0,
+      impactFired: false,
+      returnScreen: this.screen,
+      restore: this.trees.map((tree) => captureTreeSnapshot(tree)),
+    };
+    if (this.screen === 'debrief') this.screen = 'playing';
+    this.particles.setLooseTimberFrozen(true);
+    this.particles.clearTransientFx();
+    this.beginRecordedFallPlayback(0);
+  }
+
+  private clearFallRecordings(): void {
+    this.liveFallRecord = null;
+    this.fallRecordings = [];
+    if (this.recordedPlayback) {
+      this.recordedPlayback = null;
+      this.particles.setLooseTimberFrozen(false);
+    }
   }
 
   private preparePlayWorld(): void {
@@ -1151,13 +1189,6 @@ export class GameEngine {
       this.activeTool = 'prune';
     } else {
       this.activeTool = 'fell';
-    }
-    if (this.pendingQuickFellWatchAgain) {
-      const snapshot = this.pendingQuickFellWatchAgain;
-      this.pendingQuickFellWatchAgain = null;
-      this.applyQuickFellWatchAgain(firstTree, snapshot);
-      this.emitHUD();
-      return;
     }
     if (this.skipContractIntro) {
       this.skipContractIntro = false;
@@ -1239,7 +1270,7 @@ export class GameEngine {
   /** Stay on a finished tree, then carry the camera to whatever is left. */
   private lingerOnFinishedTree(treeId: string): void {
     if (this.contractFinished || this.jobFailed) return;
-    if (this.fallReplay || this.pendingFallReplay) return;
+    if (this.fallReplay || this.pendingFallReplay || this.recordedPlayback) return;
     const hasNext = this.trees.some((t) => !t.completed && t.spec.id !== treeId);
     if (!hasNext) return;
     this.holdCutViewThen(() => this.focusNextIncompleteTree(treeId), CUT_LINGER_SECONDS);
@@ -1291,8 +1322,7 @@ export class GameEngine {
     this.debriefData = undefined;
     this.quickFellAfterFall = false;
     this.quickFellSpeciesPickerOpen = false;
-    this.quickFellFallSnapshot = null;
-    this.pendingQuickFellWatchAgain = null;
+    this.clearFallRecordings();
     this.clearCurrentScene();
     this.loadDioramaScene();
     this.openScreen('title');
@@ -2336,7 +2366,7 @@ export class GameEngine {
 
   private focusCameraForCurrentState(immediate: boolean): void {
     // The felling replay owns the lens from the kerf linger through the landing hold.
-    if (this.fallReplay || this.pendingFallReplay) return;
+    if (this.fallReplay || this.pendingFallReplay || this.recordedPlayback) return;
     this.cutAdmire = null;
     const tree = this.getActiveTree();
     if (!tree) return;
@@ -2430,6 +2460,10 @@ export class GameEngine {
       this.endFallReplay(false);
       return;
     }
+    if (this.recordedPlayback) {
+      this.applyFallReplayCamera(tree, false);
+      return;
+    }
     if (tree.stage === 'falling') {
       this.applyFallReplayCamera(tree, false);
       return;
@@ -2440,6 +2474,10 @@ export class GameEngine {
   }
 
   private skipFallReplay(): void {
+    if (this.recordedPlayback) {
+      this.finishRecordedPlayback();
+      return;
+    }
     if (!this.fallReplay) return;
     const tree = this.trees.find((t) => t.spec.id === this.fallReplay?.treeId);
     this.endFallReplay(false);
@@ -2849,7 +2887,7 @@ export class GameEngine {
         this.skipIntroToFocus();
         return;
       }
-      if (this.fallReplay) {
+      if (this.fallReplay || this.recordedPlayback) {
         this.skipFallReplay();
         return;
       }
@@ -2915,12 +2953,12 @@ export class GameEngine {
         this.skipIntroToFocus();
         return;
       }
-      if (this.fallReplay && (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter')) {
+      if ((this.fallReplay || this.recordedPlayback) && (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter')) {
         e.preventDefault();
         this.skipFallReplay();
         return;
       }
-      if (this.fallReplay || this.pendingFallReplay) return;
+      if (this.fallReplay || this.pendingFallReplay || this.recordedPlayback) return;
       if (e.key === '1') this.setTool('prune');
       else if (e.key === '2') this.setTool('fell');
       else if (e.key === '3') this.setTool('wedge');
@@ -3630,22 +3668,7 @@ export class GameEngine {
 
     syncTrunkCutVisuals(tree);
 
-    if (this.currentContract?.isQuickFell) {
-      this.quickFellFallSnapshot = {
-        treeId: tree.spec.id,
-        severedHinge,
-        actualFallDirection: tree.actualFallDirection,
-        hingeIntegrity: tree.hingeIntegrity,
-        fallHold: tree.fallHold,
-        fallTwist: tree.fallTwist,
-        aimAngle: tree.aimAngle,
-        notchDepth: tree.notchDepth,
-        notchQuality: tree.notchQuality,
-        backCutDepth: tree.backCutDepth,
-        wedgesDriven: tree.wedgesDriven,
-        prunedBranchIds: tree.branches.filter((b) => b.pruned).map((b) => b.id),
-      };
-    }
+    this.beginLiveFallRecord(tree, severedHinge);
 
     // A short look at the open kerf, then the replay camera takes the fall.
     const fallH = tree.currentHeight;
@@ -3970,37 +3993,157 @@ export class GameEngine {
     this.emitHUD();
   }
 
-  private applyQuickFellWatchAgain(tree: TreeRuntime, snapshot: QuickFellFallSnapshot): void {
-    tree.aimAngle = snapshot.aimAngle;
-    tree.stage = 'aimed';
-    tree.notchDepth = snapshot.notchDepth;
-    tree.notchQuality = snapshot.notchQuality;
-    tree.backCutDepth = snapshot.backCutDepth;
-    tree.wedgesDriven = snapshot.wedgesDriven;
-    this.positionTrunkCutsForAim(tree);
-    for (const branch of tree.branches) {
-      if (!snapshot.prunedBranchIds.includes(branch.id) || branch.pruned) continue;
-      branch.pruned = true;
-      branch.cutProgress = 1;
-      branch.collarRing.visible = false;
-      branch.colliderMesh.visible = false;
-      if (branch.hazardFlag) branch.hazardFlag.visible = false;
-      leaveLimbStub(branch, tree);
-      branch.meshGroup.visible = false;
+  private beginLiveFallRecord(tree: TreeRuntime, severedHinge: boolean): void {
+    if (this.recordedPlayback) return;
+    if (this.liveFallRecord) this.finishLiveFallRecord();
+    const start = captureTreeSnapshot(tree);
+    this.liveFallRecord = {
+      treeId: tree.spec.id,
+      severedHinge,
+      start,
+      samples: [captureFallSample(tree, 0, [])],
+      simTime: 0,
+      impactIndex: -1,
+    };
+  }
+
+  private brokenBranchIdsSinceFallStart(tree: TreeRuntime, start: FallTreeSnapshot): string[] {
+    const wasPruned = new Set(start.branches.filter((b) => b.pruned).map((b) => b.id));
+    return tree.branches.filter((b) => b.pruned && !wasPruned.has(b.id)).map((b) => b.id);
+  }
+
+  private captureLiveFallFrame(simDt: number): void {
+    const live = this.liveFallRecord;
+    if (!live) return;
+    const tree = this.trees.find((t) => t.spec.id === live.treeId);
+    if (!tree) {
+      this.liveFallRecord = null;
+      return;
     }
-    recomputeTreeLean(tree);
-    this.initiateTreeFall(tree, snapshot.severedHinge);
-    tree.actualFallDirection = snapshot.actualFallDirection;
-    tree.hingeIntegrity = snapshot.hingeIntegrity;
-    tree.fallHold = snapshot.fallHold;
-    tree.fallTwist = snapshot.fallTwist;
-    this.quickFellFallSnapshot = snapshot;
+    live.simTime += simDt;
+    const broken = this.brokenBranchIdsSinceFallStart(tree, live.start);
+    live.samples.push(captureFallSample(tree, live.simTime, broken));
+    if (tree.fallImpacted && live.impactIndex < 0) live.impactIndex = live.samples.length - 1;
+    if (tree.stage === 'fallen' || tree.stage === 'bucked') this.finishLiveFallRecord();
+  }
+
+  private finishLiveFallRecord(): void {
+    const live = this.liveFallRecord;
+    this.liveFallRecord = null;
+    if (!live || live.samples.length === 0) return;
+    const tree = this.trees.find((t) => t.spec.id === live.treeId);
+    this.fallRecordings = this.fallRecordings.filter((rec) => rec.treeId !== live.treeId);
+    this.fallRecordings.push({
+      treeId: live.treeId,
+      severedHinge: live.severedHinge,
+      currentHeight: tree?.currentHeight ?? live.start.currentHeight,
+      start: live.start,
+      samples: live.samples,
+      impactIndex: live.impactIndex,
+    });
+  }
+
+  private beginRecordedFallPlayback(index: number): void {
+    const playback = this.recordedPlayback;
+    if (!playback) return;
+    const recording = playback.recordings[index];
+    if (!recording || recording.samples.length === 0) {
+      this.finishRecordedPlayback();
+      return;
+    }
+    for (const snapshot of playback.restore) {
+      const restored = this.trees.find((t) => t.spec.id === snapshot.treeId);
+      if (restored) restoreTreeSnapshot(restored, snapshot, this.scene);
+    }
+    const tree = this.trees.find((t) => t.spec.id === recording.treeId);
+    if (!tree) {
+      this.finishRecordedPlayback();
+      return;
+    }
+    playback.index = index;
+    playback.clock = 0;
+    playback.holdLeft = 0;
+    playback.impactFired = false;
+    prepareTreeForRecordedFall(tree, recording);
+    this.activeTreeId = tree.spec.id;
+    this.audio.stopTreeFallSound();
+    this.audio.startTreeFallSound(tree.speciesSpec, tree.currentHeight, recording.severedHinge);
     this.cutAdmire = null;
-    this.pendingFallReplay = tree;
-    this.holdCutViewThen(() => {
-      this.pendingFallReplay = null;
-      if (tree.stage === 'falling' || tree.stage === 'fallen') this.beginFallReplay(tree);
-    }, 0.4);
+    this.pendingFallReplay = null;
+    this.beginFallReplay(tree);
+    this.emitHUD();
+  }
+
+  private updateRecordedPlayback(dt: number): void {
+    const playback = this.recordedPlayback;
+    if (!playback) return;
+    const recording = playback.recordings[playback.index];
+    const tree = recording ? this.trees.find((t) => t.spec.id === recording.treeId) : null;
+    if (!recording || !tree || recording.samples.length === 0) {
+      this.finishRecordedPlayback();
+      return;
+    }
+    const lastT = recording.samples[recording.samples.length - 1].t;
+    if (playback.clock < lastT) {
+      playback.clock = Math.min(lastT, playback.clock + dt * FALL_REPLAY_TIME_SCALE);
+      const sample = sampleFallRecording(recording, playback.clock);
+      applyFallSample(tree, sample);
+      hideBrokenBranches(tree, sample.brokenBranchIds);
+      if (sample.fallImpacted && !playback.impactFired) {
+        playback.impactFired = true;
+        this.playRecordedFallImpact(tree);
+      } else if (!sample.fallImpacted) {
+        this.audio.updateTreeFallSound(sample.fallAngle, sample.fallVelocity, dt * FALL_REPLAY_TIME_SCALE);
+      }
+      return;
+    }
+    playback.holdLeft += dt;
+    if (playback.holdLeft < FALL_REPLAY_HOLD_SECONDS) return;
+    this.audio.stopTreeFallSound();
+    this.endFallReplay(false);
+    if (playback.index + 1 < playback.recordings.length) {
+      this.beginRecordedFallPlayback(playback.index + 1);
+      return;
+    }
+    this.finishRecordedPlayback();
+  }
+
+  private playRecordedFallImpact(tree: TreeRuntime): void {
+    const fallH = tree.currentHeight;
+    const weightScale = fallH / 20;
+    this.audio.playTimberCrash(weightScale, tree.speciesSpec);
+    this.cameraCtrl.triggerShake(0.45 * weightScale);
+    this.particles.spawnTimberImpact(
+      new THREE.Vector3(tree.spec.x, 0, tree.spec.z),
+      tree.actualFallDirection,
+      fallH,
+      tree.speciesSpec.foliageColors,
+      {
+        id: tree.speciesSpec.id,
+        category: tree.speciesSpec.category,
+        autumnFoliage: tree.spec.autumnFoliage,
+      }
+    );
+  }
+
+  private finishRecordedPlayback(): void {
+    const playback = this.recordedPlayback;
+    if (!playback) return;
+    this.recordedPlayback = null;
+    this.audio.stopTreeFallSound();
+    this.endFallReplay(false);
+    for (const snapshot of playback.restore) {
+      const tree = this.trees.find((t) => t.spec.id === snapshot.treeId);
+      if (tree) restoreTreeSnapshot(tree, snapshot, this.scene);
+    }
+    this.particles.setLooseTimberFrozen(false);
+    this.particles.clearTransientFx();
+    this.screen = playback.returnScreen;
+    if (this.currentContract?.isQuickFell && playback.returnScreen === 'playing') {
+      this.quickFellAfterFall = true;
+    }
+    this.focusCameraForCurrentState(false);
+    this.emitHUD();
   }
 
   private checkContractCompletion(): void {
@@ -6012,7 +6155,7 @@ export class GameEngine {
       if (this.cameraCtrl.isIntroPlaying()) {
         promptText = `Site Survey · ${contract.title}`;
         subPromptText = introSkipHint();
-      } else if (this.fallReplay) {
+      } else if (this.fallReplay || this.recordedPlayback) {
         promptText = 'REPLAY';
         subPromptText = 'Click to skip';
       } else if (this.activeTool === 'prune') {
@@ -6241,9 +6384,11 @@ export class GameEngine {
       toneMappingLook: this.toneMappingLook,
       sawHand: this.sawHand,
       fallReplayEnabled: this.fallReplayEnabled,
-      fallReplayActive: this.fallReplay !== null,
+      fallReplayActive: this.fallReplay !== null || this.recordedPlayback !== null,
+      canWatchFallAgain: this.fallRecordings.length > 0,
       quickFell: contract?.isQuickFell === true,
-      quickFellAfterFall: this.quickFellAfterFall && this.fallReplay === null,
+      quickFellAfterFall:
+        this.quickFellAfterFall && this.fallReplay === null && this.recordedPlayback === null,
       quickFellSpeciesPickerOpen: this.quickFellSpeciesPickerOpen,
       quickFellHitHazards: this.trees.flatMap((t) => t.hitHazards),
       cameraAngleDeg: this.cameraCtrl.getAzimuthDeg(),
@@ -6271,7 +6416,10 @@ export class GameEngine {
     }
     this.elapsed += dt;
 
-    this.cameraCtrl.setKeyboardEnabled(this.screen === 'playing' && !this.gameplayPaused && !this.fallReplay);
+    this.cameraCtrl.setKeyboardEnabled(
+      this.screen === 'playing' && !this.gameplayPaused && !this.fallReplay && !this.recordedPlayback
+    );
+    if (this.recordedPlayback) this.updateRecordedPlayback(dt);
     this.updateFallReplay(dt);
     this.cameraCtrl.update(dt);
     this.updateSawCursor(frameDt);
@@ -6284,7 +6432,7 @@ export class GameEngine {
     this.audio.setChainsawSelected(chainsawIdling);
     this.audio.update(dt);
 
-    if (this.screen === 'playing' && !this.gameplayPaused) {
+    if (this.screen === 'playing' && !this.gameplayPaused && !this.recordedPlayback) {
       const simDt = this.fallReplay && this.trees.some((t) => t.spec.id === this.fallReplay?.treeId && t.stage === 'falling')
         ? dt * this.fallReplay.timeScale
         : dt;
@@ -6293,6 +6441,7 @@ export class GameEngine {
       this.updateCutting(dt);
       this.updateWedgeAnimation(dt);
       this.updateFallingPhysics(simDt);
+      this.captureLiveFallFrame(simDt);
       this.updateStemSettle(simDt);
       if (!this.fallReplay && this.jobFailed && this.failureDelay > 0) {
         this.failureDelay -= dt;
@@ -6315,9 +6464,13 @@ export class GameEngine {
     this.foliageWindUniforms.uWindStrength.value = activeWindSpeed;
     this.foliageWindUniforms.uWindDir.value.set(Math.cos(activeWindAngle), Math.sin(activeWindAngle));
 
+    const recordedFalling =
+      this.recordedPlayback !== null &&
+      this.trees.some((t) => t.spec.id === this.recordedPlayback?.recordings[this.recordedPlayback.index]?.treeId && t.stage === 'falling');
     const particleDt =
-      this.fallReplay && this.trees.some((t) => t.spec.id === this.fallReplay?.treeId && t.stage === 'falling')
-        ? dt * this.fallReplay.timeScale
+      recordedFalling ||
+      (this.fallReplay && this.trees.some((t) => t.spec.id === this.fallReplay?.treeId && t.stage === 'falling'))
+        ? dt * (this.fallReplay?.timeScale ?? FALL_REPLAY_TIME_SCALE)
         : dt;
     this.particles.update(this.gameplayPaused ? 0 : particleDt, this.elapsed, activeWindSpeed, activeWindAngle);
     this.env?.updateEffects(this.elapsed, activeWindSpeed, activeWindAngle);

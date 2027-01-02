@@ -748,7 +748,7 @@ export class UIManager {
           <div class="eyebrow">Quick Fell</div>
           <h2 id="qf-after-title">Tree is down</h2>
           <p class="quick-fell-after-note" id="qf-after-note">
-            Watch Again replays the live slow-motion fall.
+            Watch Again plays the recorded fall.
           </p>
           <div class="quick-fell-after-actions">
             <button class="btn btn-primary" id="btn-qf-watch">Watch Again</button>
@@ -1184,8 +1184,10 @@ export class UIManager {
       const hit = state.quickFellHitHazards.length > 0;
       titleEl.textContent = hit ? 'The tree struck protected property' : 'Tree is down';
       noteEl.textContent = hit
-        ? `Watch Again replays the live slow-motion fall. Struck: ${state.quickFellHitHazards.join(', ')}.`
-        : 'Watch Again replays the live slow-motion fall.';
+        ? `Watch Again plays the recorded fall. Struck: ${state.quickFellHitHazards.join(', ')}.`
+        : 'Watch Again plays the recorded fall.';
+      const watchBtn = hud.querySelector('#btn-qf-watch') as HTMLButtonElement | null;
+      if (watchBtn) watchBtn.hidden = !state.canWatchFallAgain;
     }
 
     if (state.quickFellSpeciesPickerOpen) {
@@ -1287,6 +1289,7 @@ export class UIManager {
         }
 
         <div class="debrief-actions">
+          ${state.canWatchFallAgain ? `<button class="btn btn-primary" id="btn-watch-fall">Watch Again</button>` : ''}
           ${!failed && d.hasNextContract ? `<button class="btn btn-primary btn-lg" id="btn-next-contract">Next Job →</button>` : ''}
           <button class="btn ${failed ? 'btn-primary btn-lg' : 'btn-secondary'}" id="btn-replay">Try Again</button>
           ${
@@ -1299,6 +1302,7 @@ export class UIManager {
     `;
     this.root.appendChild(wrap);
 
+    wrap.querySelector('#btn-watch-fall')?.addEventListener('click', () => this.engine.watchRecordedFalls());
     wrap.querySelector('#btn-next-contract')?.addEventListener('click', () => this.engine.startNextContract());
     wrap.querySelector('#btn-replay')?.addEventListener('click', () => this.engine.replayContract());
     wrap.querySelector('#btn-all-contracts')?.addEventListener('click', () => this.engine.openScreen('contracts'));
