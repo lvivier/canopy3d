@@ -3674,7 +3674,7 @@ export class GameEngine {
     this.cuttingTrunkStage = 'none';
     this.isLeftDown = false;
     this.audio.setSawActive('none');
-    this.audio.startTreeFallSound(tree.speciesSpec, tree.currentHeight, severedHinge);
+    this.audio.startTreeFallSound(tree.speciesSpec, tree.currentHeight, severedHinge, tree.baseRadius);
 
     tree.stage = 'falling';
     tree.fallAngle = 0.02;
@@ -4141,7 +4141,12 @@ export class GameEngine {
     prepareTreeForRecordedFall(tree, recording);
     this.activeTreeId = tree.spec.id;
     this.audio.stopTreeFallSound();
-    this.audio.startTreeFallSound(tree.speciesSpec, tree.currentHeight, recording.severedHinge);
+    this.audio.startTreeFallSound(
+      tree.speciesSpec,
+      tree.currentHeight,
+      recording.severedHinge,
+      tree.baseRadius
+    );
     this.cutAdmire = null;
     this.pendingFallReplay = null;
     this.beginFallReplay(tree);
@@ -4185,7 +4190,7 @@ export class GameEngine {
   private playRecordedFallImpact(tree: TreeRuntime): void {
     const fallH = tree.currentHeight;
     const weightScale = fallH / 20;
-    this.audio.playTimberCrash(weightScale, tree.speciesSpec);
+    this.audio.playTimberCrash(fallH, tree.speciesSpec, tree.baseRadius);
     this.cameraCtrl.triggerShake(0.45 * weightScale);
     this.particles.spawnTimberImpact(
       new THREE.Vector3(tree.spec.x, 0, tree.spec.z),
@@ -5360,7 +5365,7 @@ export class GameEngine {
         const broken = this.breakGroundClippedBoughs(tree);
 
         const weightScale = fallH / 20;
-        this.audio.playTimberCrash(weightScale, tree.speciesSpec);
+        this.audio.playTimberCrash(fallH, tree.speciesSpec, tree.baseRadius);
         if (broken > 0) this.audio.playLimbBreaks(broken, tree.speciesSpec);
         this.cameraCtrl.triggerShake(0.45 * weightScale);
         this.particles.spawnTimberImpact(

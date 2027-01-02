@@ -23,18 +23,21 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Fall weight and timing from species wood density, bole radius, and current height.
+ * Fall weight and timing from species wood density, bole radius, and remaining height.
+ * Prefer the runtime bole radius: topping shortens the stem without thinning the butt.
  * A slender birch stays light, a cedar keeps its fibrous character from species
  * acoustics, and a sequoia lands heavy because the stem itself is massive.
  */
 export function fallAudioScale(
   species: Pick<SpeciesSpec, 'woodDensity' | 'radiusRatio'> | undefined,
-  height: number
+  height: number,
+  baseRadius?: number
 ): FallAudioScale {
   const h = Math.max(4, height);
   const density = species?.woodDensity ?? REF_DENSITY;
   const radiusRatio = species?.radiusRatio ?? REF_RADIUS_RATIO;
-  const radius = h * radiusRatio;
+  const radius =
+    baseRadius != null && baseRadius > 0 ? baseRadius : h * radiusRatio;
   const mass = (density * radius * radius * h) / REF_MASS;
   return {
     mass,

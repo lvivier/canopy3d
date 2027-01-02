@@ -189,6 +189,7 @@ export class AudioEngine {
     groanGain: GainNode;
     groanFilter: BiquadFilterNode;
     height: number;
+    baseRadius: number;
     species: SpeciesSpec;
     severedHinge: boolean;
     releaseFired: boolean;
@@ -1267,13 +1268,18 @@ export class AudioEngine {
    * wood-fiber ticks, a live hinge groan while the holding wood still carries
    * the stem, then release / rush / impact as the fall develops.
    */
-  public startTreeFallSound(species: SpeciesSpec, height: number, severedHinge = false): void {
+  public startTreeFallSound(
+    species: SpeciesSpec,
+    height: number,
+    severedHinge = false,
+    baseRadius?: number
+  ): void {
     if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
     this.stopTreeFallSound();
 
     const now = this.ctx.currentTime;
     const ac = this.getSpeciesAcoustics(species);
-    const fall = fallAudioScale(species, height);
+    const fall = fallAudioScale(species, height, baseRadius);
     const out = this.worldBus ?? this.masterGain;
 
     // A. Fine wood-fiber ticks as the last holding fibers take the load.
@@ -1316,7 +1322,7 @@ export class AudioEngine {
     groanOsc.start(now);
 
     if (severedHinge) {
-      this.scheduleHingeRelease(now + 0.05, species, height, true);
+      this.scheduleHingeRelease(now + 0.05, species, height, true, baseRadius);
     }
 
     // C. Continuous live air-rush + species-tuned foliage rustle during the fall.
@@ -1365,6 +1371,7 @@ export class AudioEngine {
       groanGain,
       groanFilter,
       height,
+      baseRadius: baseRadius ?? height * species.radiusRatio,
       species,
       severedHinge,
       releaseFired: severedHinge,
@@ -1378,11 +1385,12 @@ export class AudioEngine {
     t: number,
     species: SpeciesSpec,
     height: number,
-    severedHinge: boolean
+    severedHinge: boolean,
+    baseRadius?: number
   ): void {
     if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const ac = this.getSpeciesAcoustics(species);
-    const fall = fallAudioScale(species, height);
+    const fall = fallAudioScale(species, height, baseRadius);
     const out = this.worldBus ?? this.masterGain;
     const snapTimes = severedHinge ? [0.0, 0.035, 0.09, 0.16] : [0.0, 0.05, 0.12, 0.22];
     snapTimes.forEach((delay, idx) => {
@@ -1425,7 +1433,7 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     fv.clock += dt;
     const ac = this.getSpeciesAcoustics(fv.species);
-    const fall = fallAudioScale(fv.species, fv.height);
+    const fall = fallAudioScale(fv.species, fv.height, fv.baseRadius);
     const sizeScale = fall.sizeScale;
 
     // Holding wood keeps groaning until the hinge releases.
@@ -1443,7 +1451,7 @@ export class AudioEngine {
 
     if (!fv.releaseFired && fallAngle >= 0.1) {
       fv.releaseFired = true;
-      this.scheduleHingeRelease(now, fv.species, fv.height, fv.severedHinge);
+      this.scheduleHingeRelease(now, fv.species, fv.height, fv.severedHinge, fv.baseRadius);
     }
 
     // Mid-fall leftover hinge fibers tear as gravity takes the stem.
@@ -1509,9 +1517,9 @@ export class AudioEngine {
     this.fallVoice = null;
   }
 
-  public playTimberCreak(species?: SpeciesSpec, height = 20): void {
+  public playTimberCreak(species?: SpeciesSpec, height = 20, baseRadius?: number): void {
     if (species) {
-      this.startTreeFallSound(species, height, false);
+      this.startTreeFallSound(species, height, false, baseRadius);
       return;
     }
     if (!this.ctx || !this.masterGain) return;
@@ -1542,13 +1550,13 @@ export class AudioEngine {
     }
   }
 
-  public playTimberCrash(weightScale = 1, species?: SpeciesSpec): void {
+  public playTimberCrash(height = 20, species?: SpeciesSpec, baseRadius?: number): void {
     this.stopTreeFallSound();
     if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const out = this.worldBus ?? this.masterGain;
     const now = this.ctx.currentTime;
     const ac = this.getSpeciesAcoustics(species);
-    const fall = fallAudioScale(species, Math.max(4, weightScale * 20));
+    const fall = fallAudioScale(species, Math.max(4, height), baseRadius);
     const heavyScale = Math.min(2.15, fall.weight);
     const tail = fall.timing;
 
