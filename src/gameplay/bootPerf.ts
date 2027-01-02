@@ -1,8 +1,17 @@
 /**
- * Boot and frame timings for the title path.
+ * Boot and frame timings for the title path, plus optional cut, fall, and retry samples.
  * Marks stay on the performance timeline. A dev overlay and `window.__canopy3dPerf`
- * report the same numbers.
+ * report the same numbers. Title frames always sample for about five seconds after
+ * the diorama starts. Cut, heavy-fall, and retry samples run when launch config
+ * enables them.
  */
+
+export type FrameSamplePhase = 'title' | 'cut' | 'fall' | 'retry';
+
+export interface FramePhaseStats {
+  p95Ms: number;
+  count: number;
+}
 
 export interface CanopyPerfReport {
   engineMs?: number;
@@ -11,14 +20,28 @@ export interface CanopyPerfReport {
   jobMs?: number;
   frameP95Ms?: number;
   frameCount?: number;
+  title?: FramePhaseStats;
+  cut?: FramePhaseStats;
+  fall?: FramePhaseStats;
+  retry?: FramePhaseStats;
 }
+
+interface FrameWindow {
+  phase: FrameSamplePhase;
+  samples: number[];
+  start: number;
+  last: number;
+  durationMs: number | null;
+}
+
+const TITLE_SAMPLE_MS = 5000;
+const RETRY_SAMPLE_MS = 5000;
 
 const stamps = new Map<string, number>();
 
 let overlay: HTMLDivElement | null = null;
-let frameSamples: number[] | null = null;
-let frameSampleStart = 0;
-let frameSampleLast = 0;
+let extraPhasesEnabled = false;
+const windows = new Map<FrameSamplePhase, FrameWindow>();
 
 function report(): CanopyPerfReport {
   const w = window as Window & { __canopy3dPerf?: CanopyPerfReport };
@@ -54,6 +77,31 @@ function overlayText(lines: string[]): void {
 function publish(lines: string[]): void {
   console.info(`[canopy] ${lines.join(' · ')}`);
   overlayText(lines);
+}
+
+function phaseLine(label: string, stats: FramePhaseStats | undefined): string {
+  if (!stats) return `${label} –`;
+  return `${label} p95 ${stats.p95Ms} ms (n=${stats.count})`;
+}
+
+function publishFrameReport(): void {
+  const perf = report();
+  const lines = [
+    `engine ${perf.engineMs ?? '–'} ms`,
+    `title ${perf.titleMs ?? '–'} ms`,
+    `diorama ${perf.dioramaMs ?? '–'} ms`,
+    phaseLine(
+      'title frame',
+      perf.title ??
+        (perf.frameP95Ms !== undefined && perf.frameCount !== undefined
+          ? { p95Ms: perf.frameP95Ms, count: perf.frameCount }
+          : undefined)
+    ),
+  ];
+  if (extraPhasesEnabled) {
+    lines.push(phaseLine('cut', perf.cut), phaseLine('fall', perf.fall), phaseLine('retry', perf.retry));
+  }
+  publish(lines);
 }
 
 export function markBoot(name: string): void {
@@ -95,28 +143,62 @@ export function noteJobLoad(): void {
   console.info(`[canopy] job ${perf.jobMs} ms`);
 }
 
-export function beginFrameSample(): void {
-  frameSamples = [];
-  frameSampleStart = performance.now();
-  frameSampleLast = 0;
+/** Extra cut, fall, and retry windows. Title sampling stays on either way. */
+export function setExtraFramePhasesEnabled(on: boolean): void {
+  extraPhasesEnabled = on;
+}
+
+function defaultDuration(phase: FrameSamplePhase): number | null {
+  if (phase === 'title') return TITLE_SAMPLE_MS;
+  if (phase === 'retry') return RETRY_SAMPLE_MS;
+  return null;
+}
+
+export function beginFrameSample(
+  phase: FrameSamplePhase = 'title',
+  durationMs: number | null = defaultDuration(phase)
+): void {
+  if (phase !== 'title' && !extraPhasesEnabled) return;
+  windows.set(phase, {
+    phase,
+    samples: [],
+    start: performance.now(),
+    last: 0,
+    durationMs,
+  });
+}
+
+export function endFrameSample(phase: FrameSamplePhase): void {
+  const win = windows.get(phase);
+  if (!win) return;
+  windows.delete(phase);
+  finishWindow(win);
 }
 
 export function pushFrameSample(now: number): void {
-  if (!frameSamples) return;
-  if (frameSampleLast > 0) frameSamples.push(now - frameSampleLast);
-  frameSampleLast = now;
-  if (now - frameSampleStart < 5000) return;
-  const samples = frameSamples;
-  frameSamples = null;
+  if (windows.size === 0) return;
+  for (const win of [...windows.values()]) {
+    if (win.last > 0) win.samples.push(now - win.last);
+    win.last = now;
+    if (win.durationMs !== null && now - win.start >= win.durationMs) {
+      windows.delete(win.phase);
+      finishWindow(win);
+    }
+  }
+}
+
+function finishWindow(win: FrameWindow): void {
+  const stats: FramePhaseStats = {
+    p95Ms: Math.round(percentile(win.samples, 0.95) * 10) / 10,
+    count: win.samples.length,
+  };
   const perf = report();
-  perf.frameCount = samples.length;
-  perf.frameP95Ms = Math.round(percentile(samples, 0.95) * 10) / 10;
-  publish([
-    `engine ${perf.engineMs ?? '–'} ms`,
-    `title ${perf.titleMs ?? '–'} ms`,
-    `diorama ${perf.dioramaMs ?? '–'} ms`,
-    `frame p95 ${perf.frameP95Ms} ms (n=${perf.frameCount})`,
-  ]);
+  perf[win.phase] = stats;
+  if (win.phase === 'title') {
+    perf.frameCount = stats.count;
+    perf.frameP95Ms = stats.p95Ms;
+  }
+  publishFrameReport();
 }
 
 function percentile(values: number[], p: number): number {

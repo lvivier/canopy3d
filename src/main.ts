@@ -10,6 +10,7 @@ function readLaunchConfig(): GameEngineConfig {
   const params = new URLSearchParams(window.location.search);
   return {
     debugDepth: params.get('debugDepth') === '1',
+    measureFrames: params.get('perf') === '1',
   };
 }
 

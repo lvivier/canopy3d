@@ -51,7 +51,15 @@ import {
   localizeControlCopy,
   orbitOnlyHint,
 } from '../ui/inputHints';
-import { beginFrameSample, markBoot, noteDiorama, noteJobLoad, pushFrameSample } from './bootPerf';
+import {
+  beginFrameSample,
+  endFrameSample,
+  markBoot,
+  noteDiorama,
+  noteJobLoad,
+  pushFrameSample,
+  setExtraFramePhasesEnabled,
+} from './bootPerf';
 import { mountTitlePreview, releaseWorld } from './sceneSession';
 import { fallFitsDropZone } from './dropZoneAllowance';
 import { markSkipScreenFx, tagSkipScreenFx } from '../graphics/ScreenFxSkip';
@@ -73,6 +81,8 @@ type HUDListener = (state: GameHUDState) => void;
 
 export interface GameEngineConfig {
   debugDepth?: boolean;
+  /** Sample cut, heavy-fall, and retry frame times. Title sampling stays on either way. */
+  measureFrames?: boolean;
 }
 
 /** How long the camera stays put after a felling cut, and after a tree's last action. */
@@ -123,6 +133,9 @@ export class GameEngine {
   private graphicsQuality: GraphicsQuality = 'high';
   private toneMappingLook: ToneMappingLook = 'aces';
   private debugDepth = false;
+  private measureFrames = false;
+  private cutSampleActive = false;
+  private fallSampleActive = false;
   private sawHand: SawHand = 'right';
   private fallReplayEnabled = true;
   private fallReplay: {
@@ -302,6 +315,8 @@ export class GameEngine {
     this.sawHand = this.loadSawHand();
     this.fallReplayEnabled = this.loadFallReplayEnabled();
     this.debugDepth = config.debugDepth === true;
+    this.measureFrames = config.measureFrames === true;
+    setExtraFramePhasesEnabled(this.measureFrames);
 
     // Renderer setup with rich filmic tone mapping & crisp shadows
     this.renderer = new THREE.WebGLRenderer({
@@ -905,6 +920,7 @@ export class GameEngine {
     this.audio.setChainsawSelected(false);
     this.audio.stopTreeFallSound();
     if (this.screen === 'playing' || this.screen === 'debrief') {
+      this.stopGameplayFrameSamples();
       this.clearCurrentScene();
       this.loadDioramaScene();
       this.currentContract = null;
@@ -943,6 +959,7 @@ export class GameEngine {
     this.rememberCampaignEncounter(contract);
     this.audio.init();
     this.audio.playClick();
+    this.stopGameplayFrameSamples();
     markBoot('canopy:job-start');
     this.clearCurrentScene();
 
@@ -1051,7 +1068,11 @@ export class GameEngine {
 
   public replayContract(): void {
     if (this.currentContract) {
+      this.stopGameplayFrameSamples();
       this.startContract(this.currentContract);
+      // Job rebuild can stall the main thread past a five-second window.
+      // Sample the frames that follow Try Again, after the new scene is up.
+      if (this.measureFrames) beginFrameSample('retry');
     }
   }
 
@@ -6135,6 +6156,7 @@ export class GameEngine {
     atmosphere.bakeIfNeeded();
     syncHeightFogMaterials(this.renderer, this.scene);
     this.updatePlanarReflection();
+    this.syncGameplayFrameSamples();
     pushFrameSample(performance.now());
 
     if (this.graphicsQuality === 'high' && this.postPipeline) {
@@ -6155,6 +6177,58 @@ export class GameEngine {
       }
     }
   };
+
+  /** True while the saw is in wood: prune, buck, notch, back cut, or a standing top cut. */
+  private isActivelyCutting(): boolean {
+    if (this.screen !== 'playing' || this.gameplayPaused || !this.isLeftDown) return false;
+    return (
+      this.cuttingBranch !== null ||
+      this.cuttingBuck !== null ||
+      this.cuttingTopCut !== null ||
+      this.cuttingTrunkStage !== 'none'
+    );
+  }
+
+  /**
+   * A falling stem updates shadows every frame and throws impact particles.
+   * Taller timber is the heavy case; any full-stem fall uses that same path.
+   */
+  private isHeavyFallActive(): boolean {
+    return this.screen === 'playing' && this.trees.some((tree) => tree.stage === 'falling');
+  }
+
+  private syncGameplayFrameSamples(): void {
+    if (!this.measureFrames) return;
+
+    const cutting = this.isActivelyCutting();
+    if (cutting && !this.cutSampleActive) {
+      beginFrameSample('cut');
+      this.cutSampleActive = true;
+    } else if (!cutting && this.cutSampleActive) {
+      endFrameSample('cut');
+      this.cutSampleActive = false;
+    }
+
+    const falling = this.isHeavyFallActive();
+    if (falling && !this.fallSampleActive) {
+      beginFrameSample('fall');
+      this.fallSampleActive = true;
+    } else if (!falling && this.fallSampleActive) {
+      endFrameSample('fall');
+      this.fallSampleActive = false;
+    }
+  }
+
+  private stopGameplayFrameSamples(): void {
+    if (this.cutSampleActive) {
+      endFrameSample('cut');
+      this.cutSampleActive = false;
+    }
+    if (this.fallSampleActive) {
+      endFrameSample('fall');
+      this.fallSampleActive = false;
+    }
+  }
 
   public dispose(): void {
     cancelAnimationFrame(this.animFrameId);
