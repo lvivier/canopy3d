@@ -49,7 +49,8 @@ export function hemiOctEncode(dir: THREE.Vector3): THREE.Vector2 {
 
 function configureAtlas(tex: THREE.Texture, srgb: boolean): THREE.Texture {
   tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  tex.flipY = false;
+  // Atlas cells are stored crown-up. PlaneGeometry has v=1 at the top.
+  tex.flipY = true;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.minFilter = THREE.LinearFilter;
