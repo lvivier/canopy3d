@@ -500,12 +500,21 @@ function placeSandboxDropZone(
 
 const CAMPAIGN_CONTRACTS_UNSORTED: ContractSpec[] = CAMPAIGN_JOBS;
 
+/** Opening Career job. Start Game and Quick Fell both use this creek alder. */
+export const OPENING_CAREER_JOB_ID = 'c2-creek-alder';
+
 /** Campaign order: ascending difficulty, then base payout. `index` is renumbered 1–N. */
-export const CAMPAIGN_CONTRACTS: ContractSpec[] = [...CAMPAIGN_CONTRACTS_UNSORTED]
-  .sort((a, b) =>
-    a.difficulty !== b.difficulty ? a.difficulty - b.difficulty : a.basePayout - b.basePayout
-  )
-  .map((c, i) => ({ ...c, index: i + 1 }));
+const CAMPAIGN_CONTRACTS_SORTED: ContractSpec[] = [...CAMPAIGN_CONTRACTS_UNSORTED].sort((a, b) =>
+  a.difficulty !== b.difficulty ? a.difficulty - b.difficulty : a.basePayout - b.basePayout
+);
+
+/** Keep the rest of the difficulty/payout order; only the creek alder opens Career. */
+export const CAMPAIGN_CONTRACTS: ContractSpec[] = (() => {
+  const opening = CAMPAIGN_CONTRACTS_SORTED.find((c) => c.id === OPENING_CAREER_JOB_ID);
+  const rest = CAMPAIGN_CONTRACTS_SORTED.filter((c) => c.id !== OPENING_CAREER_JOB_ID);
+  const ordered = opening ? [opening, ...rest] : CAMPAIGN_CONTRACTS_SORTED;
+  return ordered.map((c, i) => ({ ...c, index: i + 1 }));
+})();
 
 /** First campaign job at each difficulty tier — finishing it raises arborist level to that tier. */
 export const LEVEL_GATE_CONTRACT_IDS: Record<number, string> = (() => {
@@ -939,7 +948,7 @@ export function createSandboxContract(opts: {
 }
 
 /** Career job that supplies the default Quick Fell tree when it exists. */
-export const QUICK_FELL_DEFAULT_JOB_ID = 'c2-creek-alder';
+export const QUICK_FELL_DEFAULT_JOB_ID = OPENING_CAREER_JOB_ID;
 
 function cloneDropZone(zone: DropZoneSpec | undefined): DropZoneSpec | undefined {
   return zone ? { ...zone } : undefined;
