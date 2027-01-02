@@ -3770,10 +3770,82 @@ export function buildEnvironment(
     hazardWarningRings.push(ring);
   }
 
-  // 6. Instanced Botanical Ground Cover (Alpha-tested curved foliage sprigs with GPU wind sway & SSS)
-  const densityMult = quality === 'high' ? 1.45 : 1.0;
+  const dummy = new THREE.Object3D();
   const isRockies = contract.site === 'kootenay_rockies';
   const isSocotra = contract.site === 'socotra_island';
+
+  // 6. Sculpted Grounded Regional Boulders (placed before ground cover so plants can clear the stone)
+  const rockDetail = quality === 'high' ? 2 : 1;
+  const rockGeoA = buildSculptedBoulderGeometry(1.0, rockDetail, 0);
+  const rockGeoB = buildSculptedBoulderGeometry(1.0, rockDetail, 1);
+  const rockMat = createGroundedRockMat(
+    isSocotra ? '#e2d9c6' : isRockies ? '#d2ccbe' : '#9ba499',
+    quality,
+    contract.site,
+    contract.weather,
+    1,
+    1
+  );
+  const totalRockCount = Math.round((contract.site === 'coastal_town' ? 14 : 44) * (quality === 'high' ? 1.25 : 1.0));
+  const rockCountA = Math.ceil(totalRockCount * 0.5);
+  const rockCountB = totalRockCount - rockCountA;
+  const rockInstA = new THREE.InstancedMesh(rockGeoA, rockMat, rockCountA);
+  const rockInstB = new THREE.InstancedMesh(rockGeoB, rockMat, Math.max(1, rockCountB));
+  rockInstA.castShadow = true;
+  rockInstA.receiveShadow = true;
+  rockInstB.castShadow = true;
+  rockInstB.receiveShadow = true;
+
+  const boulderAnchorSpots: Array<{ x: number; z: number; r: number }> = [];
+  let rIdxA = 0;
+  let rIdxB = 0;
+  for (let tries = 0; tries < 220 && rIdxA + rIdxB < totalRockCount; tries++) {
+    const a = rand() * Math.PI * 2;
+    const d = (contract.site === 'coastal_town' ? 19 : 10.5) + rand() * 34;
+    const rx = Math.cos(a) * d;
+    const rz = Math.sin(a) * d;
+    if (contract.site === 'coastal_town' && rz > 10.5 && rz < 23.0) continue;
+    if (homesteadDriveway && homesteadDriveway.isOnDriveway(rx, rz, 1.75)) continue;
+    if (coastalPath && coastalPath.isOnTrail(rx, rz, 0.4)) continue;
+    if (contract.site === 'misty_creek' && isInMistyCreek(rx, rz, 1.8)) continue;
+    if (contract.trees.some((t) => Math.hypot(t.x - rx, t.z - rz) < 3.0)) continue;
+    if (contract.hazards.some((h) => Math.hypot(h.x - rx, h.z - rz) < h.radius + 2.2)) continue;
+    const ry = getTerrainHeight(rx, rz, contract.site);
+    const sx = 0.65 + rand() * 1.35;
+    const sy = 0.38 + rand() * 0.68;
+    const sz = 0.65 + rand() * 1.28;
+    // Embed boulder firmly into the earth (y = ry + sy * 0.14) so its broad base anchors seamlessly on slopes
+    dummy.position.set(rx, ry + sy * 0.14, rz);
+    dummy.rotation.set((rand() - 0.5) * 0.24, rand() * Math.PI * 2, (rand() - 0.5) * 0.24);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    if (rIdxA < rockCountA && (rIdxB >= rockCountB || (rIdxA + rIdxB) % 2 === 0)) {
+      rockInstA.setMatrixAt(rIdxA++, dummy.matrix);
+    } else if (rIdxB < rockCountB) {
+      rockInstB.setMatrixAt(rIdxB++, dummy.matrix);
+    }
+    boulderAnchorSpots.push({ x: rx, z: rz, r: Math.max(sx, sz) });
+  }
+  rockInstA.count = rIdxA;
+  rockInstA.instanceMatrix.needsUpdate = true;
+  group.add(rockInstA);
+  rockInstB.count = rIdxB;
+  rockInstB.instanceMatrix.needsUpdate = true;
+  if (rIdxB > 0) group.add(rockInstB);
+
+  // Sculpted unit boulders reach past the stored max(sx, sz) because of rScale, stretch, and the broadened base.
+  const boulderMeshRadiusScale = 1.46;
+  const swordFernFootprint = 1.45;
+  const bunchgrassFootprint = 0.7;
+  const shrubFootprint = 0.62;
+  const flowerFootprint = 0.46;
+  const plantHitsLargeBoulder = (x: number, z: number, plantReach: number): boolean =>
+    boulderAnchorSpots.some(
+      (b) => Math.hypot(b.x - x, b.z - z) < b.r * boulderMeshRadiusScale + plantReach
+    );
+
+  // 7. Instanced Botanical Ground Cover (Alpha-tested curved foliage sprigs with GPU wind sway & SSS)
+  const densityMult = quality === 'high' ? 1.45 : 1.0;
   const isAridGrass = isRockies || isSocotra;
   const riparianReserve = contract.site === 'misty_creek' ? Math.round(58 * densityMult) : 0;
   const baseFernCount = Math.round((isSocotra ? 115 : isRockies ? 340 : 280) * densityMult);
@@ -3819,7 +3891,6 @@ export function buildEnvironment(
     );
   };
 
-  const dummy = new THREE.Object3D();
   const fernColor = new THREE.Color();
   let fIdx = 0;
   for (let tries = 0; tries < Math.round(740 * densityMult) && fIdx < baseFernCount; tries++) {
@@ -3831,6 +3902,8 @@ export function buildEnvironment(
 
     const fy = getTerrainHeight(fx, fz, contract.site);
     const s = isRockies ? 0.78 + rand() * 0.82 : 0.76 + rand() * 0.78;
+    const fernReach = (isAridGrass ? bunchgrassFootprint : swordFernFootprint) * s;
+    if (plantHitsLargeBoulder(fx, fz, fernReach)) continue;
     dummy.position.set(fx, fy, fz);
     dummy.rotation.set((rand() - 0.5) * 0.14, rand() * Math.PI * 2, (rand() - 0.5) * 0.14);
     dummy.scale.set(s, s * (0.86 + rand() * 0.34), s);
@@ -3870,6 +3943,7 @@ export function buildEnvironment(
         if (contract.hazards.some((h) => Math.hypot(h.x - fx, h.z - fz) < h.radius + 0.9)) continue;
         const fy = getTerrainHeight(fx, fz, contract.site);
         const s = 0.84 + rand() * 0.74;
+        if (plantHitsLargeBoulder(fx, fz, swordFernFootprint * s)) continue;
         dummy.position.set(fx, fy, fz);
         dummy.rotation.set((rand() - 0.5) * 0.14, rand() * Math.PI * 2, (rand() - 0.5) * 0.14);
         dummy.scale.set(s, s * (0.9 + rand() * 0.32), s);
@@ -3938,12 +4012,14 @@ export function buildEnvironment(
     const sx = Math.cos(a) * d;
     const sz = Math.sin(a) * d;
     if (isGroundCoverBlocked(sx, sz)) continue;
+    const sc = isRockies ? 0.58 + rand() * 0.55 : 0.72 + rand() * 0.72;
+    if (plantHitsLargeBoulder(sx, sz, shrubFootprint * sc)) continue;
     const kind = pickShrub(sx, sz);
     shrubPlaced[kind].push({
       x: sx,
       y: getTerrainHeight(sx, sz, contract.site),
       z: sz,
-      sc: isRockies ? 0.58 + rand() * 0.55 : 0.72 + rand() * 0.72,
+      sc,
       yaw: rand() * Math.PI * 2,
     });
   }
@@ -4017,6 +4093,7 @@ export function buildEnvironment(
 
     const y = getTerrainHeight(x, z, contract.site);
     const sc = isRockies ? 0.72 + rand() * 0.58 : 0.68 + rand() * 0.56;
+    if (plantHitsLargeBoulder(x, z, flowerFootprint * sc)) continue;
     dummy.position.set(x, y, z);
     dummy.rotation.set((rand() - 0.5) * 0.1, rand() * Math.PI * 2, (rand() - 0.5) * 0.1);
     dummy.scale.set(sc, sc * (0.88 + rand() * 0.3), sc);
@@ -4035,65 +4112,6 @@ export function buildEnvironment(
   flowerInst.instanceMatrix.needsUpdate = true;
   if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
   group.add(flowerInst);
-
-  // 7. Sculpted Grounded Regional Boulders (2 geological variants + world-space strata, moss cap & soil-line grounding)
-  const rockDetail = quality === 'high' ? 2 : 1;
-  const rockGeoA = buildSculptedBoulderGeometry(1.0, rockDetail, 0);
-  const rockGeoB = buildSculptedBoulderGeometry(1.0, rockDetail, 1);
-  const rockMat = createGroundedRockMat(
-    isSocotra ? '#e2d9c6' : isRockies ? '#d2ccbe' : '#9ba499',
-    quality,
-    contract.site,
-    contract.weather,
-    1,
-    1
-  );
-  const totalRockCount = Math.round((contract.site === 'coastal_town' ? 14 : 44) * (quality === 'high' ? 1.25 : 1.0));
-  const rockCountA = Math.ceil(totalRockCount * 0.5);
-  const rockCountB = totalRockCount - rockCountA;
-  const rockInstA = new THREE.InstancedMesh(rockGeoA, rockMat, rockCountA);
-  const rockInstB = new THREE.InstancedMesh(rockGeoB, rockMat, Math.max(1, rockCountB));
-  rockInstA.castShadow = true;
-  rockInstA.receiveShadow = true;
-  rockInstB.castShadow = true;
-  rockInstB.receiveShadow = true;
-
-  const boulderAnchorSpots: Array<{ x: number; z: number; r: number }> = [];
-  let rIdxA = 0;
-  let rIdxB = 0;
-  for (let tries = 0; tries < 220 && rIdxA + rIdxB < totalRockCount; tries++) {
-    const a = rand() * Math.PI * 2;
-    const d = (contract.site === 'coastal_town' ? 19 : 10.5) + rand() * 34;
-    const rx = Math.cos(a) * d;
-    const rz = Math.sin(a) * d;
-    if (contract.site === 'coastal_town' && rz > 10.5 && rz < 23.0) continue;
-    if (homesteadDriveway && homesteadDriveway.isOnDriveway(rx, rz, 1.75)) continue;
-    if (coastalPath && coastalPath.isOnTrail(rx, rz, 0.4)) continue;
-    if (contract.site === 'misty_creek' && isInMistyCreek(rx, rz, 1.8)) continue;
-    if (contract.trees.some((t) => Math.hypot(t.x - rx, t.z - rz) < 3.0)) continue;
-    if (contract.hazards.some((h) => Math.hypot(h.x - rx, h.z - rz) < h.radius + 2.2)) continue;
-    const ry = getTerrainHeight(rx, rz, contract.site);
-    const sx = 0.65 + rand() * 1.35;
-    const sy = 0.38 + rand() * 0.68;
-    const sz = 0.65 + rand() * 1.28;
-    // Embed boulder firmly into the earth (y = ry + sy * 0.14) so its broad base anchors seamlessly on slopes
-    dummy.position.set(rx, ry + sy * 0.14, rz);
-    dummy.rotation.set((rand() - 0.5) * 0.24, rand() * Math.PI * 2, (rand() - 0.5) * 0.24);
-    dummy.scale.set(sx, sy, sz);
-    dummy.updateMatrix();
-    if (rIdxA < rockCountA && (rIdxB >= rockCountB || (rIdxA + rIdxB) % 2 === 0)) {
-      rockInstA.setMatrixAt(rIdxA++, dummy.matrix);
-    } else if (rIdxB < rockCountB) {
-      rockInstB.setMatrixAt(rIdxB++, dummy.matrix);
-    }
-    boulderAnchorSpots.push({ x: rx, z: rz, r: Math.max(sx, sz) });
-  }
-  rockInstA.count = rIdxA;
-  rockInstA.instanceMatrix.needsUpdate = true;
-  group.add(rockInstA);
-  rockInstB.count = rIdxB;
-  rockInstB.instanceMatrix.needsUpdate = true;
-  if (rIdxB > 0) group.add(rockInstB);
 
   // 7b. Grounded Fieldstones & Embedded Forest Cobble Clusters (seated half-buried around boulders & woodland soil)
   const scatterStoneGeo = buildSculptedBoulderGeometry(0.32, quality === 'high' ? 2 : 1, 2);
