@@ -197,8 +197,6 @@ export class UIManager {
           </button>
         </div>
 
-        ${this.renderSpeciesShowcase(state)}
-
         <div class="controls-legend">
           <span class="legend-row">
             <span class="hint-pointer"><b>Left-Click</b> Aim, Prune, Saw &amp; Wedge</span>
@@ -226,47 +224,6 @@ export class UIManager {
     wrap.querySelector('#btn-open-sandbox')?.addEventListener('click', () => {
       this.engine.openScreen('sandbox');
     });
-  }
-
-  /** Home-menu roster: only species met on a campaign job. */
-  private renderSpeciesShowcase(state: GameHUDState): string {
-    const known = new Set(state.encounteredSpecies);
-    const groups = (['conifer', 'deciduous'] as const)
-      .map((category) => {
-        const items = SPECIES_LIST.filter((s) => s.category === category && known.has(s.id)).sort((a, b) =>
-          a.name.localeCompare(b.name)
-        );
-        const label = category === 'conifer' ? 'Conifers' : 'Hardwoods & Deciduous';
-        return { label, items };
-      })
-      .filter((group) => group.items.length > 0);
-
-    if (groups.length === 0) {
-      return `<p class="species-showcase-empty">Trees you meet on jobs show up here.</p>`;
-    }
-
-    return `
-      <div class="species-showcase">
-        ${groups
-          .map(
-            ({ label, items }) => `
-          <section class="species-group" aria-label="${label}">
-            <h3 class="species-group-title">${label} <span class="species-group-count">${items.length}</span></h3>
-            <div class="species-group-pills">
-              ${items
-                .map(
-                  (s) => `
-              <div class="species-pill" title="${s.description}">
-                <span class="species-dot" style="background:${s.foliageColors[0]}; border-color:${s.heartwoodColor}"></span>
-                <span class="species-pill-name">${s.name}</span>
-              </div>`
-                )
-                .join('')}
-            </div>
-          </section>`
-          )
-          .join('')}
-      </div>`;
   }
 
   private renderContractsScreen(state: GameHUDState): void {

@@ -192,25 +192,12 @@ body,
   margin-bottom: 26px;
 }
 
-.species-showcase {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 28px;
-  margin-bottom: 22px;
-  text-align: left;
-}
-
-.species-showcase-empty,
 .sandbox-locked-note {
   color: var(--text-muted);
   font-size: 0.95rem;
   line-height: 1.5;
-  margin: 0 auto 22px;
-  max-width: 440px;
-}
-
-.sandbox-locked-note {
   margin: 4px 0 0;
+  max-width: 440px;
   text-align: left;
 }
 
@@ -237,38 +224,6 @@ body,
   color: var(--accent-emerald);
   background: rgba(52, 211, 153, 0.12);
   vertical-align: middle;
-}
-
-.species-group-pills {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.species-pill {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  font-size: 0.78rem;
-  color: #dce8de;
-}
-
-.species-pill-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.species-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 2px solid;
 }
 
 .controls-legend {
@@ -1686,11 +1641,6 @@ body:has(.fall-replay-active) #canopy-boot-perf {
 }
 
 @media (max-width: 520px), ((hover: none) and (pointer: coarse)) {
-  .title-screen .species-showcase,
-  .title-screen .species-showcase-empty {
-    display: none;
-  }
-
   .title-screen .title-card {
     padding: 28px 22px;
   }
