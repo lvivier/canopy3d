@@ -60,14 +60,16 @@ export function createLazyAudio(): AudioEngine {
     },
     playBranchSnap: () => later((engine) => engine.playBranchSnap()),
     playWedgeStrike: (blowIndex) => later((engine) => engine.playWedgeStrike(blowIndex)),
-    startTreeFallSound: (species, height, severedHinge) =>
-      later((engine) => engine.startTreeFallSound(species, height, severedHinge)),
+    startTreeFallSound: (species, height, severedHinge, baseRadius) =>
+      later((engine) => engine.startTreeFallSound(species, height, severedHinge, baseRadius)),
     updateTreeFallSound: (fallAngle, fallVelocity, dt) => {
       real?.updateTreeFallSound(fallAngle, fallVelocity, dt);
     },
     stopTreeFallSound: () => later((engine) => engine.stopTreeFallSound()),
-    playTimberCreak: (species, height) => later((engine) => engine.playTimberCreak(species, height)),
-    playTimberCrash: (weightScale, species) => later((engine) => engine.playTimberCrash(weightScale, species)),
+    playTimberCreak: (species, height, baseRadius) =>
+      later((engine) => engine.playTimberCreak(species, height, baseRadius)),
+    playTimberCrash: (height, species, baseRadius) =>
+      later((engine) => engine.playTimberCrash(height, species, baseRadius)),
     playLimbBreaks: (count, species) => later((engine) => engine.playLimbBreaks(count, species)),
     playSuccessChime: () => later((engine) => engine.playSuccessChime()),
     playWarningBuzz: () => later((engine) => engine.playWarningBuzz()),

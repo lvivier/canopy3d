@@ -1,8 +1,10 @@
 import {
   CAMPAIGN_CONTRACTS,
+  CAREER_CHAPTERS,
   clampSandboxTreeCount,
   createRandomSandboxContract,
   createSandboxContract,
+  getCareerChapterJobs,
   getLevelGateJob,
   getSandboxEnvForSpecies,
   isCampaignJobUnlocked,
@@ -263,49 +265,16 @@ export class UIManager {
           </div>
         </div>
 
-        <div class="contracts-grid">
-          ${CAMPAIGN_CONTRACTS.map((c) => {
-            const done = state.completedContracts[c.id];
-            const unlocked = isCampaignJobUnlocked(c, state.playerLevel);
-            const isPreview = unlocked && c.difficulty > state.playerLevel;
-            const speciesNames = [...new Set(c.trees.map((t) => SPECIES_LIST.find((s) => s.id === t.species)?.name))].join(', ');
-            const stars = done ? '★'.repeat(done.stars) + '☆'.repeat(3 - done.stars) : '';
-            const diffStr = '▲'.repeat(c.difficulty);
-            const gateJob = getLevelGateJob(c.difficulty);
-            const lockHint = !unlocked
-              ? c.difficulty > state.playerLevel + 1
-                ? `Arborist Level ${c.difficulty} required`
-                : gateJob
-                  ? `Beat Job #${gateJob.index} to unlock Level ${c.difficulty} jobs`
-                  : 'Locked'
-              : '';
-            const footerMain = done
-              ? stars
-              : isPreview
-                ? 'Level-up preview'
-                : unlocked
-                  ? 'Ready'
-                  : lockHint;
-            const footerGo = unlocked ? 'Go →' : '🔒';
+        <div class="career-chapters">
+          ${CAREER_CHAPTERS.map((chapter) => {
+            const jobs = getCareerChapterJobs(chapter);
             return `
-              <div class="contract-card ${done ? 'completed' : ''} ${unlocked ? '' : 'locked'} ${isPreview ? 'preview' : ''}" data-contract-id="${c.id}" data-unlocked="${unlocked ? '1' : '0'}">
-                <div class="contract-top">
-                  <span class="contract-num">Job #${c.index}</span>
-                  <span class="contract-diff" title="Difficulty ${c.difficulty}/5">${diffStr}</span>
-                </div>
-                <h3>${c.title}</h3>
-                <div class="contract-meta">${SITE_NAMES[c.site]} · ${WEATHER_NAMES[c.weather]}${c.season === 'autumn' ? ' · Autumn' : ''}</div>
-                <p class="contract-brief">${c.briefing}</p>
-                <div class="contract-tags">
-                  <span class="tag">${speciesNames}</span>
-                  <span class="tag tag-pay">$${c.basePayout} Base</span>
-                </div>
-                <div class="contract-footer">
-                  <span class="contract-stars">${footerMain}</span>
-                  <span class="contract-go">${footerGo}</span>
-                </div>
-              </div>
-            `;
+          <section class="career-chapter" data-chapter-id="${chapter.id}" aria-label="${chapter.title}">
+            <h3 class="career-chapter-title">${chapter.title} <span class="career-chapter-count">${jobs.length}</span></h3>
+            <div class="contracts-grid">
+              ${jobs.map((c) => this.renderContractCard(c, state)).join('')}
+            </div>
+          </section>`;
           }).join('')}
         </div>
       </div>
@@ -327,6 +296,50 @@ export class UIManager {
         if (found) this.engine.startContract(found);
       });
     });
+  }
+
+  private renderContractCard(c: (typeof CAMPAIGN_CONTRACTS)[number], state: GameHUDState): string {
+    const done = state.completedContracts[c.id];
+    const unlocked = isCampaignJobUnlocked(c, state.playerLevel);
+    const isPreview = unlocked && c.difficulty > state.playerLevel;
+    const speciesNames = [...new Set(c.trees.map((t) => SPECIES_LIST.find((s) => s.id === t.species)?.name))].join(', ');
+    const stars = done ? '★'.repeat(done.stars) + '☆'.repeat(3 - done.stars) : '';
+    const diffStr = '▲'.repeat(c.difficulty);
+    const gateJob = getLevelGateJob(c.difficulty);
+    const lockHint = !unlocked
+      ? c.difficulty > state.playerLevel + 1
+        ? `Arborist Level ${c.difficulty} required`
+        : gateJob
+          ? `Beat Job #${gateJob.index} to unlock Level ${c.difficulty} jobs`
+          : 'Locked'
+      : '';
+    const footerMain = done
+      ? stars
+      : isPreview
+        ? 'Level-up preview'
+        : unlocked
+          ? 'Ready'
+          : lockHint;
+    const footerGo = unlocked ? 'Go →' : '🔒';
+    return `
+      <div class="contract-card ${done ? 'completed' : ''} ${unlocked ? '' : 'locked'} ${isPreview ? 'preview' : ''}" data-contract-id="${c.id}" data-unlocked="${unlocked ? '1' : '0'}">
+        <div class="contract-top">
+          <span class="contract-num">Job #${c.index}</span>
+          <span class="contract-diff" title="Difficulty ${c.difficulty}/5">${diffStr}</span>
+        </div>
+        <h3>${c.title}</h3>
+        <div class="contract-meta">${SITE_NAMES[c.site]} · ${WEATHER_NAMES[c.weather]}${c.season === 'autumn' ? ' · Autumn' : ''}</div>
+        <p class="contract-brief">${c.briefing}</p>
+        <div class="contract-tags">
+          <span class="tag">${speciesNames}</span>
+          <span class="tag tag-pay">$${c.basePayout} Base</span>
+        </div>
+        <div class="contract-footer">
+          <span class="contract-stars">${footerMain}</span>
+          <span class="contract-go">${footerGo}</span>
+        </div>
+      </div>
+    `;
   }
 
   private clampSandboxSelection(state: GameHUDState): void {
