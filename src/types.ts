@@ -377,6 +377,13 @@ export interface TreeRuntime {
   fallVelocity: number;
   actualFallDirection: number; // radians
   fallBounce: number;
+  /** Seconds the holding wood still carries the stem before the hinge lets go. */
+  fallHold: number;
+  fallReleased: boolean;
+  fallImpacted: boolean;
+  fallBounceTime: number;
+  /** Extra yaw while a severed hinge loses the fall line. */
+  fallTwist: number;
   /** Scoring outcomes */
   landedInDropZone: boolean;
   hitHazards: string[];

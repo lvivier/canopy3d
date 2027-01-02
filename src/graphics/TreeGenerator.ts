@@ -4070,6 +4070,11 @@ export function buildTreeRuntime(
     fallVelocity: 0,
     actualFallDirection: initialAim,
     fallBounce: 0,
+    fallHold: 0,
+    fallReleased: false,
+    fallImpacted: false,
+    fallBounceTime: 0,
+    fallTwist: 0,
     landedInDropZone: false,
     hitHazards: [],
     prunedTargetCount: 0,
@@ -4321,6 +4326,33 @@ function buildBackHingeWall(
 }
 
 /**
+ * Holding-wood span left by the Humboldt face and the advancing back cut,
+ * in the same aim-aligned local X used by the bark-discard shader.
+ * +X points toward the fall. A clean hinge sits between xBackTip and xHinge.
+ */
+export function measureHoldingHinge(tree: TreeRuntime): {
+  xHinge: number;
+  xBackTip: number;
+  holdingWood: number;
+  pivotX: number;
+} {
+  const r = tree.cutRadius;
+  const depth = Math.min(r * 1.16, r * (0.14 + tree.notchDepth * 1.92));
+  const xHinge = r - depth;
+  const spanToHinge = Math.max(r * 0.65, xHinge + r);
+  const backAdvance = Math.min(r * 1.82, spanToHinge * Math.min(1.04, tree.backCutDepth * 1.06));
+  const xBackTip = -r + backAdvance;
+  const holdingWood = xHinge - xBackTip;
+  // Tip over the compression face of the holding wood. A severed hinge has no
+  // strap left, so the stem rotates nearer the bole center and can wander.
+  const pivotX =
+    tree.hingeIntegrity > 0.05 && holdingWood > r * 0.045
+      ? THREE.MathUtils.lerp(xBackTip, xHinge, 0.78)
+      : 0;
+  return { xHinge, xBackTip, holdingWood, pivotX };
+}
+
+/**
  * Rebuilds the cylindrical Humboldt face notch & rear back-cut kerf
  * and updates local-space bark-discard uniforms so the trunk cleanly opens
  * into a crisp textbook wedge as the player saws.
@@ -4341,8 +4373,9 @@ export function syncTrunkCutVisuals(tree: TreeRuntime): void {
   // --- 1. Humboldt Face Notch (flat horizontal top + ~47° sloped bottom rising to hinge) ---
   const showFace = tree.notchDepth > 0.015 && tree.notchCutoutGroup.visible;
   // notchDepth = 0.30 (ideal) -> depth ≈ 0.72 * r (~36% of diameter 2r)
-  const depth = Math.min(r * 1.16, r * (0.14 + tree.notchDepth * 1.92));
-  const xHinge = r - depth;
+  const hinge = measureHoldingHinge(tree);
+  const xHinge = hinge.xHinge;
+  const depth = r - xHinge;
   // Keep bottom of Humboldt mouth safely above stumpCap (y=0) even at max overcut
   const maxOpenH = Math.max(0.16, yTop - 0.06);
   const slope = Math.min(1.08, maxOpenH / Math.max(0.05, depth));
@@ -4381,9 +4414,7 @@ export function syncTrunkCutVisuals(tree: TreeRuntime): void {
   const halfH = Math.max(0.028, r * 0.055);
   const rBack = rAtY(yBack);
   // Advances from -r toward xHinge, leaving a visible holding hinge near backCutDepth = 0.82
-  const spanToHinge = Math.max(r * 0.65, xHinge + r);
-  const backAdvance = Math.min(r * 1.82, spanToHinge * Math.min(1.04, tree.backCutDepth * 1.06));
-  const xBackTip = -r + backAdvance;
+  const xBackTip = hinge.xBackTip;
 
   tree.backCutGroup.position.set(tree.cutCenterXZ.x, 0, tree.cutCenterXZ.y);
   tree.backCutGroup.rotation.set(0, rotY, 0);

@@ -39,7 +39,7 @@ import {
   getTerrainHeight,
   isInWatercourse,
 } from '../graphics/EnvironmentBuilder';
-import { buildTreeRuntime, recomputeTreeLean, syncTrunkCutVisuals } from '../graphics/TreeGenerator';
+import { buildTreeRuntime, measureHoldingHinge, recomputeTreeLean, syncTrunkCutVisuals } from '../graphics/TreeGenerator';
 import { pbrAssets } from '../graphics/PbrAssetManager';
 import { SawCursor, SawCursorTarget } from '../graphics/SawCursor';
 import { FoliageWindUniforms } from '../graphics/MaterialShaders';
@@ -3432,12 +3432,15 @@ export class GameEngine {
 
     tree.stage = 'falling';
     tree.fallAngle = 0.02;
-    tree.fallVelocity = 0.14;
-    // Hide standing-cut guide geometry so the felled butt & stump reveal clean growth-ring end-grain
-    tree.notchCutoutGroup.visible = false;
-    tree.backCutGroup.visible = false;
-    tree.cutShaderUniforms.uFaceEnabled.value = 0;
-    tree.cutShaderUniforms.uBackEnabled.value = 0;
+    tree.fallVelocity = 0.08;
+    tree.fallReleased = false;
+    tree.fallImpacted = false;
+    tree.fallBounce = 0;
+    tree.fallBounceTime = 0;
+    tree.fallTwist = 0;
+    // Keep the Humboldt notch, holding wood, and hinge readable while the stem tips.
+    tree.notchCutoutGroup.visible = tree.notchDepth > 0.015;
+    tree.backCutGroup.visible = tree.backCutDepth > 0.015;
     for (const wm of tree.wedgeMeshes) wm.visible = false;
 
     const windSpeed = this.currentContract?.windSpeed ?? 0;
@@ -3453,6 +3456,8 @@ export class GameEngine {
       } else {
         tree.actualFallDirection = tree.aimAngle + (Math.random() > 0.5 ? 0.55 : -0.55);
       }
+      tree.fallHold = 0.1;
+      tree.fallTwist = (Math.random() > 0.5 ? 1 : -1) * (0.18 + Math.random() * 0.16);
       this.showToast('HINGE SEVERED! Tree is twisting toward its natural lean!', 'danger');
       this.audio.playWarningBuzz();
     } else {
@@ -3466,8 +3471,12 @@ export class GameEngine {
         (0.14 + notchErr);
       tree.actualFallDirection = tree.aimAngle + crossWind + crossLean;
       tree.hingeIntegrity = Math.max(0.65, 1 - Math.abs(tree.backCutDepth - 0.84) * 2.5);
+      tree.fallHold = 0.34 + (1 - tree.hingeIntegrity) * 0.12;
+      tree.fallTwist = 0;
       this.showToast('TIMBER!! Watch her come down!', 'good');
     }
+
+    syncTrunkCutVisuals(tree);
 
     // A short look at the open kerf, then the replay camera takes the fall.
     const fallH = tree.currentHeight;
@@ -3497,13 +3506,14 @@ export class GameEngine {
    * Leaf cards are ignored: their bounds include the clear part of the texture
    * and dip through the ground even when the limb itself is in the air.
    */
-  private breakGroundClippedBoughs(tree: TreeRuntime): void {
+  private breakGroundClippedBoughs(tree: TreeRuntime): number {
     const site = this.currentContract?.site;
-    if (!site) return;
+    if (!site) return 0;
     tree.trunkPivot.updateWorldMatrix(true, true);
     const box = new THREE.Box3();
     const corner = new THREE.Vector3();
     const center = new THREE.Vector3();
+    let broken = 0;
     for (const b of tree.branches) {
       if (b.pruned) continue;
       if (!this.boughWoodWorldBox(b, box, corner)) continue;
@@ -3516,11 +3526,13 @@ export class GameEngine {
       b.colliderMesh.visible = false;
       if (b.hazardFlag) b.hazardFlag.visible = false;
       b.meshGroup.visible = false;
+      broken++;
       if (this.cuttingBranch?.id === b.id) {
         this.cuttingBranch = null;
         this.audio.setSawActive('none');
       }
     }
+    return broken;
   }
 
   /** World bounds of the woody limb, without foliage cards or the saw collider. */
@@ -4570,7 +4582,7 @@ export class GameEngine {
   private stemHingeLever(tree: TreeRuntime): { clearance: number; angle: number } {
     const site = this.currentContract?.site ?? null;
     tree.trunkPivot.updateWorldMatrix(true, true);
-    tree.trunkPivot.getWorldPosition(this._stemPivot);
+    this.fallHingeWorldPoint(tree, this._stemPivot, true);
     tree.trunkPivot.getWorldQuaternion(this._stemQuat);
     this._stemAxis.set(0, 1, 0).applyQuaternion(this._stemQuat);
 
@@ -4655,7 +4667,15 @@ export class GameEngine {
     const hingeY =
       typeof pivot.userData.hingeY === 'number' ? pivot.userData.hingeY : pivot.position.y;
     pivot.userData.hingeY = hingeY;
-    pivot.position.y = hingeY;
+    if (typeof pivot.userData.fallPoseY === 'number') {
+      pivot.position.set(
+        pivot.userData.fallPoseX as number,
+        pivot.userData.fallPoseY as number,
+        pivot.userData.fallPoseZ as number
+      );
+    } else {
+      pivot.position.y = hingeY;
+    }
     pivot.updateWorldMatrix(true, true);
 
     const site = this.currentContract?.site ?? null;
@@ -4674,7 +4694,13 @@ export class GameEngine {
         if (pen > penetration) penetration = pen;
       }
     }
-    if (penetration > 0) pivot.position.y = hingeY + penetration;
+    if (penetration > 0) {
+      const baseY =
+        typeof pivot.userData.fallPoseY === 'number'
+          ? (pivot.userData.fallPoseY as number)
+          : hingeY;
+      pivot.position.y = baseY + penetration;
+    }
     return penetration;
   }
 
@@ -4816,23 +4842,62 @@ export class GameEngine {
       if (tree.stage !== 'falling') continue;
 
       const fallH = tree.currentHeight;
+      const targetRestAngle = Math.PI / 2 - 0.02;
+
+      if (!tree.fallReleased) {
+        tree.fallHold -= dt;
+        const holdTarget = tree.hingeIntegrity <= 0.05 ? 0.045 : 0.09;
+        tree.fallAngle = Math.min(holdTarget, tree.fallAngle + 0.16 * dt);
+        tree.fallVelocity = 0.07;
+        this.audio.updateTreeFallSound(tree.fallAngle, tree.fallVelocity, dt);
+        this.applyTreeFallTransform(tree);
+        this.restTrunkOnGround(tree);
+        if (tree.fallHold <= 0) {
+          tree.fallReleased = true;
+          tree.fallVelocity = tree.hingeIntegrity <= 0.05 ? 0.24 : 0.15;
+        }
+        continue;
+      }
+
+      if (tree.fallImpacted) {
+        tree.fallBounceTime += dt;
+        const damp = Math.exp(-5.4 * tree.fallBounceTime);
+        tree.fallAngle =
+          targetRestAngle + tree.fallBounce * damp * Math.sin(tree.fallBounceTime * 13.5);
+        this.applyTreeFallTransform(tree);
+        this.restTrunkOnGround(tree);
+        if (tree.fallBounceTime >= 0.72 || damp < 0.08) {
+          tree.fallAngle = targetRestAngle;
+          tree.stage = 'fallen';
+          this.resetFallBend(tree);
+          this.applyTreeFallTransform(tree);
+          this.restTrunkOnGround(tree);
+          this.breakGroundClippedBoughs(tree);
+        }
+        continue;
+      }
+
       // Realistic rotational gravity acceleration: alpha ~ g * sin(theta) / L
       const gravityTorque = (6.8 / Math.sqrt(fallH * 0.25)) * (0.28 + Math.sin(tree.fallAngle));
       tree.fallVelocity += gravityTorque * dt;
       tree.fallAngle += tree.fallVelocity * dt;
+      if (tree.hingeIntegrity <= 0.05) {
+        tree.actualFallDirection += tree.fallTwist * dt * 0.55;
+      }
 
-      // Ground impact at ~PI/2 (adjusted slightly for trunk base radius)
-      const targetRestAngle = Math.PI / 2 - 0.02;
       if (tree.fallAngle >= targetRestAngle) {
         tree.fallAngle = targetRestAngle;
-        tree.stage = 'fallen';
+        tree.fallImpacted = true;
+        tree.fallBounceTime = 0;
+        tree.fallBounce = Math.min(0.11, 0.035 + tree.fallVelocity * 0.016);
+        this.resetFallBend(tree);
         this.applyTreeFallTransform(tree);
         this.restTrunkOnGround(tree);
-        this.breakGroundClippedBoughs(tree);
+        const broken = this.breakGroundClippedBoughs(tree);
 
-        // Epic earth-shaking thud, camera shake, dust & needle burst!
         const weightScale = fallH / 20;
         this.audio.playTimberCrash(weightScale, tree.speciesSpec);
+        if (broken > 0) this.audio.playLimbBreaks(broken, tree.speciesSpec);
         this.cameraCtrl.triggerShake(0.45 * weightScale);
         this.particles.spawnTimberImpact(
           new THREE.Vector3(tree.spec.x, 0, tree.spec.z),
@@ -4854,12 +4919,86 @@ export class GameEngine {
     }
   }
 
+  /** World point of the holding hinge created by the face cut and back cut. */
+  private fallHingeWorldPoint(tree: TreeRuntime, out: THREE.Vector3, lifted = false): THREE.Vector3 {
+    const stored = tree.trunkPivot.userData.hingePoint as THREE.Vector3 | undefined;
+    if (stored && (tree.stage === 'falling' || tree.stage === 'fallen' || tree.stage === 'bucked')) {
+      const lift =
+        lifted && typeof tree.trunkPivot.userData.fallPoseY === 'number'
+          ? tree.trunkPivot.position.y - (tree.trunkPivot.userData.fallPoseY as number)
+          : 0;
+      return out.set(stored.x, stored.y + lift, stored.z);
+    }
+    const hinge = measureHoldingHinge(tree);
+    const ax = Math.cos(tree.aimAngle);
+    const az = Math.sin(tree.aimAngle);
+    return out.set(
+      tree.spec.x + tree.cutCenterXZ.x + ax * hinge.pivotX,
+      tree.cutHeight + tree.cutTopY,
+      tree.spec.z + tree.cutCenterXZ.y + az * hinge.pivotX
+    );
+  }
+
   private applyTreeFallTransform(tree: TreeRuntime): void {
     // Rotate trunkPivot so +Y tips directly toward (cos a, 0, sin a).
     // By right-hand rule, axis = (+Y) x (cos a, 0, sin a) = (sin a, 0, -cos a).
     const a = tree.actualFallDirection;
     this._fallAxis.set(Math.sin(a), 0, -Math.cos(a)).normalize();
-    tree.trunkPivot.quaternion.setFromAxisAngle(this._fallAxis, tree.fallAngle);
+
+    const hingeY =
+      typeof tree.trunkPivot.userData.hingeY === 'number'
+        ? (tree.trunkPivot.userData.hingeY as number)
+        : tree.cutHeight;
+    tree.trunkPivot.userData.hingeY = hingeY;
+    tree.trunkPivot.position.set(0, hingeY, 0);
+    tree.trunkPivot.quaternion.identity();
+    tree.trunkPivot.updateWorldMatrix(true, false);
+
+    const hinge = this.fallHingeWorldPoint(tree, this._stemPivot, false);
+    const hingePoint = tree.trunkPivot.userData.hingePoint as THREE.Vector3 | undefined;
+    if (hingePoint) hingePoint.copy(hinge);
+    else tree.trunkPivot.userData.hingePoint = hinge.clone();
+
+    this.rotateAroundWorldPoint(tree.trunkPivot, hinge, this._fallAxis, tree.fallAngle);
+    tree.trunkPivot.userData.fallPoseX = tree.trunkPivot.position.x;
+    tree.trunkPivot.userData.fallPoseY = tree.trunkPivot.position.y;
+    tree.trunkPivot.userData.fallPoseZ = tree.trunkPivot.position.z;
+
+    if (tree.stage === 'falling' && tree.fallReleased && !tree.fallImpacted) {
+      this.applyFallBend(tree);
+    } else {
+      this.resetFallBend(tree);
+    }
+
+    if (tree.segments[0]?.detached) {
+      tree.notchCutoutGroup.visible = false;
+      tree.backCutGroup.visible = false;
+    }
+  }
+
+  /**
+   * Cheap crown lag: upper logs trail the butt while the stem is whipping over,
+   * then catch up as the fall steepens. Full limb breakage stays out of scope.
+   */
+  private applyFallBend(tree: TreeRuntime): void {
+    const rest = Math.PI / 2 - 0.02;
+    const progress = THREE.MathUtils.clamp(tree.fallAngle / rest, 0, 1);
+    const whip = Math.sin(progress * Math.PI) * Math.min(1.15, tree.fallVelocity * 0.22);
+    const last = Math.max(1, tree.segments.length - 1);
+    this._stemQuat.copy(tree.trunkPivot.quaternion).invert();
+    this._stemAxis.copy(this._fallAxis).applyQuaternion(this._stemQuat).normalize();
+    for (const seg of tree.segments) {
+      if (seg.detached) continue;
+      const along = seg.index / last;
+      const lag = whip * along * along * 0.085;
+      seg.group.quaternion.setFromAxisAngle(this._stemAxis, -lag);
+    }
+  }
+
+  private resetFallBend(tree: TreeRuntime): void {
+    for (const seg of tree.segments) {
+      if (!seg.detached) seg.group.quaternion.identity();
+    }
   }
 
   /**

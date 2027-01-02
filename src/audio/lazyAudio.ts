@@ -68,6 +68,7 @@ export function createLazyAudio(): AudioEngine {
     stopTreeFallSound: () => later((engine) => engine.stopTreeFallSound()),
     playTimberCreak: (species, height) => later((engine) => engine.playTimberCreak(species, height)),
     playTimberCrash: (weightScale, species) => later((engine) => engine.playTimberCrash(weightScale, species)),
+    playLimbBreaks: (count, species) => later((engine) => engine.playLimbBreaks(count, species)),
     playSuccessChime: () => later((engine) => engine.playSuccessChime()),
     playWarningBuzz: () => later((engine) => engine.playWarningBuzz()),
     playClick: () => later((engine) => engine.playClick()),

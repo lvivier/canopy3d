@@ -184,8 +184,13 @@ export class AudioEngine {
     rustleSrc: AudioBufferSourceNode;
     rustleFilter: BiquadFilterNode;
     rustleGain: GainNode;
+    groanOsc: OscillatorNode;
+    groanGain: GainNode;
+    groanFilter: BiquadFilterNode;
     height: number;
     species: SpeciesSpec;
+    severedHinge: boolean;
+    releaseFired: boolean;
     tearCrackFired: boolean;
     clock: number;
   } | null = null;
@@ -1263,9 +1268,9 @@ export class AudioEngine {
   }
 
   /**
-   * Begin the cinematic falling-tree soundscape:
-   * 1) Species-tuned hinge groaning, fiber splitting, and rifle-crack snaps as the tree breaks free
-   * 2) A live accelerating air-rush & foliage-rustle voice updated every frame until ground impact
+   * Begin the falling-tree soundscape:
+   * wood-fiber ticks, a live hinge groan while the holding wood still carries
+   * the stem, then release / rush / impact as the fall develops.
    */
   public startTreeFallSound(species: SpeciesSpec, height: number, severedHinge = false): void {
     if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
@@ -1274,79 +1279,50 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     const ac = this.getSpeciesAcoustics(species);
     const sizeScale = Math.max(0.65, Math.min(1.45, height / 20));
+    const out = this.worldBus ?? this.masterGain;
 
-    // A. Deep bending hinge-wood groans (sawtooth through resonant wood-cavity bandpass)
-    const groanCount = severedHinge ? 2 : 3;
-    for (let i = 0; i < groanCount; i++) {
-      const t = now + i * 0.21 + Math.random() * 0.04;
-      const osc = this.ctx.createOscillator();
-      osc.type = 'sawtooth';
-      const f0 = (112 + Math.random() * 58) * ac.woodPitch;
-      osc.frequency.setValueAtTime(f0, t);
-      osc.frequency.exponentialRampToValueAtTime(f0 * 0.56, t + 0.28);
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(420 * ac.woodPitch, t);
-      filter.frequency.linearRampToValueAtTime(260 * ac.woodPitch, t + 0.28);
-      filter.Q.value = 4.2;
-
-      const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.0008, t);
-      gain.gain.linearRampToValueAtTime(0.15 * ac.massFactor * sizeScale, t + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.31);
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.worldBus ?? this.masterGain);
-      osc.start(t);
-      osc.stop(t + 0.33);
-    }
-
-    // B. Sequential hinge-wood snapping, splitting & splintering cracks!
-    const snapTimes = severedHinge
-      ? [0.0, 0.04, 0.11, 0.2, 0.33, 0.48]
-      : [0.02, 0.13, 0.24, 0.38, 0.54, 0.72];
-
-    snapTimes.forEach((delay, idx) => {
-      const jitter = idx === 0 ? 0 : (Math.random() - 0.5) * 0.04;
-      const t = now + Math.max(0, delay + jitter);
-      const isBigSplit = severedHinge ? idx <= 1 : idx === 2 || idx === 4;
-      const isStringyRip = ac.fiberStringiness > 0.6 && (idx === 1 || idx === 3 || idx === 5);
-      const amp = (isBigSplit ? 1.15 : 0.65 + Math.random() * 0.3) * sizeScale;
+    // A. Fine wood-fiber ticks as the last holding fibers take the load.
+    const fiberCount = severedHinge ? 7 : 5;
+    for (let i = 0; i < fiberCount; i++) {
+      const t = now + i * (severedHinge ? 0.028 : 0.046) + Math.random() * 0.018;
       this.scheduleWoodCrack(
         t,
-        amp,
-        ac.woodPitch * (0.9 + Math.random() * 0.25),
-        ac.crackSharpness,
-        isStringyRip
+        (0.28 + Math.random() * 0.22) * sizeScale,
+        ac.woodPitch * (1.15 + Math.random() * 0.35),
+        ac.crackSharpness * 1.08,
+        ac.fiberStringiness > 0.55 && i % 2 === 1
       );
-    });
-
-    // Extra longitudinal fiber-tearing rip for fibrous conifers & stringy eucalyptus
-    if (ac.fiberStringiness >= 0.65) {
-      const ripStart = now + 0.16;
-      const ripDur = 0.42;
-      const ripSrc = this.ctx.createBufferSource();
-      ripSrc.buffer = this.noiseBuffer;
-      const ripFilter = this.ctx.createBiquadFilter();
-      ripFilter.type = 'bandpass';
-      ripFilter.frequency.setValueAtTime(680 * ac.woodPitch, ripStart);
-      ripFilter.frequency.exponentialRampToValueAtTime(1480 * ac.woodPitch, ripStart + ripDur);
-      ripFilter.Q.value = 2.0;
-
-      const ripGain = this.ctx.createGain();
-      ripGain.gain.setValueAtTime(0.0008, ripStart);
-      ripGain.gain.linearRampToValueAtTime(0.16 * ac.fiberStringiness * sizeScale, ripStart + 0.1);
-      ripGain.gain.exponentialRampToValueAtTime(0.0008, ripStart + ripDur);
-
-      ripSrc.connect(ripFilter);
-      ripFilter.connect(ripGain);
-      ripGain.connect(this.worldBus ?? this.masterGain);
-      ripSrc.start(ripStart, Math.random() * 1.5, ripDur + 0.04);
     }
 
-    // C. Continuous live air-rush + species-tuned foliage rustle during the fall!
+    // B. Live hinge groan: holding wood bending while the stem is still captured.
+    const groanOsc = this.ctx.createOscillator();
+    groanOsc.type = 'sawtooth';
+    const groanF0 = (severedHinge ? 148 : 108) * ac.woodPitch;
+    groanOsc.frequency.setValueAtTime(groanF0, now);
+    groanOsc.frequency.exponentialRampToValueAtTime(groanF0 * 0.72, now + (severedHinge ? 0.22 : 0.55));
+
+    const groanFilter = this.ctx.createBiquadFilter();
+    groanFilter.type = 'bandpass';
+    groanFilter.frequency.setValueAtTime(390 * ac.woodPitch, now);
+    groanFilter.Q.value = 4.6;
+
+    const groanGain = this.ctx.createGain();
+    groanGain.gain.setValueAtTime(0.0008, now);
+    groanGain.gain.linearRampToValueAtTime(
+      (severedHinge ? 0.11 : 0.17) * ac.massFactor * sizeScale,
+      now + 0.06
+    );
+
+    groanOsc.connect(groanFilter);
+    groanFilter.connect(groanGain);
+    groanGain.connect(out);
+    groanOsc.start(now);
+
+    if (severedHinge) {
+      this.scheduleHingeRelease(now + 0.05, species, height, true);
+    }
+
+    // C. Continuous live air-rush + species-tuned foliage rustle during the fall.
     const whooshSrc = this.ctx.createBufferSource();
     whooshSrc.buffer = this.noiseBuffer;
     whooshSrc.loop = true;
@@ -1361,7 +1337,7 @@ export class AudioEngine {
 
     whooshSrc.connect(whooshFilter);
     whooshFilter.connect(whooshGain);
-    whooshGain.connect(this.worldBus ?? this.masterGain);
+    whooshGain.connect(out);
     whooshSrc.start(now, Math.random() * 2);
 
     const rustleSrc = this.ctx.createBufferSource();
@@ -1378,7 +1354,7 @@ export class AudioEngine {
 
     rustleSrc.connect(rustleFilter);
     rustleFilter.connect(rustleGain);
-    rustleGain.connect(this.worldBus ?? this.masterGain);
+    rustleGain.connect(out);
     rustleSrc.start(now, Math.random() * 2);
 
     this.fallVoice = {
@@ -1388,11 +1364,58 @@ export class AudioEngine {
       rustleSrc,
       rustleFilter,
       rustleGain,
+      groanOsc,
+      groanGain,
+      groanFilter,
       height,
       species,
+      severedHinge,
+      releaseFired: severedHinge,
       tearCrackFired: false,
       clock: 0,
     };
+  }
+
+  /** Loud hinge-wood split as the holding strap finally lets the stem go. */
+  private scheduleHingeRelease(
+    t: number,
+    species: SpeciesSpec,
+    height: number,
+    severedHinge: boolean
+  ): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const ac = this.getSpeciesAcoustics(species);
+    const sizeScale = Math.max(0.7, Math.min(1.4, height / 20));
+    const out = this.worldBus ?? this.masterGain;
+    const snapTimes = severedHinge ? [0.0, 0.035, 0.09, 0.16] : [0.0, 0.05, 0.12, 0.22];
+    snapTimes.forEach((delay, idx) => {
+      this.scheduleWoodCrack(
+        t + delay,
+        (idx === 0 ? 1.22 : 0.72 + Math.random() * 0.28) * sizeScale,
+        ac.woodPitch * (0.88 + Math.random() * 0.22),
+        ac.crackSharpness,
+        ac.fiberStringiness > 0.55 && idx > 0
+      );
+    });
+
+    if (ac.fiberStringiness >= 0.55) {
+      const ripDur = severedHinge ? 0.28 : 0.4;
+      const ripSrc = this.ctx.createBufferSource();
+      ripSrc.buffer = this.noiseBuffer;
+      const ripFilter = this.ctx.createBiquadFilter();
+      ripFilter.type = 'bandpass';
+      ripFilter.frequency.setValueAtTime(640 * ac.woodPitch, t);
+      ripFilter.frequency.exponentialRampToValueAtTime(1420 * ac.woodPitch, t + ripDur);
+      ripFilter.Q.value = 2.0;
+      const ripGain = this.ctx.createGain();
+      ripGain.gain.setValueAtTime(0.0008, t);
+      ripGain.gain.linearRampToValueAtTime(0.17 * ac.fiberStringiness * sizeScale, t + 0.08);
+      ripGain.gain.exponentialRampToValueAtTime(0.0008, t + ripDur);
+      ripSrc.connect(ripFilter);
+      ripFilter.connect(ripGain);
+      ripGain.connect(out);
+      ripSrc.start(t, Math.random() * 1.5, ripDur + 0.04);
+    }
   }
 
   /**
@@ -1405,39 +1428,56 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     fv.clock += dt;
     const ac = this.getSpeciesAcoustics(fv.species);
+    const sizeScale = Math.max(0.65, Math.min(1.35, fv.height / 20));
 
-    // Mid-fall final hinge-fiber break right as gravity takes full hold!
-    if (!fv.tearCrackFired && fallAngle >= 0.42) {
+    // Holding wood keeps groaning until the hinge releases.
+    const holding = !fv.releaseFired && fallAngle < 0.11;
+    fv.groanGain.gain.setTargetAtTime(
+      holding ? 0.14 * ac.massFactor * sizeScale * (0.75 + fallAngle * 2.4) : 0.0008,
+      now,
+      holding ? 0.05 : 0.04
+    );
+    fv.groanFilter.frequency.setTargetAtTime(
+      (holding ? 360 - fallAngle * 420 : 220) * ac.woodPitch,
+      now,
+      0.06
+    );
+
+    if (!fv.releaseFired && fallAngle >= 0.1) {
+      fv.releaseFired = true;
+      this.scheduleHingeRelease(now, fv.species, fv.height, fv.severedHinge);
+    }
+
+    // Mid-fall leftover hinge fibers tear as gravity takes the stem.
+    if (fv.releaseFired && !fv.tearCrackFired && fallAngle >= 0.42) {
       fv.tearCrackFired = true;
-      const sizeScale = Math.max(0.7, Math.min(1.4, fv.height / 20));
       this.scheduleWoodCrack(
         now,
-        1.1 * sizeScale,
+        0.82 * sizeScale,
         ac.woodPitch * 0.92,
         ac.crackSharpness,
         ac.fiberStringiness > 0.55
       );
       this.scheduleWoodCrack(
         now + 0.055,
-        0.75 * sizeScale,
+        0.55 * sizeScale,
         ac.woodPitch * 1.12,
         ac.crackSharpness,
         false
       );
     }
 
-    // Crown tip speed scales both the low air-displacement whoosh and high leaf/needle rustle
+    // Crown tip speed scales both the low air-displacement whoosh and high leaf/needle rustle.
+    // Rush stays quiet until the hinge lets go.
     const tipSpeed = Math.min(1.35, (fallVelocity * Math.sqrt(fv.height / 18)) / 2.2);
     const angleProgress = Math.min(1, fallAngle / (Math.PI * 0.5));
-    const rushEnergy = Math.min(1.2, tipSpeed * (0.35 + angleProgress * 0.85));
-    const sizeScale = Math.max(0.65, Math.min(1.35, fv.height / 20));
+    const released = fv.releaseFired ? 1 : 0.12;
+    const rushEnergy = Math.min(1.2, tipSpeed * (0.22 + angleProgress * 0.95) * released);
 
-    // Low-mid air whoosh sweeps up as the crown whips downward
     const whooshFreq = 170 + rushEnergy * 540;
     fv.whooshFilter.frequency.setTargetAtTime(whooshFreq, now, 0.035);
-    fv.whooshGain.gain.setTargetAtTime(Math.min(0.32, rushEnergy * 0.24 * sizeScale), now, 0.04);
+    fv.whooshGain.gain.setTargetAtTime(Math.min(0.34, rushEnergy * 0.26 * sizeScale), now, 0.04);
 
-    // Species-tuned foliage rustle: fluttering papery leaves vs. airy conifer needle hiss
     const flutter =
       1 +
       ac.leafFlutter *
@@ -1445,7 +1485,7 @@ export class AudioEngine {
     const rustleFreq = (1550 + rushEnergy * 1950) * ac.foliageBrightness;
     fv.rustleFilter.frequency.setTargetAtTime(Math.min(6200, rustleFreq), now, 0.035);
     fv.rustleGain.gain.setTargetAtTime(
-      Math.min(0.26, rushEnergy * 0.19 * sizeScale * flutter),
+      Math.min(0.28, rushEnergy * 0.2 * sizeScale * flutter),
       now,
       0.035
     );
@@ -1460,9 +1500,11 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     fv.whooshGain.gain.setTargetAtTime(0.0001, now, 0.03);
     fv.rustleGain.gain.setTargetAtTime(0.0001, now, 0.03);
+    fv.groanGain.gain.setTargetAtTime(0.0001, now, 0.03);
     try {
       fv.whooshSrc.stop(now + 0.14);
       fv.rustleSrc.stop(now + 0.14);
+      fv.groanOsc.stop(now + 0.14);
     } catch {
       // already stopped
     }
@@ -1555,6 +1597,37 @@ export class AudioEngine {
     nGain.connect(out);
     src.start(now);
     src.stop(now + 1.4);
+
+    // 4. Brief ground-coupled rumble after the bole plants.
+    const rumble = this.ctx.createOscillator();
+    rumble.type = 'sine';
+    rumble.frequency.setValueAtTime(46 / Math.sqrt(ac.massFactor), now + 0.04);
+    rumble.frequency.exponentialRampToValueAtTime(18, now + 0.9);
+    const rumbleGain = this.ctx.createGain();
+    rumbleGain.gain.setValueAtTime(0.0008, now);
+    rumbleGain.gain.linearRampToValueAtTime(Math.min(0.28, 0.16 * heavyScale), now + 0.05);
+    rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+    rumble.connect(rumbleGain);
+    rumbleGain.connect(out);
+    rumble.start(now);
+    rumble.stop(now + 1.0);
+  }
+
+  /** Dry limb snaps as crown wood hits the ground. Visual limb breakage stays optional. */
+  public playLimbBreaks(count: number, species?: SpeciesSpec): void {
+    if (!this.ctx || !this.masterGain || count <= 0) return;
+    const ac = this.getSpeciesAcoustics(species);
+    const now = this.ctx.currentTime;
+    const n = Math.min(6, Math.max(1, count));
+    for (let i = 0; i < n; i++) {
+      this.scheduleWoodCrack(
+        now + 0.03 + i * 0.055 + Math.random() * 0.03,
+        0.55 + Math.random() * 0.35,
+        ac.woodPitch * (1.05 + Math.random() * 0.4),
+        ac.crackSharpness * 1.1,
+        false
+      );
+    }
   }
 
   public playSuccessChime(): void {
