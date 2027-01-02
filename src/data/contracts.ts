@@ -782,6 +782,53 @@ export function getSandboxEnvForSpecies(species: SpeciesId): {
   return defaults[species];
 }
 
+/** Free Cut stands are player-sized. Six matches the largest campaign job. */
+export const SANDBOX_TREE_COUNT_MIN = 1;
+export const SANDBOX_TREE_COUNT_MAX = 6;
+export const SANDBOX_TREE_COUNT_DEFAULT = 2;
+
+export function clampSandboxTreeCount(count: number): number {
+  if (!Number.isFinite(count)) return SANDBOX_TREE_COUNT_DEFAULT;
+  return Math.min(SANDBOX_TREE_COUNT_MAX, Math.max(SANDBOX_TREE_COUNT_MIN, Math.round(count)));
+}
+
+function uniqueSpecies(ids: readonly SpeciesId[]): SpeciesId[] {
+  const unique: SpeciesId[] = [];
+  for (const id of ids) {
+    if (!unique.includes(id)) unique.push(id);
+  }
+  return unique;
+}
+
+function shuffleInPlace<T>(items: T[], rand: () => number): T[] {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const swap = items[i]!;
+    items[i] = items[j]!;
+    items[j] = swap;
+  }
+  return items;
+}
+
+/**
+ * Spread the selected species across the stand.
+ * Counts differ by at most one, and every selected species appears when the stand is large enough.
+ */
+export function assignSandboxTreeSpecies(
+  selected: readonly SpeciesId[],
+  treeCount: number,
+  rand: () => number
+): SpeciesId[] {
+  const pool = uniqueSpecies(selected);
+  if (pool.length === 0) pool.push('douglas_fir');
+  shuffleInPlace(pool, rand);
+  const assigned: SpeciesId[] = [];
+  for (let i = 0; i < treeCount; i++) {
+    assigned.push(pool[i % pool.length]!);
+  }
+  return shuffleInPlace(assigned, rand);
+}
+
 export function createRandomSandboxContract(opts: {
   encounteredSpecies: readonly SpeciesId[];
   encounteredSites: readonly SiteId[];
@@ -790,18 +837,28 @@ export function createRandomSandboxContract(opts: {
   const sitePool = sandboxAvailableSites(opts.encounteredSites);
   if (speciesPool.length === 0 || sitePool.length === 0) return null;
   const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)]!;
-  const treeCount = 1 + Math.floor(Math.random() * 3);
-  const treeSpecies = Array.from({ length: treeCount }, () => pick(speciesPool));
+  const treeCount =
+    SANDBOX_TREE_COUNT_MIN +
+    Math.floor(Math.random() * (SANDBOX_TREE_COUNT_MAX - SANDBOX_TREE_COUNT_MIN + 1));
+  const mixCount = Math.min(
+    treeCount,
+    speciesPool.length,
+    1 + Math.floor(Math.random() * Math.min(3, treeCount))
+  );
+  const shuffledPool = shuffleInPlace([...speciesPool], Math.random);
+  const speciesList = shuffledPool.slice(0, mixCount);
   const site = pick(sitePool);
   const weather = pick(SANDBOX_WEATHER_OPTIONS);
   const windSpeed = Math.floor(Math.random() * 17) * 0.05;
   const season = Math.random() < 0.5 ? 'autumn' : 'summer';
-  return createSandboxContract({ treeSpecies, site, weather, windSpeed, season });
+  return createSandboxContract({ speciesList, treeCount, site, weather, windSpeed, season });
 }
 
 export function createSandboxContract(opts: {
   species?: SpeciesId;
+  speciesList?: SpeciesId[];
   treeSpecies?: SpeciesId[];
+  treeCount?: number;
   site: SiteId;
   weather: WeatherId;
   windSpeed: number;
@@ -813,10 +870,13 @@ export function createSandboxContract(opts: {
   const rand = sandboxRng(seed);
   const speciesList: SpeciesId[] =
     opts.treeSpecies && opts.treeSpecies.length > 0
-      ? opts.treeSpecies
-      : Array.from(
-          { length: 1 + Math.floor(Math.random() * 3) },
-          () => opts.species ?? 'douglas_fir'
+      ? opts.treeSpecies.slice(0, SANDBOX_TREE_COUNT_MAX)
+      : assignSandboxTreeSpecies(
+          opts.speciesList && opts.speciesList.length > 0
+            ? opts.speciesList
+            : [opts.species ?? 'douglas_fir'],
+          clampSandboxTreeCount(opts.treeCount ?? SANDBOX_TREE_COUNT_DEFAULT),
+          rand
         );
   const treeCount = speciesList.length;
   const positions = pickSandboxTreePositions(treeCount, opts.site, rand);
