@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { SiteId, WeatherId } from '../types';
 
 interface AtmosphereProfile {
@@ -571,6 +572,61 @@ class CutFocusPass extends Pass {
   }
 }
 
+class DepthBlitPass extends Pass {
+  private readonly camera: THREE.Camera;
+  private readonly material: THREE.ShaderMaterial;
+  private readonly fsQuad: FullScreenQuad;
+
+  constructor(camera: THREE.Camera) {
+    super();
+    this.camera = camera;
+    this.enabled = false;
+    this.needsSwap = false;
+    this.material = new THREE.ShaderMaterial({
+      uniforms: {
+        tDepth: { value: null },
+        uNear: { value: 0.25 },
+        uFar: { value: 400 },
+      },
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: FULLSCREEN_VERT,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDepth;
+        uniform float uNear;
+        uniform float uFar;
+        varying vec2 vUv;
+        void main() {
+          float depth = texture2D(tDepth, vUv).x;
+          float viewZ = (uNear * uFar) / ((uFar - uNear) * depth - uFar);
+          float linear = clamp((-viewZ - uNear) / (uFar - uNear), 0.0, 1.0);
+          float vis = pow(1.0 - linear, 1.35);
+          gl_FragColor = vec4(vec3(vis), 1.0);
+        }
+      `,
+    });
+    this.fsQuad = new FullScreenQuad(this.material);
+  }
+
+  public override render(
+    renderer: THREE.WebGLRenderer,
+    _writeBuffer: THREE.WebGLRenderTarget,
+    readBuffer: THREE.WebGLRenderTarget
+  ): void {
+    const lens = this.camera as THREE.PerspectiveCamera;
+    this.material.uniforms.tDepth.value = readBuffer.depthTexture;
+    this.material.uniforms.uNear.value = lens.near;
+    this.material.uniforms.uFar.value = lens.far;
+    renderer.setRenderTarget(null);
+    this.fsQuad.render(renderer);
+  }
+
+  public override dispose(): void {
+    this.material.dispose();
+    this.fsQuad.dispose();
+  }
+}
+
 export class PostPipeline {
   private composer: EffectComposer;
   private renderPass: RenderPass;
@@ -578,6 +634,9 @@ export class PostPipeline {
   private atmospherePass: CanopyAtmospherePass;
   private bloomPass: UnrealBloomPass;
   private outputPass: OutputPass;
+  private smaaPass: SMAAPass;
+  private depthBlitPass: DepthBlitPass;
+  private debugDepth = false;
   private sunWorldDir = new THREE.Vector3(0.5, 0.5, -0.5).normalize();
   private _sunWorldPos = new THREE.Vector3();
   private _sunNdc = new THREE.Vector3();
@@ -594,12 +653,12 @@ export class PostPipeline {
     });
 
     this.composer = new EffectComposer(renderer, rt);
-    // Sampled only while a trunk cut is open. Unique textures so the two
-    // ping-pong targets do not share one depth buffer.
+    // High keeps scene depth live for cut-focus and later screen-space passes.
+    // Unique textures so the two ping-pong targets do not share one depth buffer.
     this.composer.renderTarget1.depthTexture = new THREE.DepthTexture(rt.width, rt.height);
     this.composer.renderTarget2.depthTexture = new THREE.DepthTexture(rt.width, rt.height);
-    this.composer.renderTarget1.resolveDepthBuffer = false;
-    this.composer.renderTarget2.resolveDepthBuffer = false;
+    this.composer.renderTarget1.resolveDepthBuffer = true;
+    this.composer.renderTarget2.resolveDepthBuffer = true;
 
     this.renderPass = new RenderPass(scene, camera);
     this.cutFocusPass = new CutFocusPass(scene, camera);
@@ -611,12 +670,17 @@ export class PostPipeline {
       0.92
     );
     this.outputPass = new OutputPass();
+    this.smaaPass = new SMAAPass();
+    this.depthBlitPass = new DepthBlitPass(camera);
 
     this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.depthBlitPass);
     this.composer.addPass(this.cutFocusPass);
     this.composer.addPass(this.atmospherePass);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(this.outputPass);
+    // SMAA filters the display image after tone mapping, leaving HDR bloom and god rays alone.
+    this.composer.addPass(this.smaaPass);
   }
 
   public configureEnvironment(site: SiteId, weather: WeatherId, sunDir: THREE.Vector3): void {
@@ -635,16 +699,25 @@ export class PostPipeline {
 
   /**
    * `amount` is 0..1 and already easing. The pass shapes it again so the
-   * aperture opens gently, then resolves scene depth only while it is open.
+   * aperture opens gently. Depth stays resolved on High whether or not the
+   * trunk-cut blur is open.
    */
   public setCutFocus(amount: number, focusDistance: number): void {
     const open = amount > 0.004;
     const shaped = amount * amount * (3 - 2 * amount);
     this.cutFocusPass.strength = shaped;
     this.cutFocusPass.focusDistance = focusDistance;
-    this.cutFocusPass.enabled = open;
-    this.composer.renderTarget1.resolveDepthBuffer = open;
-    this.composer.renderTarget2.resolveDepthBuffer = open;
+    this.cutFocusPass.enabled = open && !this.debugDepth;
+  }
+
+  public setDebugDepth(on: boolean): void {
+    this.debugDepth = on;
+    this.depthBlitPass.enabled = on;
+    this.cutFocusPass.enabled = on ? false : this.cutFocusPass.enabled;
+    this.atmospherePass.enabled = !on;
+    this.bloomPass.enabled = !on;
+    this.outputPass.enabled = !on;
+    this.smaaPass.enabled = !on;
   }
 
   public setSize(width: number, height: number, pixelRatio: number): void {
@@ -655,6 +728,9 @@ export class PostPipeline {
     const bloomW = Math.max(1, Math.floor(width * pixelRatio * 0.5));
     const bloomH = Math.max(1, Math.floor(height * pixelRatio * 0.5));
     this.bloomPass.setSize(bloomW, bloomH);
+    const bufW = Math.max(1, Math.floor(width * pixelRatio));
+    const bufH = Math.max(1, Math.floor(height * pixelRatio));
+    this.smaaPass.setSize(bufW, bufH);
   }
 
   public render(camera: THREE.Camera): void {
@@ -682,10 +758,12 @@ export class PostPipeline {
 
   public dispose(): void {
     this.cutFocusPass.dispose();
+    this.depthBlitPass.dispose();
     this.composer.renderTarget1.depthTexture?.dispose();
     this.composer.renderTarget2.depthTexture?.dispose();
     this.atmospherePass.dispose();
     this.bloomPass.dispose();
+    this.smaaPass.dispose();
     this.composer.renderTarget1.dispose();
     this.composer.renderTarget2.dispose();
     this.composer.dispose();

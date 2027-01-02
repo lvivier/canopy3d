@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GraphicsQuality, SiteId, SpeciesId, WeatherId } from '../types';
 import { getFoliageParticleSprite } from '../graphics/FoliageCardBuilder';
+import { markSkipScreenFx } from '../graphics/ScreenFxSkip';
+import { STANDARD_HASHED_ALPHA } from '../graphics/DisplayCurve';
 
 interface DynamicParticle {
   mesh: THREE.Mesh;
@@ -121,20 +123,24 @@ export class ParticleSystem {
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.ambientMotes = this.createAmbientMotes();
+    markSkipScreenFx(this.ambientMotes, { isParticle: true });
     this.scene.add(this.ambientMotes);
     this.rainLines = this.createRainLines();
     this.rainLines.visible = false;
+    markSkipScreenFx(this.rainLines, { isParticle: true });
     this.scene.add(this.rainLines);
 
     const { mesh, geo, mat } = this.createDustCloudSystem();
     this.dustCloudMesh = mesh;
     this.dustCloudGeo = geo;
     this.dustCloudMat = mat;
+    markSkipScreenFx(this.dustCloudMesh, { isParticle: true });
     this.scene.add(this.dustCloudMesh);
 
     const motes = this.createImpactMoteSystem();
     this.impactMotePoints = motes.points;
     this.impactMoteMat = motes.mat;
+    markSkipScreenFx(this.impactMotePoints, { isParticle: true });
     this.scene.add(this.impactMotePoints);
   }
 
@@ -734,6 +740,8 @@ export class ParticleSystem {
       map: sprite.map,
       color: '#ffffff',
       alphaTest: sprite.alphaTest,
+      alphaToCoverage: true,
+      alphaHash: this.quality === 'standard' && STANDARD_HASHED_ALPHA,
       side: THREE.DoubleSide,
       roughness: 0.74,
       metalness: 0,

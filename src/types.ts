@@ -62,6 +62,7 @@ export type ToolId = 'prune' | 'fell' | 'wedge' | 'buck';
 export type WeatherId = 'sunny_morning' | 'misty_fog' | 'light_rain' | 'golden_hour' | 'coastal_gale';
 
 export type GraphicsQuality = 'standard' | 'high';
+export type ToneMappingLook = 'aces' | 'agx';
 export type SawHand = 'left' | 'right';
 
 export interface SpeciesSpec {
@@ -438,6 +439,8 @@ export interface GameHUDState {
   windAngle: number;
   muted: boolean;
   graphicsQuality: GraphicsQuality;
+  /** Shipping default stays ACES. AgX is a comparison look. */
+  toneMappingLook: ToneMappingLook;
   /** Which hand holds the ghost saw. */
   sawHand: SawHand;
   /** Slow side-angle replay of each felling. */

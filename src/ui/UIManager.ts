@@ -11,7 +11,7 @@ import {
 } from '../data/contracts';
 import { SPECIES_LIST } from '../data/species';
 import { GameEngine } from '../gameplay/GameEngine';
-import { GameHUDState, GraphicsQuality, SawHand, SiteId, SpeciesId, ToolId, WeatherId } from '../types';
+import { GameHUDState, GraphicsQuality, SawHand, SiteId, SpeciesId, ToneMappingLook, ToolId, WeatherId } from '../types';
 import { isTouchUi } from './inputHints';
 
 const TOOL_META: Record<ToolId, { name: string; key: string; icon: string; desc: string }> = {
@@ -580,6 +580,13 @@ export class UIManager {
                 <button type="button" class="quality-opt" data-hud-quality="high" aria-pressed="false">High</button>
               </div>
             </div>
+            <div class="hud-menu-setting-row">
+              <span class="hud-menu-setting-label">Tone map</span>
+              <div class="quality-segmented" role="group" aria-label="Tone mapping">
+                <button type="button" class="quality-opt" data-hud-tonemap="aces" aria-pressed="false">ACES</button>
+                <button type="button" class="quality-opt" data-hud-tonemap="agx" aria-pressed="false">AgX</button>
+              </div>
+            </div>
             <button type="button" class="hud-menu-item" id="btn-menu-mute">🔊 Sound on</button>
             <button type="button" class="hud-menu-item hud-menu-item-danger" id="btn-menu-reset-progress">Reset progress</button>
           </div>
@@ -727,6 +734,12 @@ export class UIManager {
       btn.addEventListener('click', () => {
         const q = btn.dataset.hudQuality as GraphicsQuality | undefined;
         if (q) this.engine.setGraphicsQuality(q);
+      });
+    });
+    hud.querySelectorAll<HTMLButtonElement>('[data-hud-tonemap]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const look = btn.dataset.hudTonemap as ToneMappingLook | undefined;
+        if (look) this.engine.setToneMappingLook(look);
       });
     });
     hud.querySelectorAll<HTMLButtonElement>('[data-saw-hand]').forEach((btn) => {
@@ -937,6 +950,11 @@ export class UIManager {
     }
     hud.querySelectorAll<HTMLButtonElement>('[data-hud-quality]').forEach((btn) => {
       const active = btn.dataset.hudQuality === state.graphicsQuality;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    hud.querySelectorAll<HTMLButtonElement>('[data-hud-tonemap]').forEach((btn) => {
+      const active = btn.dataset.hudTonemap === state.toneMappingLook;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });

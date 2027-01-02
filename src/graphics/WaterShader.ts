@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SiteId, WeatherId } from '../types';
+import { DISPLAY_CURVE_FRAGMENT } from './DisplayCurve';
 
 export interface WaterShaderConfig {
   site: SiteId;
@@ -109,6 +110,7 @@ function createStandardOceanMaterial(cfg: WaterShaderConfig): AnimatedWaterMater
         float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * camDist * camDist);
         col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
         gl_FragColor = vec4(col, 1.0);
+        ${DISPLAY_CURVE_FRAGMENT}
       }
     `,
   });
@@ -414,6 +416,7 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
         color = mix(color, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
         gl_FragColor = vec4(color, alpha);
+        ${DISPLAY_CURVE_FRAGMENT}
       }
     `,
   });

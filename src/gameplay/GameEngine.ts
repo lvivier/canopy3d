@@ -5,6 +5,7 @@ import {
   ContractSpec,
   GameHUDState,
   GraphicsQuality,
+  ToneMappingLook,
   SawHand,
   SiteId,
   SpeciesId,
@@ -50,6 +51,7 @@ import {
 } from '../ui/inputHints';
 import { beginFrameSample, markBoot, noteDiorama, noteJobLoad, pushFrameSample } from './bootPerf';
 import { mountTitlePreview, releaseWorld } from './sceneSession';
+import { markSkipScreenFx, tagSkipScreenFx } from '../graphics/ScreenFxSkip';
 
 type HUDListener = (state: GameHUDState) => void;
 
@@ -58,6 +60,10 @@ const CUT_LINGER_SECONDS = 1.8;
 
 const STORAGE_KEY = 'canopy3d_save_v1';
 const QUALITY_STORAGE_KEY = 'canopy3d_graphics_quality_v1';
+const TONEMAP_STORAGE_KEY = 'canopy3d_tonemap_look_v1';
+const ACES_EXPOSURE = { high: 1.14, standard: 1.24 } as const;
+/** AgX sits darker than ACES at the same exposure; these keep the comparison fair. */
+const AGX_EXPOSURE = { high: 1.32, standard: 1.42 } as const;
 const SAW_HAND_STORAGE_KEY = 'canopy3d_saw_hand_v1';
 const FALL_REPLAY_STORAGE_KEY = 'canopy3d_fall_replay_v1';
 /** Slow the drop so the arc reads as a replay, without stretching a tall stem forever. */
@@ -69,6 +75,7 @@ interface LivePostPipeline {
   render(camera: THREE.Camera): void;
   configureEnvironment(site: ContractSpec['site'], weather: ContractSpec['weather'], sunDir: THREE.Vector3): void;
   setCutFocus(amount: number, focusDistance: number): void;
+  setDebugDepth(on: boolean): void;
   dispose(): void;
 }
 
@@ -93,6 +100,8 @@ export class GameEngine {
   private trees: TreeRuntime[] = [];
   private currentContract: ContractSpec | null = null;
   private graphicsQuality: GraphicsQuality = 'high';
+  private toneMappingLook: ToneMappingLook = 'aces';
+  private debugDepth = false;
   private sawHand: SawHand = 'right';
   private fallReplayEnabled = true;
   private fallReplay: {
@@ -225,7 +234,7 @@ export class GameEngine {
   private cursorProgressCb?: (visible: boolean, x: number, y: number, progress: number, label: string, tone: string) => void;
 
   // Loop & state
-  private clock = new THREE.Clock();
+  private timer = new THREE.Timer();
   private elapsed = 0;
   private animFrameId = 0;
   private hudListener: HUDListener;
@@ -267,8 +276,10 @@ export class GameEngine {
 
     this.loadProgress();
     this.graphicsQuality = this.loadGraphicsQuality();
+    this.toneMappingLook = this.loadToneMappingLook();
     this.sawHand = this.loadSawHand();
     this.fallReplayEnabled = this.loadFallReplayEnabled();
+    this.debugDepth = new URLSearchParams(window.location.search).get('debugDepth') === '1';
 
     // Renderer setup with rich filmic tone mapping & crisp shadows
     this.renderer = new THREE.WebGLRenderer({
@@ -280,9 +291,8 @@ export class GameEngine {
     this.renderer.setPixelRatio(initDpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = this.graphicsQuality === 'high' ? 1.14 : 1.24;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.applyToneMapping();
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#c4b49a');
@@ -291,6 +301,7 @@ export class GameEngine {
     this.cameraCtrl = new CameraController(this.camera, canvas);
     this.particles = new ParticleSystem(this.scene);
     this.audio = createLazyAudio();
+    this.timer.connect(document);
 
     // Build reusable 3D aiming & cutting guides
     this.aimGuideGroup = new THREE.Group();
@@ -339,6 +350,7 @@ export class GameEngine {
     );
     this.aimArrowHead.position.y = 0.22;
     this.aimGuideGroup.add(this.aimArrowHead);
+    markSkipScreenFx(this.aimGuideGroup, { isOverlay: true });
     this.scene.add(this.aimGuideGroup);
 
     // Lean + Wind vector indicator arrow near base of tree
@@ -353,6 +365,7 @@ export class GameEngine {
     this.leanTip = new THREE.Mesh(tipGeo, leanMat);
     this.leanTip.position.y = 0.18;
     this.leanArrowGroup.add(this.leanShaft, this.leanTip);
+    markSkipScreenFx(this.leanArrowGroup, { isOverlay: true });
     this.scene.add(this.leanArrowGroup);
 
     // Glowing trunk cut guide ring (shows where to hold click for notch/backcut/wedge)
@@ -366,9 +379,11 @@ export class GameEngine {
     );
     this.trunkCutHighlight.rotation.x = Math.PI / 2;
     this.trunkCutHighlight.visible = false;
+    markSkipScreenFx(this.trunkCutHighlight, { isOverlay: true });
     this.scene.add(this.trunkCutHighlight);
 
     this.sawCursor = new SawCursor();
+    markSkipScreenFx(this.sawCursor.group, { isOverlay: true });
     this.scene.add(this.sawCursor.group);
 
     this.bindInputEvents();
@@ -471,6 +486,23 @@ export class GameEngine {
     return isTouchUi() ? 'standard' : 'high';
   }
 
+  private loadToneMappingLook(): ToneMappingLook {
+    try {
+      const saved = localStorage.getItem(TONEMAP_STORAGE_KEY);
+      if (saved === 'agx' || saved === 'aces') return saved;
+    } catch {
+      // ignore
+    }
+    return 'aces';
+  }
+
+  private applyToneMapping(): void {
+    this.renderer.toneMapping =
+      this.toneMappingLook === 'agx' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+    const table = this.toneMappingLook === 'agx' ? AGX_EXPOSURE : ACES_EXPOSURE;
+    this.renderer.toneMappingExposure = table[this.graphicsQuality];
+  }
+
   private loadFallReplayEnabled(): boolean {
     try {
       const saved = localStorage.getItem(FALL_REPLAY_STORAGE_KEY);
@@ -522,6 +554,61 @@ export class GameEngine {
     return this.graphicsQuality;
   }
 
+  public getToneMappingLook(): ToneMappingLook {
+    return this.toneMappingLook;
+  }
+
+  public setToneMappingLook(look: ToneMappingLook): void {
+    if (this.toneMappingLook === look) return;
+    this.audio.init();
+    this.audio.playClick();
+    this.toneMappingLook = look;
+    try {
+      localStorage.setItem(TONEMAP_STORAGE_KEY, look);
+    } catch {
+      // ignore
+    }
+    this.applyToneMapping();
+    this.emitHUD();
+  }
+
+  public setDebugDepth(on: boolean): void {
+    this.debugDepth = on;
+    this.postPipeline?.setDebugDepth(on);
+  }
+
+  /** Look-dev recapture helpers. They only move the audit camera. */
+  public debugCancelIntro(): void {
+    this.cameraCtrl.cancelIntro(false);
+    this.cameraCtrl.applyImmediate();
+  }
+
+  public debugOrbit(deltaAzimuth: number): void {
+    this.cameraCtrl.orbitStep(deltaAzimuth);
+    this.cameraCtrl.applyImmediate();
+  }
+
+  public debugSetAuditView(view: 'establishing' | 'closeup' | 'grazing'): void {
+    this.cameraCtrl.cancelIntro(false);
+    const tree = this.getActiveTree();
+    const tx = tree?.spec.x ?? 0;
+    const tz = tree?.spec.z ?? 0;
+    const height = tree?.currentHeight ?? 14;
+    if (view === 'closeup') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(tx, 2.15, tz), 7.4, 1.24, 0.52);
+    } else if (view === 'grazing') {
+      this.cameraCtrl.focusOn(new THREE.Vector3(tx * 0.35, 0.55, tz * 0.35), 15.5, 1.42, 1.08);
+    } else {
+      this.cameraCtrl.focusOn(
+        new THREE.Vector3(tx, height * 0.36, tz),
+        Math.max(22, height * 1.18),
+        1.16,
+        0.72
+      );
+    }
+    this.cameraCtrl.applyImmediate();
+  }
+
   public setGraphicsQuality(quality: GraphicsQuality): void {
     if (this.graphicsQuality === quality) return;
     this.audio.init();
@@ -536,7 +623,7 @@ export class GameEngine {
     const dpr = Math.min(window.devicePixelRatio, quality === 'high' ? 2 : 1.5);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.toneMappingExposure = quality === 'high' ? 1.14 : 1.24;
+    this.applyToneMapping();
     pbrAssets.configureRenderer(this.renderer, quality);
 
     if (quality === 'high') {
@@ -575,6 +662,7 @@ export class GameEngine {
       const dpr = this.renderer.getPixelRatio();
       const pipeline = new PostPipeline(this.renderer, this.scene, this.camera);
       pipeline.setSize(window.innerWidth, window.innerHeight, dpr);
+      pipeline.setDebugDepth(this.debugDepth);
       this.postPipeline = pipeline;
       const contract = this.litContract;
       if (contract && this.env) {
@@ -828,6 +916,7 @@ export class GameEngine {
         z: tSpec.z,
         radius: (ringParams?.outerRadius ?? 1.5) + 0.28,
       });
+      markSkipScreenFx(tree.dropZoneGroup, { isOverlay: true });
       this.scene.add(tree.dropZoneGroup);
     }
     this.trees.push(tree);
@@ -5326,6 +5415,7 @@ export class GameEngine {
       windAngle: contract?.windAngle ?? 0,
       muted: this.audio.isMuted(),
       graphicsQuality: this.graphicsQuality,
+      toneMappingLook: this.toneMappingLook,
       sawHand: this.sawHand,
       fallReplayEnabled: this.fallReplayEnabled,
       fallReplayActive: this.fallReplay !== null,
@@ -5346,7 +5436,8 @@ export class GameEngine {
 
   private loop = (): void => {
     this.animFrameId = requestAnimationFrame(this.loop);
-    let dt = Math.min(0.05, this.clock.getDelta());
+    this.timer.update();
+    let dt = Math.min(0.05, this.timer.getDelta());
     const frameDt = dt;
     if (this.screen === 'playing' && this.gameplayPaused) {
       dt = 0;
@@ -5423,6 +5514,7 @@ export class GameEngine {
       this.updateSceneStructureOcclusion(this.camera.position, camTarget, dt);
     }
     this.refreshShadows(dt);
+    tagSkipScreenFx(this.scene);
     pushFrameSample(performance.now());
 
     if (this.graphicsQuality === 'high' && this.postPipeline) {
@@ -5446,6 +5538,7 @@ export class GameEngine {
 
   public dispose(): void {
     cancelAnimationFrame(this.animFrameId);
+    this.timer.dispose();
     this.audio.dispose();
     this.postPipeline?.dispose();
     pbrAssets.dispose();

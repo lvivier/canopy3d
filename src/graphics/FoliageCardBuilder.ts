@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GraphicsQuality, SpeciesId } from '../types';
+import { STANDARD_HASHED_ALPHA } from './DisplayCurve';
 import { applyFoliageCardShader, FoliageWindUniforms } from './MaterialShaders';
 import { speciesHabit } from '../data/speciesHabits';
 
@@ -1523,6 +1524,8 @@ function createTreeSprigMaterial(
     vertexColors: true,
     side: THREE.DoubleSide,
     alphaTest: cfg.alphaTest,
+    alphaToCoverage: true,
+    alphaHash: quality === 'standard' && STANDARD_HASHED_ALPHA,
     roughness: cfg.roughness,
     metalness: 0.02,
     envMapIntensity: quality === 'high' ? 0.36 : 0.6,

@@ -4,6 +4,8 @@ import { PNW_SPECIES } from '../data/species';
 import { textureCache } from './ProceduralTextures';
 import { ensureAoUv, pbrAssets, SITE_TERRAIN_PROFILES } from './PbrAssetManager';
 import { createWaterShaderMaterial } from './WaterShader';
+import { DISPLAY_CURVE_FRAGMENT, STANDARD_HASHED_ALPHA } from './DisplayCurve';
+import { markSkipScreenFx, tagSkipScreenFx } from './ScreenFxSkip';
 import { applyGroundCoverShader, applyGroundedRockShader, applyTerrainDetailShader, FoliageWindUniforms } from './MaterialShaders';
 import {
   buildBackdropConiferCrownAssets,
@@ -555,6 +557,7 @@ function createSkyDome(
         }
 
         gl_FragColor = vec4(col, 1.0);
+        ${DISPLAY_CURVE_FRAGMENT}
       }
     `,
   });
@@ -581,6 +584,7 @@ function createSkyDome(
         float haze = smoothstep(0.05, -0.08, dir.y);
         col = mix(col, uHorizon, haze * uPanoHaze);
         gl_FragColor = vec4(col, 1.0);
+        ${DISPLAY_CURVE_FRAGMENT}
       }
     `;
   }
@@ -589,6 +593,7 @@ function createSkyDome(
     new THREE.SphereGeometry(220, useSkyPano ? 96 : 32, useSkyPano ? 48 : 20),
     skyMat
   );
+  markSkipScreenFx(skyMesh, { isSky: true });
   return {
     skyMesh,
     sunDir,
@@ -1557,6 +1562,8 @@ function createGroundCoverMaterial(
     roughness: opts.roughness ?? 0.76,
     metalness: 0.0,
     alphaTest: opts.alphaTest ?? 0.34,
+    alphaToCoverage: true,
+    alphaHash: quality === 'standard' && STANDARD_HASHED_ALPHA,
     side: THREE.DoubleSide,
     envMapIntensity: quality === 'high' ? 0.42 : 0.65,
   });
@@ -2536,6 +2543,9 @@ export function buildEnvironment(
   sunLight.shadow.camera.bottom = -shadowExtent;
   sunLight.shadow.bias = quality === 'high' ? -0.00035 : -0.0005;
   sunLight.shadow.normalBias = quality === 'high' ? 0.032 : 0.015;
+  // PCF radius is in shadow-map texels. 2.35 on the 4096 High map keeps a readable
+  // near penumbra without turning trunks into a wide blur.
+  sunLight.shadow.radius = quality === 'high' ? 2.35 : 1.45;
   sunLight.target.position.set(0, 0, 0);
   group.add(sunLight, sunLight.target);
 
@@ -4157,6 +4167,8 @@ export function buildEnvironment(
       vertexColors: true,
       side: THREE.DoubleSide,
       alphaTest: 0.36,
+      alphaToCoverage: true,
+      alphaHash: quality === 'standard' && STANDARD_HASHED_ALPHA,
       roughness: 0.9,
       metalness: 0.02,
       envMapIntensity: quality === 'high' ? 0.32 : 0.55,
@@ -4183,6 +4195,8 @@ export function buildEnvironment(
       vertexColors: true,
       side: THREE.DoubleSide,
       alphaTest: 0.38,
+      alphaToCoverage: true,
+      alphaHash: quality === 'standard' && STANDARD_HASHED_ALPHA,
       roughness: 0.88,
       metalness: 0.02,
       envMapIntensity: quality === 'high' ? 0.34 : 0.65,
@@ -4355,6 +4369,8 @@ export function buildEnvironment(
     }
   };
 
+  if (waterMesh) markSkipScreenFx(waterMesh, { part: 'water' });
+  tagSkipScreenFx(group);
   scene.add(group);
 
   return {
