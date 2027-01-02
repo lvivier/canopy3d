@@ -5019,6 +5019,9 @@ export class GameEngine {
           }
         }
 
+        // The fallen-butt stub and cut faces stay on trunkPivot, so hide them as soon as the butt rolls free.
+        syncTrunkCutVisuals(tree);
+
         // If a middle cut was made first (neither neighbor segment is fully free yet),
         // nudge the upper half slightly forward along the stem so a crisp kerf split & end-grain open up!
         if (!detachedAny && cutIdx >= 0) {
@@ -5652,15 +5655,17 @@ export class GameEngine {
         if (hingeStepButt) hingeStepButt.visible = false;
         if (buttBackWall) buttBackWall.visible = false;
       } else if (separated) {
-        buttCutGroup.visible = tree.backCutDepth > 0.015 || tree.notchDepth > 0.015;
+        const buttGone = Boolean(tree.segments[0]?.detached);
+        buttCutGroup.visible =
+          !buttGone && (tree.backCutDepth > 0.015 || tree.notchDepth > 0.015);
         if (tree.backCutParts.topFace) tree.backCutParts.topFace.visible = true;
         if (faceShelfButt) faceShelfButt.visible = false;
-        if (notchCeilingButt) notchCeilingButt.visible = tree.notchDepth > 0.015;
-        if (holdingWoodButt) holdingWoodButt.visible = true;
+        if (notchCeilingButt) notchCeilingButt.visible = !buttGone && tree.notchDepth > 0.015;
+        if (holdingWoodButt) holdingWoodButt.visible = !buttGone;
         const hingeStepButt = buttCutGroup.userData.hingeStepButt as THREE.Mesh | undefined;
         const buttBackWall = buttCutGroup.userData.buttBackWall as THREE.Mesh | undefined;
-        if (hingeStepButt) hingeStepButt.visible = tree.notchDepth > 0.015;
-        if (buttBackWall) buttBackWall.visible = tree.backCutDepth > 0.015;
+        if (hingeStepButt) hingeStepButt.visible = !buttGone && tree.notchDepth > 0.015;
+        if (buttBackWall) buttBackWall.visible = !buttGone && tree.backCutDepth > 0.015;
       }
     }
   }

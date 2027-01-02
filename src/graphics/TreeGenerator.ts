@@ -1683,6 +1683,7 @@ export function buildTreeRuntime(
     color: new THREE.Color('#c4a07a').lerp(endTint, 0.4),
     roughness: 0.86,
     metalness: 0.02,
+    side: THREE.DoubleSide,
   });
   const backHingeWall = new THREE.Mesh(new THREE.BufferGeometry(), backHingeMat);
   const holdingWoodMat = new THREE.MeshStandardMaterial({
@@ -4531,8 +4532,9 @@ function buildBackHingeWall(
     'uv',
     new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)
   );
-  // Both windings so the step stays visible from the cut face and from the side.
-  geo.setIndex([0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]);
+  // One winding. Double-sided materials keep the wall visible from both faces
+  // without averaging opposite normals to zero.
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
   geo.computeVertexNormals();
   return geo;
 }
@@ -4605,9 +4607,10 @@ export function syncTrunkCutVisuals(tree: TreeRuntime): void {
   tree.collarCutUniforms.uCollarOpen.value =
     stemSeparated && (tree.notchDepth > 0.015 || tree.backCutDepth > 0.015) ? 1 : 0;
   u.uStemReleased.value = stemSeparated ? 1 : 0;
+  const buttGone = Boolean(tree.segments[0]?.detached);
   const buttStubMesh = tree.trunkPivot.userData.buttStubMesh as THREE.Mesh | undefined;
   if (buttStubMesh) {
-    buttStubMesh.visible = stemSeparated && !tree.segments[0]?.detached;
+    buttStubMesh.visible = stemSeparated && !buttGone;
   }
   // After the stem leaves, the stump keeps the sloped face. The ceiling travels with the butt.
   tree.notchParts.ceiling.visible = showFace && !stemSeparated;
@@ -4650,16 +4653,16 @@ export function syncTrunkCutVisuals(tree: TreeRuntime): void {
     buttCutGroup.position.set(tree.cutCenterXZ.x, 0, tree.cutCenterXZ.y);
     buttCutGroup.rotation.set(0, rotY, 0);
     buttCutGroup.scale.set(1, 1, 1);
-    buttCutGroup.visible = (showBack || showFace) && stemSeparated;
+    buttCutGroup.visible = (showBack || showFace) && stemSeparated && !buttGone;
     const notchCeilingButt = buttCutGroup.userData.notchCeilingButt as THREE.Mesh | undefined;
-    if (notchCeilingButt) notchCeilingButt.visible = showFace && stemSeparated;
+    if (notchCeilingButt) notchCeilingButt.visible = showFace && stemSeparated && !buttGone;
     const faceShelfButt = buttCutGroup.userData.faceShelfButt as THREE.Mesh | undefined;
     // A full face cap reads as the old flat circle. The matching face is the notch ceiling.
     if (faceShelfButt) faceShelfButt.visible = false;
     const hingeStepButt = buttCutGroup.userData.hingeStepButt as THREE.Mesh | undefined;
-    if (hingeStepButt) hingeStepButt.visible = showFace && stemSeparated;
+    if (hingeStepButt) hingeStepButt.visible = showFace && stemSeparated && !buttGone;
     const buttBackWall = buttCutGroup.userData.buttBackWall as THREE.Mesh | undefined;
-    if (buttBackWall) buttBackWall.visible = showBack && stemSeparated;
+    if (buttBackWall) buttBackWall.visible = showBack && stemSeparated && !buttGone;
   }
   const faceShelfTop = tree.backCutGroup.userData.faceShelfTop as THREE.Mesh | undefined;
   if (faceShelfTop) faceShelfTop.visible = showBack && !stemSeparated;
