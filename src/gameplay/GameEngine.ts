@@ -111,6 +111,8 @@ export interface GameEngineConfig {
   measureFrames?: boolean;
   /** Start Quick Fell immediately after boot. Read from launch query params at the app entry. */
   launchQuickFell?: boolean;
+  /** Layer recorded chainsaw and fall clips under the synth. Read from launch query params at the app entry. */
+  recordedLayers?: boolean;
 }
 
 interface LiveFallRecord {
@@ -396,7 +398,7 @@ export class GameEngine {
     pbrAssets.configureRenderer(this.renderer, this.graphicsQuality);
     this.cameraCtrl = new CameraController(this.camera, canvas);
     this.particles = new ParticleSystem(this.scene);
-    this.audio = createLazyAudio();
+    this.audio = createLazyAudio({ recordedLayers: config.recordedLayers !== false });
     this.timer.connect(document);
 
     // Build reusable 3D aiming & cutting guides

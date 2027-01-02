@@ -1,17 +1,18 @@
-import type { AudioEngine } from './AudioEngine';
+import type { AudioEngine, AudioEngineConfig } from './AudioEngine';
 
 /**
  * The real audio graph loads on the first init(), after the title is on screen.
  * Calls made while the module is still fetching run once it arrives.
+ * Launch config is passed in from the app entry; this helper does not read the URL.
  */
-export function createLazyAudio(): AudioEngine {
+export function createLazyAudio(config: AudioEngineConfig = {}): AudioEngine {
   let real: AudioEngine | null = null;
   let loading: Promise<AudioEngine> | null = null;
 
   const load = (): Promise<AudioEngine> => {
     if (!loading) {
       loading = import('./AudioEngine').then(({ AudioEngine: Engine }) => {
-        real = new Engine();
+        real = new Engine(config);
         return real;
       });
     }

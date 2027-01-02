@@ -14,6 +14,7 @@ function readLaunchConfig(): GameEngineConfig {
     measureFrames: params.get('perf') === '1',
     launchQuickFell:
       params.get('quickFell') === '1' || mode === 'quickfell' || mode === 'quick-fell',
+    recordedLayers: params.get('recordedAudio') !== '0',
   };
 }
 
