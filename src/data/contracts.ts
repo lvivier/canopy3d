@@ -835,9 +835,8 @@ export function createSandboxContract(opts: {
       height: h,
       leanAngle,
       leanStrength: 0.28 + opts.windSpeed * 0.2 + (rand() - 0.5) * 0.08,
-      task: 'prune_and_fell' as const,
-      hazardBranches: 4,
-      hazardBranchAngle: leanAngle,
+      task: 'fell' as const,
+      hazardBranches: 0,
       dropZone: placeSandboxDropZone(
         opts.site,
         x,
@@ -858,7 +857,7 @@ export function createSandboxContract(opts: {
     id: `sandbox-${idKey}-${seed}`,
     index: 0,
     title: 'Free Cut',
-    subtitle: 'Practice pruning, felling, wedges & bucking',
+    subtitle: 'Practice optional lean pruning, felling, wedges & bucking',
     site: opts.site,
     weather: opts.weather,
     difficulty: 2,
@@ -866,7 +865,7 @@ export function createSandboxContract(opts: {
     windAngle: 0.7,
     unlockedTools: ['prune', 'fell', 'wedge', 'buck'],
     briefing:
-      'Practice freely with all tools unlocked! Prune limbs to shift lean, cut face notches and back cuts, use wedges, aim the drop zone, and buck sawlogs.',
+      'Practice freely with all tools unlocked! Prune limbs if you want to shift lean, cut face notches and back cuts, use wedges, aim the drop zone, and buck sawlogs.',
     tips: [
       'Switch tools anytime along the bottom dock.',
       'Drag or right-click to orbit, scroll to zoom.',
