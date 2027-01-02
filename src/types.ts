@@ -318,6 +318,8 @@ export interface TreeRuntime {
   speciesSpec: SpeciesSpec;
   rootGroup: THREE.Group;
   stumpGroup: THREE.Group;
+  /** Planted collar from the old stump line up through the face notch and back cut. */
+  stumpCollarMesh: THREE.Mesh;
   trunkPivot: THREE.Group; // rotates during felling!
   trunkMesh: THREE.Mesh;
   segments: LogSegmentData[];
@@ -339,7 +341,13 @@ export interface TreeRuntime {
     uBackCenterY: { value: number };
     uBackHalfH: { value: number };
     uBackTipX: { value: number };
+    /** Collar only: after the hinge releases, open the stump down to the player's cuts. */
+    uCollarOpen: { value: number };
+    /** Collar only: height of the back-cut shelf left on the stump after the stem leaves. */
+    uCollarBackY: { value: number };
   };
+  /** Collar bark uniforms. Shares cut planes with the stem, with its own open flag. */
+  collarCutUniforms: TreeRuntime['cutShaderUniforms'];
   /** Height (in trunkPivot local Y) of the horizontal Humboldt ceiling cut */
   cutTopY: number;
   /** Exact trunk centerline XZ offset (in trunkPivot local coords) at cutTopY */
@@ -354,6 +362,10 @@ export interface TreeRuntime {
     bottomFace: THREE.Mesh;
     hingeWall: THREE.Mesh;
   };
+  /** Matching back-cut face that stays on the falling stem butt. */
+  buttCutFace: THREE.Mesh;
+  /** Fall angle recorded when the stem first came to rest, used so buck settle cannot stand it up. */
+  landedFallAngle: number;
   wedgeMeshes: THREE.Mesh[];
   branches: BranchData[];
   buckRings: BuckRingData[];
@@ -377,6 +389,13 @@ export interface TreeRuntime {
   fallVelocity: number;
   actualFallDirection: number; // radians
   fallBounce: number;
+  /** Seconds the holding wood still carries the stem before the hinge lets go. */
+  fallHold: number;
+  fallReleased: boolean;
+  fallImpacted: boolean;
+  fallBounceTime: number;
+  /** Extra yaw while a severed hinge loses the fall line. */
+  fallTwist: number;
   /** Scoring outcomes */
   landedInDropZone: boolean;
   hitHazards: string[];

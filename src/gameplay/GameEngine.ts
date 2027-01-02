@@ -39,7 +39,7 @@ import {
   getTerrainHeight,
   isInWatercourse,
 } from '../graphics/EnvironmentBuilder';
-import { buildTreeRuntime, leaveLimbStub, recomputeTreeLean, syncTrunkCutVisuals } from '../graphics/TreeGenerator';
+import { buildTreeRuntime, leaveLimbStub, measureHoldingHinge, recomputeTreeLean, syncTrunkCutVisuals } from '../graphics/TreeGenerator';
 import { pbrAssets } from '../graphics/PbrAssetManager';
 import { SawCursor, SawCursorTarget } from '../graphics/SawCursor';
 import { FoliageWindUniforms } from '../graphics/MaterialShaders';
@@ -2864,7 +2864,7 @@ export class GameEngine {
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
     const trunkMeshes = this.trees
       .filter((t) => t.spec.id === this.activeTreeId || t.occlusionFade >= 0.55)
-      .flatMap((t) => t.segments.map((s) => s.barkMesh));
+      .flatMap((t) => [...t.segments.map((s) => s.barkMesh), t.stumpCollarMesh]);
     const trunkHits = this.raycaster.intersectObjects(trunkMeshes, false);
     if (trunkHits.length > 0) {
       const clickedId = trunkHits[0].object.userData.treeId as string;
@@ -3054,7 +3054,7 @@ export class GameEngine {
     // Check if user clicked a DIFFERENT tree trunk to switch focus (when not aiming/cutting active tree)
     const trunkMeshes = this.trees
       .filter((t) => t.spec.id === this.activeTreeId || t.occlusionFade >= 0.55)
-      .flatMap((t) => t.segments.map((s) => s.barkMesh));
+      .flatMap((t) => [...t.segments.map((s) => s.barkMesh), t.stumpCollarMesh]);
     const trunkHits = this.raycaster.intersectObjects(trunkMeshes, false);
 
     // 1. PRUNE TOOL
@@ -3441,12 +3441,16 @@ export class GameEngine {
 
     tree.stage = 'falling';
     tree.fallAngle = 0.02;
-    tree.fallVelocity = 0.14;
-    // Hide standing-cut guide geometry so the felled butt & stump reveal clean growth-ring end-grain
-    tree.notchCutoutGroup.visible = false;
-    tree.backCutGroup.visible = false;
-    tree.cutShaderUniforms.uFaceEnabled.value = 0;
-    tree.cutShaderUniforms.uBackEnabled.value = 0;
+    tree.fallVelocity = 0.08;
+    tree.fallReleased = false;
+    tree.fallImpacted = false;
+    tree.fallBounce = 0;
+    tree.fallBounceTime = 0;
+    tree.fallTwist = 0;
+    tree.landedFallAngle = Math.PI / 2 - 0.02;
+    // Keep the Humboldt notch, holding wood, and hinge readable while the stem tips.
+    tree.notchCutoutGroup.visible = tree.notchDepth > 0.015;
+    tree.backCutGroup.visible = tree.backCutDepth > 0.015;
     for (const wm of tree.wedgeMeshes) wm.visible = false;
 
     const windSpeed = this.currentContract?.windSpeed ?? 0;
@@ -3462,6 +3466,8 @@ export class GameEngine {
       } else {
         tree.actualFallDirection = tree.aimAngle + (Math.random() > 0.5 ? 0.55 : -0.55);
       }
+      tree.fallHold = 0.1;
+      tree.fallTwist = (Math.random() > 0.5 ? 1 : -1) * (0.18 + Math.random() * 0.16);
       this.showToast('HINGE SEVERED! Tree is twisting toward its natural lean!', 'danger');
       this.audio.playWarningBuzz();
     } else {
@@ -3475,8 +3481,12 @@ export class GameEngine {
         (0.14 + notchErr);
       tree.actualFallDirection = tree.aimAngle + crossWind + crossLean;
       tree.hingeIntegrity = Math.max(0.65, 1 - Math.abs(tree.backCutDepth - 0.84) * 2.5);
+      tree.fallHold = 0.34 + (1 - tree.hingeIntegrity) * 0.12;
+      tree.fallTwist = 0;
       this.showToast('TIMBER!! Watch her come down!', 'good');
     }
+
+    syncTrunkCutVisuals(tree);
 
     // A short look at the open kerf, then the replay camera takes the fall.
     const fallH = tree.currentHeight;
@@ -3506,13 +3516,14 @@ export class GameEngine {
    * Leaf cards are ignored: their bounds include the clear part of the texture
    * and dip through the ground even when the limb itself is in the air.
    */
-  private breakGroundClippedBoughs(tree: TreeRuntime): void {
+  private breakGroundClippedBoughs(tree: TreeRuntime): number {
     const site = this.currentContract?.site;
-    if (!site) return;
+    if (!site) return 0;
     tree.trunkPivot.updateWorldMatrix(true, true);
     const box = new THREE.Box3();
     const corner = new THREE.Vector3();
     const center = new THREE.Vector3();
+    let broken = 0;
     for (const b of tree.branches) {
       if (b.pruned) continue;
       if (!this.boughWoodWorldBox(b, box, corner)) continue;
@@ -3526,11 +3537,13 @@ export class GameEngine {
       if (b.hazardFlag) b.hazardFlag.visible = false;
       leaveLimbStub(b, tree);
       b.meshGroup.visible = false;
+      broken++;
       if (this.cuttingBranch?.id === b.id) {
         this.cuttingBranch = null;
         this.audio.setSawActive('none');
       }
     }
+    return broken;
   }
 
   /** World bounds of the woody limb, without foliage cards or the saw collider. */
@@ -4569,7 +4582,7 @@ export class GameEngine {
   private stemHingeLever(tree: TreeRuntime): { clearance: number; angle: number } {
     const site = this.currentContract?.site ?? null;
     tree.trunkPivot.updateWorldMatrix(true, true);
-    tree.trunkPivot.getWorldPosition(this._stemPivot);
+    this.fallHingeWorldPoint(tree, this._stemPivot, true);
     tree.trunkPivot.getWorldQuaternion(this._stemQuat);
     this._stemAxis.set(0, 1, 0).applyQuaternion(this._stemQuat);
 
@@ -4654,12 +4667,25 @@ export class GameEngine {
     const hingeY =
       typeof pivot.userData.hingeY === 'number' ? pivot.userData.hingeY : pivot.position.y;
     pivot.userData.hingeY = hingeY;
-    pivot.position.y = hingeY;
+    if (typeof pivot.userData.fallPoseY === 'number') {
+      pivot.position.set(
+        pivot.userData.fallPoseX as number,
+        pivot.userData.fallPoseY as number,
+        pivot.userData.fallPoseZ as number
+      );
+    } else {
+      pivot.position.y = hingeY;
+    }
     pivot.updateWorldMatrix(true, true);
 
     const site = this.currentContract?.site ?? null;
     let penetration = 0;
+    let clearance = Number.POSITIVE_INFINITY;
     const v = this._stemPoint;
+    const released = tree.fallReleased || tree.stage === 'fallen' || tree.stage === 'bucked';
+    const hingeAttached =
+      Boolean(tree.segments[0] && !tree.segments[0].detached) && !released;
+    if (hingeAttached) this.fallHingeWorldPoint(tree, this._stemPivot, false);
     for (const seg of tree.segments) {
       if (seg.detached) continue;
       const mesh = seg.barkMesh;
@@ -4668,12 +4694,31 @@ export class GameEngine {
       mesh.updateWorldMatrix(true, false);
       for (let i = 0; i < attr.count; i++) {
         v.fromBufferAttribute(attr, i).applyMatrix4(mesh.matrixWorld);
+        // While the hinge still holds, do not lift the butt off the holding wood.
+        if (hingeAttached && seg.index === 0) {
+          const dx = v.x - this._stemPivot.x;
+          const dz = v.z - this._stemPivot.z;
+          if (dx * dx + dz * dz < 1.35 * 1.35) continue;
+        }
         const ground = site ? getTerrainHeight(v.x, v.z, site) : 0;
         const pen = ground + 0.045 - v.y;
         if (pen > penetration) penetration = pen;
+        const clear = v.y - (ground + 0.045);
+        if (clear < clearance) clearance = clear;
       }
     }
-    if (penetration > 0) pivot.position.y = hingeY + penetration;
+    const baseY =
+      typeof pivot.userData.fallPoseY === 'number'
+        ? (pivot.userData.fallPoseY as number)
+        : hingeY;
+    if (penetration > 0) {
+      // A released stem stays beside the stump. A large lift would park the butt back on the cut.
+      const lift = released ? Math.min(penetration, 0.22) : penetration;
+      pivot.position.y = baseY + lift;
+    } else if (released && Number.isFinite(clearance) && clearance > 0.06) {
+      // After the hinge lets go, the stem settles onto the ground beside the stump.
+      pivot.position.y = baseY - clearance;
+    }
     return penetration;
   }
 
@@ -4695,20 +4740,44 @@ export class GameEngine {
     this.cameraCtrl.triggerShake(0.14);
   }
 
+  /** World +Y of the stem axis. 1 is standing, 0 is a fallen log. */
+  private stemUprightness(obj: THREE.Object3D): number {
+    obj.updateWorldMatrix(true, false);
+    obj.getWorldQuaternion(this._stemQuat);
+    this._stemAxis.set(0, 1, 0).applyQuaternion(this._stemQuat);
+    return this._stemAxis.y;
+  }
+
+  /** A landed stem may settle a little farther onto the ground. It may not stand back up. */
+  private clampLandedFallAngle(tree: TreeRuntime): void {
+    if (tree.stage !== 'fallen' && tree.stage !== 'bucked') return;
+    const rest = tree.landedFallAngle > 0.4 ? tree.landedFallAngle : Math.PI / 2 - 0.02;
+    tree.fallAngle = THREE.MathUtils.clamp(tree.fallAngle, rest - 0.03, rest + 0.18);
+  }
+
   private updateStemSettle(dt: number): void {
     for (let i = this.settlingStems.length - 1; i >= 0; i--) {
       const s = this.settlingStems[i];
       if (s.phase === 'lever') {
-        if (s.tree.fallAngle > Math.PI / 2 + 1.05) {
+        this.clampLandedFallAngle(s.tree);
+        const rest = s.tree.landedFallAngle > 0.4 ? s.tree.landedFallAngle : Math.PI / 2 - 0.02;
+        if (s.tree.fallAngle >= rest + 0.18 - 1e-4) {
           this.finishStemSettle(i);
           continue;
         }
         const lever = this.stemHingeLever(s.tree);
         if (lever.angle < 0.012 || lever.clearance < 0.04) {
           if (lever.angle > 0 && lever.angle < 0.05) {
-            s.tree.fallAngle += lever.angle;
+            const uprightBefore = this.stemUprightness(s.tree.trunkPivot);
+            const prevAngle = s.tree.fallAngle;
+            s.tree.fallAngle = Math.min(rest + 0.18, s.tree.fallAngle + lever.angle);
             this.applyTreeFallTransform(s.tree);
             this.restTrunkOnGround(s.tree);
+            if (this.stemUprightness(s.tree.trunkPivot) > uprightBefore + 0.03) {
+              s.tree.fallAngle = prevAngle;
+              this.applyTreeFallTransform(s.tree);
+              this.restTrunkOnGround(s.tree);
+            }
           }
           const tip = [...s.tree.segments].reverse().find((seg) => !seg.detached);
           if (tip) {
@@ -4720,15 +4789,22 @@ export class GameEngine {
         }
         // Heavy timber: the free end gathers speed, then plants on the ground.
         s.pitchVel = Math.min(0.48, s.pitchVel + 0.72 * dt);
-        const dTheta = Math.min(lever.angle, s.pitchVel * dt);
+        const dTheta = Math.min(lever.angle, s.pitchVel * dt, rest + 0.18 - s.tree.fallAngle);
+        if (dTheta <= 0.0005) {
+          this.finishStemSettle(i);
+          continue;
+        }
         const hingeY = s.tree.trunkPivot.userData.hingeY as number;
         const liftBefore = s.tree.trunkPivot.position.y - hingeY;
+        const uprightBefore = this.stemUprightness(s.tree.trunkPivot);
+        const prevAngle = s.tree.fallAngle;
         s.tree.fallAngle += dTheta;
         this.applyTreeFallTransform(s.tree);
         const liftAfter = this.restTrunkOnGround(s.tree);
-        // Further tipping would only bury the bole. Keep the pose that already sits on the ground.
-        if (liftAfter > liftBefore + 0.03) {
-          s.tree.fallAngle -= dTheta;
+        const stoodUp = this.stemUprightness(s.tree.trunkPivot) > uprightBefore + 0.03;
+        // Further tipping would only bury the bole, or stand the fallen stem up. Keep the planted pose.
+        if (stoodUp || liftAfter > liftBefore + 0.03) {
+          s.tree.fallAngle = prevAngle;
           this.applyTreeFallTransform(s.tree);
           this.restTrunkOnGround(s.tree);
           this.finishStemSettle(i);
@@ -4793,15 +4869,22 @@ export class GameEngine {
       const dTheta = Math.min(remainAngle, s.pitchVel * dt);
       this._stemSavedPos.copy(s.holder.position);
       this._stemSavedQuat.copy(s.holder.quaternion);
+      const uprightBefore = this.stemUprightness(s.holder);
       this.rotateAroundWorldPoint(s.holder, this._stemPoint, this._stemAxis, dTheta);
       const liftAfter = this.restTrunkOnGround(s.tree);
       const freeClearAfter = crownSupported
         ? this.stemEndClearance(butt, false, this._stemPivot)
         : this.stemEndClearance(crown, true, this._stemPoint);
       const progress = excess - freeClearAfter;
-      // A step that raises the free end, or buries the planted end more than it helps, is the
-      // headstand ratchet: the crown digs into the creek and the cut butt jacks upward.
-      if (progress < 0.004 || liftAfter > liftBefore + Math.max(0.03, progress)) {
+      const uprightAfter = this.stemUprightness(s.holder);
+      // A step that raises the free end, buries the planted end, or stands the log up is rejected.
+      // The remaining stem stays a fallen log.
+      if (
+        progress < 0.004 ||
+        liftAfter > liftBefore + Math.max(0.03, progress) ||
+        uprightAfter > uprightBefore + 0.03 ||
+        uprightAfter > 0.42
+      ) {
         s.holder.position.copy(this._stemSavedPos);
         s.holder.quaternion.copy(this._stemSavedQuat);
         this.restTrunkOnGround(s.tree);
@@ -4815,23 +4898,73 @@ export class GameEngine {
       if (tree.stage !== 'falling') continue;
 
       const fallH = tree.currentHeight;
+      const targetRestAngle = Math.PI / 2 - 0.02;
+
+      if (!tree.fallReleased) {
+        tree.fallHold -= dt;
+        const holdTarget = tree.hingeIntegrity <= 0.05 ? 0.045 : 0.09;
+        const tipTarget = tree.hingeIntegrity <= 0.05 ? 0.22 : 0.62;
+        if (tree.fallHold > 0) {
+          tree.fallAngle = Math.min(holdTarget, tree.fallAngle + 0.16 * dt);
+          tree.fallVelocity = 0.07;
+        } else {
+          // Keep tipping on the holding wood until the hinge is readable, then let go.
+          tree.fallVelocity = 0.28;
+          tree.fallAngle = Math.min(tipTarget, tree.fallAngle + 0.62 * dt);
+        }
+        this.audio.updateTreeFallSound(tree.fallAngle, tree.fallVelocity, dt);
+        this.applyTreeFallTransform(tree);
+        if (tree.fallHold <= 0 && tree.fallAngle >= tipTarget - 1e-4) {
+          tree.fallReleased = true;
+          tree.trunkPivot.userData.hingeReleaseAngle = tree.fallAngle;
+          tree.fallVelocity = tree.hingeIntegrity <= 0.05 ? 0.24 : 0.15;
+        }
+        continue;
+      }
+
+      if (tree.fallImpacted) {
+        tree.fallBounceTime += dt;
+        const damp = Math.exp(-5.4 * tree.fallBounceTime);
+        tree.fallAngle = THREE.MathUtils.clamp(
+          targetRestAngle + tree.fallBounce * damp * Math.sin(tree.fallBounceTime * 13.5),
+          targetRestAngle - 0.04,
+          targetRestAngle + 0.08
+        );
+        this.applyTreeFallTransform(tree);
+        this.restTrunkOnGround(tree);
+        if (tree.fallBounceTime >= 0.72 || damp < 0.08) {
+          tree.fallAngle = targetRestAngle;
+          tree.landedFallAngle = targetRestAngle;
+          tree.stage = 'fallen';
+          this.resetFallBend(tree);
+          this.applyTreeFallTransform(tree);
+          this.restTrunkOnGround(tree);
+          this.breakGroundClippedBoughs(tree);
+        }
+        continue;
+      }
+
       // Realistic rotational gravity acceleration: alpha ~ g * sin(theta) / L
       const gravityTorque = (6.8 / Math.sqrt(fallH * 0.25)) * (0.28 + Math.sin(tree.fallAngle));
       tree.fallVelocity += gravityTorque * dt;
       tree.fallAngle += tree.fallVelocity * dt;
+      if (tree.hingeIntegrity <= 0.05) {
+        tree.actualFallDirection += tree.fallTwist * dt * 0.55;
+      }
 
-      // Ground impact at ~PI/2 (adjusted slightly for trunk base radius)
-      const targetRestAngle = Math.PI / 2 - 0.02;
       if (tree.fallAngle >= targetRestAngle) {
         tree.fallAngle = targetRestAngle;
-        tree.stage = 'fallen';
+        tree.fallImpacted = true;
+        tree.fallBounceTime = 0;
+        tree.fallBounce = Math.min(0.11, 0.035 + tree.fallVelocity * 0.016);
+        this.resetFallBend(tree);
         this.applyTreeFallTransform(tree);
         this.restTrunkOnGround(tree);
-        this.breakGroundClippedBoughs(tree);
+        const broken = this.breakGroundClippedBoughs(tree);
 
-        // Epic earth-shaking thud, camera shake, dust & needle burst!
         const weightScale = fallH / 20;
         this.audio.playTimberCrash(weightScale, tree.speciesSpec);
+        if (broken > 0) this.audio.playLimbBreaks(broken, tree.speciesSpec);
         this.cameraCtrl.triggerShake(0.45 * weightScale);
         this.particles.spawnTimberImpact(
           new THREE.Vector3(tree.spec.x, 0, tree.spec.z),
@@ -4848,9 +4981,28 @@ export class GameEngine {
       } else {
         this.audio.updateTreeFallSound(tree.fallAngle, tree.fallVelocity, dt);
         this.applyTreeFallTransform(tree);
-        this.restTrunkOnGround(tree);
       }
     }
+  }
+
+  /** World point of the holding hinge created by the face cut and back cut. */
+  private fallHingeWorldPoint(tree: TreeRuntime, out: THREE.Vector3, lifted = false): THREE.Vector3 {
+    const stored = tree.trunkPivot.userData.hingePoint as THREE.Vector3 | undefined;
+    if (stored && (tree.stage === 'falling' || tree.stage === 'fallen' || tree.stage === 'bucked')) {
+      const lift =
+        lifted && typeof tree.trunkPivot.userData.fallPoseY === 'number'
+          ? tree.trunkPivot.position.y - (tree.trunkPivot.userData.fallPoseY as number)
+          : 0;
+      return out.set(stored.x, stored.y + lift, stored.z);
+    }
+    const hinge = measureHoldingHinge(tree);
+    const ax = Math.cos(tree.aimAngle);
+    const az = Math.sin(tree.aimAngle);
+    return out.set(
+      tree.spec.x + tree.cutCenterXZ.x + ax * hinge.pivotX,
+      tree.cutHeight + tree.cutTopY + 0.07,
+      tree.spec.z + tree.cutCenterXZ.y + az * hinge.pivotX
+    );
   }
 
   private applyTreeFallTransform(tree: TreeRuntime): void {
@@ -4858,7 +5010,182 @@ export class GameEngine {
     // By right-hand rule, axis = (+Y) x (cos a, 0, sin a) = (sin a, 0, -cos a).
     const a = tree.actualFallDirection;
     this._fallAxis.set(Math.sin(a), 0, -Math.cos(a)).normalize();
-    tree.trunkPivot.quaternion.setFromAxisAngle(this._fallAxis, tree.fallAngle);
+
+    this.clampLandedFallAngle(tree);
+
+    const hingeY =
+      typeof tree.trunkPivot.userData.hingeY === 'number'
+        ? (tree.trunkPivot.userData.hingeY as number)
+        : tree.cutHeight;
+    tree.trunkPivot.userData.hingeY = hingeY;
+    tree.trunkPivot.position.set(0, hingeY, 0);
+    tree.trunkPivot.quaternion.identity();
+    tree.trunkPivot.updateWorldMatrix(true, false);
+
+    const hinge = this.fallHingeWorldPoint(tree, this._stemPivot, false);
+    const hingePoint = tree.trunkPivot.userData.hingePoint as THREE.Vector3 | undefined;
+    if (hingePoint) hingePoint.copy(hinge);
+    else tree.trunkPivot.userData.hingePoint = hinge.clone();
+
+    this.rotateAroundWorldPoint(tree.trunkPivot, hinge, this._fallAxis, tree.fallAngle);
+    if (!tree.fallReleased && tree.stage === 'falling') {
+      this.seatStemOnHoldingWood(tree);
+      this.updateHingeStrap(tree, true);
+    } else if (tree.fallReleased || tree.stage === 'fallen' || tree.stage === 'bucked') {
+      this.updateHingeStrap(tree, false);
+      this.dropReleasedStemClearOfStump(tree);
+    } else {
+      this.updateHingeStrap(tree, false);
+    }
+    tree.trunkPivot.userData.fallPoseX = tree.trunkPivot.position.x;
+    tree.trunkPivot.userData.fallPoseY = tree.trunkPivot.position.y;
+    tree.trunkPivot.userData.fallPoseZ = tree.trunkPivot.position.z;
+
+    if (tree.stage === 'falling' && tree.fallReleased && !tree.fallImpacted) {
+      this.applyFallBend(tree);
+    } else {
+      this.resetFallBend(tree);
+    }
+
+    const separated =
+      tree.fallReleased || tree.stage === 'fallen' || tree.stage === 'bucked';
+    if (tree.segments[0] && !tree.segments[0].detached) {
+      // Matching cut faces replace the plain circle once the hinge lets go.
+      tree.segments[0].bottomCap.visible = false;
+    }
+    // Felling cuts stay on the planted stump after the butt log is bucked free.
+    if (tree.notchDepth > 0.015) tree.notchCutoutGroup.visible = true;
+    if (tree.backCutDepth > 0.015) tree.backCutGroup.visible = true;
+    syncTrunkCutVisuals(tree);
+    const buttCutGroup = tree.trunkPivot.userData.buttCutGroup as THREE.Group | undefined;
+    if (buttCutGroup) {
+      const holdingWoodButt = buttCutGroup.userData.holdingWoodButt as THREE.Mesh | undefined;
+      const faceShelfButt = buttCutGroup.userData.faceShelfButt as THREE.Mesh | undefined;
+      const notchCeilingButt = buttCutGroup.userData.notchCeilingButt as THREE.Mesh | undefined;
+      if (!separated && tree.stage === 'falling') {
+        // While tipping, only the holding-wood face stays on the stem so the hinge reads as attached.
+        buttCutGroup.visible = tree.backCutDepth > 0.015;
+        if (tree.backCutParts.topFace) tree.backCutParts.topFace.visible = false;
+        if (faceShelfButt) faceShelfButt.visible = false;
+        if (notchCeilingButt) notchCeilingButt.visible = false;
+        if (holdingWoodButt) holdingWoodButt.visible = true;
+      } else if (separated) {
+        buttCutGroup.visible = tree.backCutDepth > 0.015 || tree.notchDepth > 0.015;
+        if (tree.backCutParts.topFace) tree.backCutParts.topFace.visible = true;
+        if (faceShelfButt) faceShelfButt.visible = false;
+        if (notchCeilingButt) notchCeilingButt.visible = tree.notchDepth > 0.015;
+        if (holdingWoodButt) holdingWoodButt.visible = true;
+      }
+    }
+  }
+
+  /** Wood strap that keeps the tipping stem visibly seated on the holding hinge. */
+  private updateHingeStrap(tree: TreeRuntime, attached: boolean): void {
+    let strap = tree.stumpGroup.userData.hingeStrap as THREE.Mesh | undefined;
+    if (!strap) {
+      strap = new THREE.Mesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshStandardMaterial({ color: '#7a4e2c', roughness: 0.9 })
+      );
+      strap.frustumCulled = false;
+      strap.castShadow = true;
+      tree.stumpGroup.add(strap);
+      tree.stumpGroup.userData.hingeStrap = strap;
+    }
+    strap.visible = attached && tree.hingeIntegrity > 0.05 && tree.backCutDepth > 0.015;
+    if (!strap.visible) return;
+    const hinge = measureHoldingHinge(tree);
+    const ax = Math.cos(tree.aimAngle);
+    const az = Math.sin(tree.aimAngle);
+    const midX = (hinge.xBackTip + hinge.xHinge) * 0.5;
+    const width = Math.max(0.07, hinge.holdingWood * 1.15);
+    strap.position.set(
+      tree.cutCenterXZ.x + ax * midX,
+      tree.cutHeight + tree.cutTopY + 0.055,
+      tree.cutCenterXZ.y + az * midX
+    );
+    strap.rotation.set(0, -tree.aimAngle, 0);
+    strap.scale.set(width, 0.09 + tree.fallAngle * 0.08, Math.max(0.18, tree.cutRadius * 1.35));
+  }
+
+  /** Keep the tipping butt seated on the holding wood until the hinge lets go. */
+  private seatStemOnHoldingWood(tree: TreeRuntime): void {
+    const hinge = measureHoldingHinge(tree);
+    const ax = Math.cos(tree.aimAngle);
+    const az = Math.sin(tree.aimAngle);
+    this._stemPoint.set(
+      tree.cutCenterXZ.x + ax * hinge.pivotX,
+      tree.cutTopY + 0.07,
+      tree.cutCenterXZ.y + az * hinge.pivotX
+    );
+    tree.trunkPivot.updateWorldMatrix(true, false);
+    tree.trunkPivot.localToWorld(this._stemPoint);
+    const target = this.fallHingeWorldPoint(tree, this._stemFar, false);
+    tree.trunkPivot.position.x += target.x - this._stemPoint.x;
+    tree.trunkPivot.position.y += target.y - this._stemPoint.y;
+    tree.trunkPivot.position.z += target.z - this._stemPoint.z;
+  }
+
+  /**
+   * After the hinge releases, the stem leaves the stump and comes down beside it.
+   * The butt does not stay parked on the felling cut.
+   */
+  private dropReleasedStemClearOfStump(tree: TreeRuntime): void {
+    const releaseAngle =
+      typeof tree.trunkPivot.userData.hingeReleaseAngle === 'number'
+        ? (tree.trunkPivot.userData.hingeReleaseAngle as number)
+        : 0.62;
+    const rest = Math.PI / 2 - 0.02;
+    const t = THREE.MathUtils.clamp(
+      (tree.fallAngle - releaseAngle) / Math.max(0.08, rest - releaseAngle),
+      0,
+      1
+    );
+    const ease = t * t * (3 - 2 * t);
+    if (ease <= 0 || !tree.segments[0]) return;
+
+    const cap = tree.segments[0].bottomCap;
+    tree.trunkPivot.updateWorldMatrix(true, true);
+    cap.updateWorldMatrix(true, false);
+    cap.getWorldPosition(this._stemPoint);
+
+    const ax = Math.cos(tree.actualFallDirection);
+    const az = Math.sin(tree.actualFallDirection);
+    const clear = Math.max(0.72, tree.cutRadius * 1.4);
+    const targetX = tree.spec.x + ax * clear;
+    const targetZ = tree.spec.z + az * clear;
+    const site = this.currentContract?.site ?? null;
+    const ground = site ? getTerrainHeight(targetX, targetZ, site) : 0;
+    const targetY = ground + Math.max(0.3, tree.cutRadius * 0.95);
+
+    tree.trunkPivot.position.x += (targetX - this._stemPoint.x) * ease;
+    tree.trunkPivot.position.y += (targetY - this._stemPoint.y) * ease;
+    tree.trunkPivot.position.z += (targetZ - this._stemPoint.z) * ease;
+  }
+
+  /**
+   * Cheap crown lag: upper logs trail the butt while the stem is whipping over,
+   * then catch up as the fall steepens. Full limb breakage stays out of scope.
+   */
+  private applyFallBend(tree: TreeRuntime): void {
+    const rest = Math.PI / 2 - 0.02;
+    const progress = THREE.MathUtils.clamp(tree.fallAngle / rest, 0, 1);
+    const whip = Math.sin(progress * Math.PI) * Math.min(1.15, tree.fallVelocity * 0.22);
+    const last = Math.max(1, tree.segments.length - 1);
+    this._stemQuat.copy(tree.trunkPivot.quaternion).invert();
+    this._stemAxis.copy(this._fallAxis).applyQuaternion(this._stemQuat).normalize();
+    for (const seg of tree.segments) {
+      if (seg.detached) continue;
+      const along = seg.index / last;
+      const lag = whip * along * along * 0.085;
+      seg.group.quaternion.setFromAxisAngle(this._stemAxis, -lag);
+    }
+  }
+
+  private resetFallBend(tree: TreeRuntime): void {
+    for (const seg of tree.segments) {
+      if (!seg.detached) seg.group.quaternion.identity();
+    }
   }
 
   /**
@@ -5032,6 +5359,7 @@ export class GameEngine {
         if (seg.detached || !seg.barkMesh.visible) continue;
         picks.push(seg.barkMesh);
       }
+      if (tree.stumpCollarMesh.visible) picks.push(tree.stumpCollarMesh);
       for (const branch of tree.branches) {
         if (branch.pruned || !branch.meshGroup.visible || !branch.colliderMesh.visible) continue;
         if (!fallen && branch.groundLimbOnly) continue;
