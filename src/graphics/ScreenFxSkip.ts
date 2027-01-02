@@ -62,3 +62,19 @@ export function tagSkipScreenFx(root: THREE.Object3D): void {
 export function markSkipScreenFx(obj: THREE.Object3D, extra: Record<string, unknown> = {}): void {
   obj.userData = { ...obj.userData, ...extra, skipScreenFx: true };
 }
+
+/** Hide skip-tagged drawables and return the objects whose visibility changed. */
+export function hideSkipScreenFx(root: THREE.Object3D): THREE.Object3D[] {
+  const hidden: THREE.Object3D[] = [];
+  root.traverse((obj) => {
+    if (obj.userData?.skipScreenFx === true && obj.visible) {
+      obj.visible = false;
+      hidden.push(obj);
+    }
+  });
+  return hidden;
+}
+
+export function restoreSkipScreenFx(hidden: THREE.Object3D[]): void {
+  for (const obj of hidden) obj.visible = true;
+}

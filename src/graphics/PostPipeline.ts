@@ -6,6 +6,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { SiteId, WeatherId } from '../types';
+import { HighAmbientOcclusionPass } from './HighAmbientOcclusionPass';
+import { ContactShadowPass } from './ContactShadowPass';
 
 interface AtmosphereProfile {
   godRayStrength: number;
@@ -339,6 +341,7 @@ class CutFocusPass extends Pass {
 
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.Camera;
+  sceneDepth: THREE.Texture | null = null;
   private readonly shared = {
     tDepth: { value: null as THREE.Texture | null },
     uFocus: { value: 8 },
@@ -488,7 +491,7 @@ class CutFocusPass extends Pass {
     readBuffer: THREE.WebGLRenderTarget
   ): void {
     const output = this.renderToScreen ? null : writeBuffer;
-    const depth = readBuffer.depthTexture;
+    const depth = this.sceneDepth ?? readBuffer.depthTexture;
     if (!depth) {
       this.copyMaterial.uniforms.tDiffuse.value = readBuffer.texture;
       this.blit(renderer, this.copyMaterial, output);
@@ -572,10 +575,36 @@ class CutFocusPass extends Pass {
   }
 }
 
+class DepthKeepPass extends Pass {
+  depth: THREE.Texture | null = null;
+  aoPass: HighAmbientOcclusionPass | null = null;
+  cutFocusPass: CutFocusPass | null = null;
+  depthBlitPass: DepthBlitPass | null = null;
+  contactPass: ContactShadowPass | null = null;
+
+  constructor() {
+    super();
+    this.needsSwap = false;
+  }
+
+  public override render(
+    _renderer: THREE.WebGLRenderer,
+    _writeBuffer: THREE.WebGLRenderTarget,
+    readBuffer: THREE.WebGLRenderTarget
+  ): void {
+    this.depth = readBuffer.depthTexture;
+    if (this.aoPass) this.aoPass.sceneDepth = this.depth;
+    if (this.cutFocusPass) this.cutFocusPass.sceneDepth = this.depth;
+    if (this.depthBlitPass) this.depthBlitPass.sceneDepth = this.depth;
+    if (this.contactPass) this.contactPass.sceneDepth = this.depth;
+  }
+}
+
 class DepthBlitPass extends Pass {
   private readonly camera: THREE.Camera;
   private readonly material: THREE.ShaderMaterial;
   private readonly fsQuad: FullScreenQuad;
+  sceneDepth: THREE.Texture | null = null;
 
   constructor(camera: THREE.Camera) {
     super();
@@ -614,7 +643,7 @@ class DepthBlitPass extends Pass {
     readBuffer: THREE.WebGLRenderTarget
   ): void {
     const lens = this.camera as THREE.PerspectiveCamera;
-    this.material.uniforms.tDepth.value = readBuffer.depthTexture;
+    this.material.uniforms.tDepth.value = this.sceneDepth ?? readBuffer.depthTexture;
     this.material.uniforms.uNear.value = lens.near;
     this.material.uniforms.uFar.value = lens.far;
     renderer.setRenderTarget(null);
@@ -630,6 +659,9 @@ class DepthBlitPass extends Pass {
 export class PostPipeline {
   private composer: EffectComposer;
   private renderPass: RenderPass;
+  private depthKeepPass: DepthKeepPass;
+  private aoPass: HighAmbientOcclusionPass;
+  private contactPass: ContactShadowPass;
   private cutFocusPass: CutFocusPass;
   private atmospherePass: CanopyAtmospherePass;
   private bloomPass: UnrealBloomPass;
@@ -661,6 +693,9 @@ export class PostPipeline {
     this.composer.renderTarget2.resolveDepthBuffer = true;
 
     this.renderPass = new RenderPass(scene, camera);
+    this.depthKeepPass = new DepthKeepPass();
+    this.aoPass = new HighAmbientOcclusionPass(scene, camera, Math.max(1, size.x), Math.max(1, size.y));
+    this.contactPass = new ContactShadowPass(camera);
     this.cutFocusPass = new CutFocusPass(scene, camera);
     this.atmospherePass = new CanopyAtmospherePass();
     this.bloomPass = new UnrealBloomPass(
@@ -674,6 +709,9 @@ export class PostPipeline {
     this.depthBlitPass = new DepthBlitPass(camera);
 
     this.composer.addPass(this.renderPass);
+    this.composer.addPass(this.depthKeepPass);
+    this.composer.addPass(this.aoPass);
+    this.composer.addPass(this.contactPass);
     this.composer.addPass(this.depthBlitPass);
     this.composer.addPass(this.cutFocusPass);
     this.composer.addPass(this.atmospherePass);
@@ -681,10 +719,16 @@ export class PostPipeline {
     this.composer.addPass(this.outputPass);
     // SMAA filters the display image after tone mapping, leaving HDR bloom and god rays alone.
     this.composer.addPass(this.smaaPass);
+
+    this.depthKeepPass.aoPass = this.aoPass;
+    this.depthKeepPass.cutFocusPass = this.cutFocusPass;
+    this.depthKeepPass.depthBlitPass = this.depthBlitPass;
+    this.depthKeepPass.contactPass = this.contactPass;
   }
 
   public configureEnvironment(site: SiteId, weather: WeatherId, sunDir: THREE.Vector3): void {
     this.sunWorldDir.copy(sunDir).normalize();
+    this.contactPass.sunDir.copy(this.sunWorldDir);
     const prof = getAtmosphereProfile(site, weather);
     this.atmospherePass.uniforms.uGodRayStrength.value = prof.godRayStrength;
     this.atmospherePass.uniforms.uGodRayDecay.value = prof.godRayDecay;
@@ -713,6 +757,8 @@ export class PostPipeline {
   public setDebugDepth(on: boolean): void {
     this.debugDepth = on;
     this.depthBlitPass.enabled = on;
+    this.aoPass.enabled = !on;
+    this.contactPass.enabled = !on;
     this.cutFocusPass.enabled = on ? false : this.cutFocusPass.enabled;
     this.atmospherePass.enabled = !on;
     this.bloomPass.enabled = !on;
@@ -731,6 +777,7 @@ export class PostPipeline {
     const bufW = Math.max(1, Math.floor(width * pixelRatio));
     const bufH = Math.max(1, Math.floor(height * pixelRatio));
     this.smaaPass.setSize(bufW, bufH);
+    this.aoPass.setSize(bufW, bufH);
   }
 
   public render(camera: THREE.Camera): void {
@@ -752,11 +799,14 @@ export class PostPipeline {
     );
     this.atmospherePass.uniforms.uSunVisible.value = visible;
     this.atmospherePass.uniforms.uSunAlign.value = THREE.MathUtils.clamp(sunDot, -1, 1);
+    this.contactPass.skipHiddenDepth = this.aoPass.getSkipHiddenDepth();
 
     this.composer.render();
   }
 
   public dispose(): void {
+    this.aoPass.dispose();
+    this.contactPass.dispose();
     this.cutFocusPass.dispose();
     this.depthBlitPass.dispose();
     this.composer.renderTarget1.depthTexture?.dispose();
