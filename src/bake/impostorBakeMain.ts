@@ -132,9 +132,10 @@ async function bakeSpecies(species: ImpostorSpecies): Promise<AtlasPixels> {
     samples: 4,
   });
   albedoTarget.texture.colorSpace = THREE.SRGBColorSpace;
+  // Normal and depth stay on a non-MSAA target so the resolve does not average
+  // covered samples against the clear color and darken silhouette edges.
   const dataTarget = new THREE.WebGLRenderTarget(IMPOSTOR_FRAME, IMPOSTOR_FRAME, {
     type: THREE.UnsignedByteType,
-    samples: 4,
   });
   dataTarget.texture.colorSpace = THREE.NoColorSpace;
 
@@ -150,11 +151,10 @@ async function bakeSpecies(species: ImpostorSpecies): Promise<AtlasPixels> {
   `;
   const cutoutDiscard = `
     float cutoutAlpha = useMap > 0.5 ? texture2D(map, vUv).a : 1.0;
-    if (cutoutAlpha < 0.02) discard;
+    if (cutoutAlpha < alphaTest) discard;
   `;
   const normalMat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    alphaToCoverage: true,
     uniforms: {
       map: { value: null },
       alphaTest: { value: 0 },
@@ -181,7 +181,6 @@ async function bakeSpecies(species: ImpostorSpecies): Promise<AtlasPixels> {
   });
   const depthMat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    alphaToCoverage: true,
     uniforms: {
       map: { value: null },
       alphaTest: { value: 0 },
@@ -229,7 +228,7 @@ async function bakeSpecies(species: ImpostorSpecies): Promise<AtlasPixels> {
       color: src.color?.clone() ?? new THREE.Color('#ffffff'),
       vertexColors: src.vertexColors === true,
       side: src.side,
-      alphaTest: 0.02,
+      alphaTest: src.alphaTest ?? 0,
       alphaToCoverage: true,
       transparent: false,
     });

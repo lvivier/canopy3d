@@ -4167,7 +4167,7 @@ export function buildEnvironment(
   // Includes per-instance misty dissolve fade so background trees obstructing the camera smoothly fade out!
   const applyBgTreeFadeShader = (mat: THREE.MeshStandardMaterial, isFoliage = false) => {
     const useDetail = isFoliage && quality === 'high';
-    mat.customProgramCacheKey = () => (useDetail ? 'bg-tree-ign-lod-fol-high' : 'bg-tree-ign-lod');
+    mat.customProgramCacheKey = () => (useDetail ? 'bg-tree-bayer-fade-hard-lod-fol-high' : 'bg-tree-bayer-fade-hard-lod');
     mat.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -4237,9 +4237,6 @@ export function buildEnvironment(
             if (idx == 13) return 7.0 / 16.0;
             if (idx == 14) return 13.0 / 16.0;
             return 5.0 / 16.0;
-          }
-          float bgIgn(vec2 p) {
-            return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
           }`
         )
         .replace(
@@ -4256,18 +4253,14 @@ export function buildEnvironment(
         )
         .replace(
           '#include <dithering_fragment>',
-          `if (vBgFade < 0.995) {
+          `if (vBgLod < 0.5) discard;
+          if (vBgFade < 0.995) {
             if (vBgFade < 0.03) discard;
             #ifdef USE_FOG
               gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, (1.0 - vBgFade) * 0.55);
             #endif
             float bayer = bgBayer4x4(floor(gl_FragCoord.xy));
             if (vBgFade <= bayer) discard;
-          }
-          if (vBgLod < 0.995) {
-            if (vBgLod < 0.03) discard;
-            float lodNoise = bgIgn(floor(gl_FragCoord.xy));
-            if (vBgLod <= lodNoise) discard;
           }
           #include <dithering_fragment>`
         );
@@ -4469,8 +4462,7 @@ export function buildEnvironment(
   const bgTreeMeta: Array<{ x: number; y: number; z: number; rMax: number; yMax: number; fade: number }> = [];
   const bgMatrices: THREE.Matrix4[] = [];
   const hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
-  const IMPOSTOR_FADE_START_M = 40;
-  const IMPOSTOR_FADE_END_M = 56;
+  const IMPOSTOR_SWAP_M = 58;
 
   const col = new THREE.Color();
   let tPlaced = 0;
@@ -4599,8 +4591,10 @@ export function buildEnvironment(
     group.userData.backdropImpostorLodAttr = bgImpostorLodAttr;
     for (let i = 0; i < tPlaced; i++) {
       impostors.setMatrixAt(i, hiddenMatrix);
+      proxies.setMatrixAt(i, hiddenMatrix);
     }
     impostors.instanceMatrix.needsUpdate = true;
+    proxies.instanceMatrix.needsUpdate = true;
   } else {
     group.add(bgTrunks, bgFolCards);
   }
@@ -4664,21 +4658,21 @@ export function buildEnvironment(
       if (impostors) {
         const cards = group.userData.backdropCards as THREE.InstancedMesh;
         const trunks = group.userData.backdropTrunks as THREE.InstancedMesh;
+        const proxies = group.userData.backdropProxies as THREE.InstancedMesh;
         const cardLod = group.userData.backdropCardLod as Float32Array;
         const impostorLod = group.userData.backdropImpostorLod as Float32Array;
-        const fadeT = THREE.MathUtils.clamp(
-          (camHorizDist - IMPOSTOR_FADE_START_M) / (IMPOSTOR_FADE_END_M - IMPOSTOR_FADE_START_M),
-          0,
-          1
-        );
-        const impostorAmount = fadeT * fadeT * (3 - 2 * fadeT);
-        const cardAmount = 1 - impostorAmount;
-        cardLod[i] = cardAmount;
-        impostorLod[i] = impostorAmount;
+        const useImpostor = camHorizDist > IMPOSTOR_SWAP_M;
+        cardLod[i] = useImpostor ? 0 : 1;
+        impostorLod[i] = useImpostor ? 1 : 0;
         const live = bgMatrices[i];
-        trunks.setMatrixAt(i, cardAmount > 0.02 ? live : hiddenMatrix);
-        cards.setMatrixAt(i, cardAmount > 0.02 ? live : hiddenMatrix);
-        impostors.setMatrixAt(i, impostorAmount > 0.02 ? live : hiddenMatrix);
+        trunks.setMatrixAt(i, useImpostor ? hiddenMatrix : live);
+        cards.setMatrixAt(i, useImpostor ? hiddenMatrix : live);
+        impostors.setMatrixAt(i, useImpostor ? live : hiddenMatrix);
+        // Distant impostors cast through the rounded proxy. Hide it when the
+        // occlusion fade has dissolved the tree so a see-through crown cannot
+        // keep a full ground shadow. Near card trees stay shadowless.
+        const proxyLive = useImpostor && m.fade >= 0.03;
+        proxies.setMatrixAt(i, proxyLive ? live : hiddenMatrix);
         swapped = true;
       }
     }
@@ -4690,9 +4684,11 @@ export function buildEnvironment(
       bgTrunks.instanceMatrix.needsUpdate = true;
       bgFolCards.instanceMatrix.needsUpdate = true;
       const impostors = group.userData.backdropImpostors as THREE.InstancedMesh | undefined;
+      const proxies = group.userData.backdropProxies as THREE.InstancedMesh | undefined;
       const cardLodAttr = group.userData.backdropCardLodAttr as THREE.InstancedBufferAttribute | undefined;
       const impostorLodAttr = group.userData.backdropImpostorLodAttr as THREE.InstancedBufferAttribute | undefined;
       if (impostors) impostors.instanceMatrix.needsUpdate = true;
+      if (proxies) proxies.instanceMatrix.needsUpdate = true;
       if (cardLodAttr) cardLodAttr.needsUpdate = true;
       if (impostorLodAttr) impostorLodAttr.needsUpdate = true;
     }

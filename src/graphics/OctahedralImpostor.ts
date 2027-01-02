@@ -250,7 +250,7 @@ export function createImpostorMaterial(species: ImpostorSpecies): THREE.MeshStan
     alphaToCoverage: true,
     envMapIntensity: 0.34,
   });
-  mat.customProgramCacheKey = () => `octahedral-impostor-ign-lod-${species}`;
+  mat.customProgramCacheKey = () => `octahedral-impostor-bayer-fade-hard-lod-${species}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uImpostorAlbedo = { value: atlases.albedo };
     shader.uniforms.uImpostorNormal = { value: atlases.normal };
@@ -351,9 +351,6 @@ export function createImpostorMaterial(species: ImpostorSpecies): THREE.MeshStan
           if (idx == 13) return 7.0 / 16.0;
           if (idx == 14) return 13.0 / 16.0;
           return 5.0 / 16.0;
-        }
-        float bgIgn(vec2 p) {
-          return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
         }`
       )
       .replace(
@@ -374,20 +371,14 @@ export function createImpostorMaterial(species: ImpostorSpecies): THREE.MeshStan
       )
       .replace(
         '#include <dithering_fragment>',
-        `if (vBgFade < 0.995) {
+        `if (vBgLod < 0.5) discard;
+        if (vBgFade < 0.995) {
           if (vBgFade < 0.03) discard;
           #ifdef USE_FOG
             gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, (1.0 - vBgFade) * 0.55);
           #endif
           float bayer = bgBayer4x4(floor(gl_FragCoord.xy));
           if (vBgFade <= bayer) discard;
-        }
-        if (vBgLod < 0.995) {
-          if (vBgLod < 0.03) discard;
-          float lodNoise = bgIgn(floor(gl_FragCoord.xy));
-          // vBgLod is impostor amount. Cards keep pixels where noise < cardLod,
-          // so impostors fill the complementary pixels.
-          if (vBgLod < 1.0 - lodNoise) discard;
         }
         #include <dithering_fragment>`
       );
