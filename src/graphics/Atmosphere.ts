@@ -57,9 +57,9 @@ const WEATHER_ATMOSPHERE: Record<WeatherId, AtmosphereWeatherParams> = {
     aerialStrength: 0.72,
     weatherTint: new THREE.Color('#c7d5d2'),
     weatherMix: 0.28,
-    cloudCover: 0.78,
+    cloudCover: 0.88,
     cloudType: 0.28,
-    cloudDensity: 1.15,
+    cloudDensity: 1.42,
     cloudShadow: 0.22,
   },
   light_rain: {
@@ -69,9 +69,9 @@ const WEATHER_ATMOSPHERE: Record<WeatherId, AtmosphereWeatherParams> = {
     aerialStrength: 0.64,
     weatherTint: new THREE.Color('#94a8a9'),
     weatherMix: 0.34,
-    cloudCover: 0.92,
+    cloudCover: 0.94,
     cloudType: 0.18,
-    cloudDensity: 1.28,
+    cloudDensity: 1.58,
     cloudShadow: 0.18,
   },
   coastal_gale: {
@@ -514,6 +514,7 @@ uniform float uWeatherMix;
 uniform sampler2D uCloudShadowMap;
 uniform float uCloudShadowEnable;
 uniform float uCloudShadowStrength;
+uniform float uCloudCover;
 uniform vec3 uAtmSunDir;
 
 vec3 atmSampleSkyView(vec3 viewDir, vec3 sunDir) {
@@ -544,16 +545,18 @@ vec3 atmSunDisk(vec3 viewDir, vec3 sunDir, vec3 sunColor) {
   float glow = pow(d, 180.0) * 0.55 + pow(d, 12.0) * 0.08;
   vec3 planet = atmPlanetPos(cameraPosition);
   vec3 sunT = atmSunTransmittance(uTransmittanceLut, planet, normalize(sunDir));
-  return sunColor * sunT * (disk * 18.0 + glow) * uSkyExposure;
+  // Closed mist/rain decks hide the hard disk. Broken sunny cover still shows it.
+  float sunVis = 1.0 - smoothstep(0.62, 0.86, uCloudCover);
+  return sunColor * sunT * (disk * 18.0 + glow) * uSkyExposure * sunVis;
 }
 
 void atmAerial(vec3 camPos, vec3 worldPos, out vec3 transmittance, out vec3 inscatter) {
   vec3 view = worldPos - camPos;
   float dist = length(view);
   vec3 dir = view / max(dist, 1e-4);
-  // Gameplay distances are hundreds of meters. Stretch the optical path so far
-  // ridges pick up the same sun-colored haze a real vista would.
-  float path = dist * 22.0 * uAerialStrength;
+  // Homestead vistas put the far ridge near 90–130 m. Keep the optical path
+  // near that gameplay scale so mid-field trees stay colored.
+  float path = dist * 5.0 * uAerialStrength;
   vec3 origin = atmPlanetPos(camPos);
   vec3 throughput = vec3(1.0);
   vec3 L = vec3(0.0);
@@ -575,18 +578,28 @@ void atmAerial(vec3 camPos, vec3 worldPos, out vec3 transmittance, out vec3 insc
     throughput *= stepT;
   }
   transmittance = throughput;
-  inscatter = L * uSkyExposure * 18.0;
+  // Match the visible sky exposure. The old 18x boost washed mid-field foliage.
+  // Blend a little sky-view so the far veil shares the same sun color as the dome.
+  vec3 sky = atmSampleSkyView(dir, sunDir);
+  float veil = 1.0 - dot(throughput, vec3(0.333333));
+  inscatter = mix(L * uSkyExposure, sky * veil, 0.18);
 }
 
 vec3 applyAerialPerspective(vec3 color, vec3 camPos, vec3 worldPos) {
   if (uAerialEnable < 0.5) return color;
   float dist = length(worldPos - camPos);
-  float farW = smoothstep(48.0, 125.0, dist);
+  // Hero and mid-yard trees sit inside ~70 m. Start the veil after that so they
+  // keep albedo, then let the 90–130 m far ridge pick up haze.
+  float farW = smoothstep(72.0, 136.0, dist);
   if (farW < 0.001) return color;
   vec3 T;
   vec3 insc;
   atmAerial(camPos, worldPos, T, insc);
   vec3 hazed = color * T + insc;
+  // Far veil takes the weather horizon color. Golden hour warms the ridge;
+  // sunny morning keeps a blue-grey haze. Mid-yard pixels never reach here.
+  float luma = max(dot(hazed, vec3(0.333333)), 0.05);
+  hazed = mix(hazed, uWeatherTint * luma * 1.35, 0.42 * farW);
   return mix(color, hazed, farW);
 }
 
@@ -613,6 +626,7 @@ export function atmosphereUniformDefs(): Record<string, THREE.IUniform> {
     uCloudShadowMap: { value: atmosphere.getCloudShadowMap() },
     uCloudShadowEnable: { value: atmosphere.getCloudShadowEnabled() },
     uCloudShadowStrength: { value: atmosphere.params.cloudShadow },
+    uCloudCover: { value: atmosphere.enabled ? atmosphere.params.cloudCover : 0 },
     uAtmSunDir: { value: atmosphere.sunDir.clone() },
   };
 }

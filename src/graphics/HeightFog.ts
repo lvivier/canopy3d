@@ -191,7 +191,7 @@ function fogFragment(): string {
 		float fogFactor = heightFogFactor(cameraPosition, vFogWorldPos, fogDensity, fogHeightFalloff, fogHeightBase);
 		vec3 fogTint = heightFogTint(fogColor, fogSunColor, vFogWorldPos - cameraPosition, fogSunDir, fogSunAmount);
 		float distFog = length(vFogWorldPos - cameraPosition);
-		float farW = smoothstep(62.0, 128.0, distFog);
+		float farW = smoothstep(72.0, 136.0, distFog);
 		float nearFog = fogFactor * (uAerialEnable > 0.5 ? (1.0 - farW * 0.82) : 1.0);
 		gl_FragColor.rgb = mix(gl_FragColor.rgb, fogTint, nearFog);
 		gl_FragColor.rgb = applyAerialPerspective(gl_FragColor.rgb, cameraPosition, vFogWorldPos);

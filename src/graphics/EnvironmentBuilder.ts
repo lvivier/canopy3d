@@ -391,7 +391,7 @@ function createHighPhysicalSky(
     uniforms.uPanoYaw.value = site === 'socotra_island' ? 0.165 : 0.08;
     uniforms.uPanoHorizon.value = site === 'socotra_island' ? 0.255 : 0.36;
     uniforms.uPanoHaze.value =
-      weather === 'golden_hour' ? 0.38 : weather === 'sunny_morning' ? (site === 'socotra_island' ? 0.12 : 0.28) : 0.68;
+      weather === 'golden_hour' ? 0.38 : weather === 'sunny_morning' ? (site === 'socotra_island' ? 0.12 : 0.14) : 0.68;
     const grade =
       weather === 'golden_hour'
         ? '#ffc48a'
@@ -447,7 +447,7 @@ function createHighPhysicalSky(
           vec3 pano = texture2D(uPano, vec2(u, v)).rgb * uPanoGrade;
           // Keep the photographed range / escarpment as a far plate. Physical sky
           // takes the zenith so weather still lights the upper hemisphere.
-          float plate = 1.0 - smoothstep(0.16, 0.36, dir.y);
+          float plate = 1.0 - smoothstep(0.30, 0.52, dir.y);
           plate *= smoothstep(-0.16, -0.01, dir.y);
           float haze = smoothstep(0.05, -0.08, dir.y);
           pano = mix(pano, uHorizon, haze * uPanoHaze);
@@ -457,7 +457,8 @@ function createHighPhysicalSky(
         vec3 fogView = dir;
         float skyFog = heightFogSkyFactor(fogView, uFogDensity, uFogFalloff, uFogBase, cameraPosition.y);
         vec3 skyFogTint = heightFogTint(uFogColor, uSunColor, fogView, uSunDir, uFogSunAmount);
-        col = mix(col, skyFogTint, skyFog * (uAerialEnable > 0.5 ? 0.28 : 1.0));
+        float skyFogAmt = uAerialEnable > 0.5 ? (uUsePano > 0.5 ? 0.10 : 0.28) : 1.0;
+        col = mix(col, skyFogTint, skyFog * skyFogAmt);
 
         gl_FragColor = vec4(col, 1.0);
         ${DISPLAY_CURVE_FRAGMENT}

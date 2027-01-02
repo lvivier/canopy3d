@@ -119,7 +119,7 @@ function createStandardOceanMaterial(cfg: WaterShaderConfig): AnimatedWaterMater
         float fogFactor = heightFogFactor(cameraPosition, vWorldPos, uFogDensity, uFogFalloff, uFogBase);
         vec3 fogTint = heightFogTint(uFogColor, uFogSunColor, vWorldPos - cameraPosition, uFogSunDir, uFogSunAmount);
         float distFog = length(vWorldPos - cameraPosition);
-        float farW = smoothstep(62.0, 128.0, distFog);
+        float farW = smoothstep(72.0, 136.0, distFog);
         col = mix(col, fogTint, fogFactor * (uAerialEnable > 0.5 ? (1.0 - farW * 0.82) : 1.0));
         col = applyAerialPerspective(col, cameraPosition, vWorldPos);
         col *= cloudShadowAt(vWorldPos);
@@ -458,7 +458,7 @@ export function createWaterShaderMaterial(cfg: WaterShaderConfig): AnimatedWater
         float fogFactor = heightFogFactor(cameraPosition, vWorldPos, uFogDensity, uFogFalloff, uFogBase);
         vec3 fogTint = heightFogTint(uFogColor, uFogSunColor, vWorldPos - cameraPosition, uFogSunDir, uFogSunAmount);
         float distFog = length(vWorldPos - cameraPosition);
-        float farW = smoothstep(62.0, 128.0, distFog);
+        float farW = smoothstep(72.0, 136.0, distFog);
         color = mix(color, fogTint, fogFactor * (uAerialEnable > 0.5 ? (1.0 - farW * 0.82) : 1.0));
         color = applyAerialPerspective(color, cameraPosition, vWorldPos);
         color *= cloudShadowAt(vWorldPos);

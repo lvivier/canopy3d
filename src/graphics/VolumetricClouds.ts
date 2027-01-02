@@ -199,7 +199,7 @@ export class VolumetricCloudPass extends Pass {
               vec3 sunLit = uSunColor * sunT * light * phase * powder * 2.4;
               vec3 ambient = vec3(0.38, 0.48, 0.62) * (0.42 + 0.58 * light);
               vec3 lum = (sunLit + ambient) * d;
-              float absorb = exp(-d * dt * 0.11);
+              float absorb = exp(-d * dt * mix(0.12, 0.22, smoothstep(0.55, 0.9, uCover)));
               scattered += transmittance * lum * (1.0 - absorb) * 2.6;
               transmittance *= absorb;
               if (transmittance < 0.02) break;
@@ -209,13 +209,18 @@ export class VolumetricCloudPass extends Pass {
 
           float alpha = clamp(1.0 - transmittance, 0.0, 1.0);
           float distFade = sky ? 1.0 : smoothstep(40.0, 90.0, length(world - uCamPos));
+          // Broken sunny cover stays off the horizon so landmark plates and far
+          // ridges can separate. Mist and rain still close the deck.
+          float coverClose = smoothstep(0.55, 0.82, uCover);
+          float horizonFade = mix(smoothstep(0.16, 0.42, viewDir.y), 1.0, coverClose);
           // Composite under aerial perspective: distant cloud decks pick up the same
           // sun-tinted haze that far ridges already receive in the scene pass.
           float cloudDist = mix(t0, t1, 0.4);
           float aerialW = smoothstep(90.0, 260.0, cloudDist);
           vec3 haze = mix(vec3(0.62, 0.72, 0.86), uSunColor * sunT, 0.35 + 0.4 * max(sunDir.y, 0.0));
           scattered = mix(scattered, haze * alpha, aerialW * 0.55);
-          gl_FragColor = vec4(scattered, alpha * distFade);
+          float fade = distFade * horizonFade;
+          gl_FragColor = vec4(scattered * horizonFade, alpha * fade);
         }
       `,
     });
