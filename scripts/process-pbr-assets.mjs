@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * 1. Optimizes downloaded Poly Haven 2K CC0 JPG textures to lean WebP (2K + 1K diff)
+ * 1. Optimizes downloaded Poly Haven 2K CC0 JPG textures to lean WebP
+ *    (High: 2K diff/nor/ARM, Standard: 1K diff + 1536 nor + 1024 ARM)
  *    and cleans up bulky raw JPGs.
  * 2. Processes Step-3 generated specialty tiles (Sitka spruce, Arbutus, Ponderosa,
  *    Trembling Aspen, and freshly sawn end-grain) into delighted seamless albedo
@@ -302,36 +303,44 @@ async function optimizePolyHaven() {
       // already converted
     }
 
-    // Convert 2K OpenGL normal -> 1536px WebP (q=82) — crisp relief, huge size savings!
+    const nor1kWebp = path.join(dir, 'nor_1k.webp');
+    const arm1kWebp = path.join(dir, 'arm_1k.webp');
+
+    // High keeps the original 2K OpenGL normal. Standard stays on the lighter 1536 map.
+    // Never upsample an already-downsampled WebP; recover detail only from the 2K JPG.
     try {
       await fs.access(norJpg);
-      await sharp(norJpg).resize(1536, 1536, { fit: 'inside' }).webp({ quality: 82 }).toFile(norWebp);
+      await sharp(norJpg).resize(2048, 2048, { fit: 'inside' }).webp({ quality: 82 }).toFile(norWebp);
+      await sharp(norJpg).resize(1536, 1536, { fit: 'inside' }).webp({ quality: 82 }).toFile(nor1kWebp);
       await fs.unlink(norJpg);
     } catch {
       // already converted
     }
 
-    // Convert ARM (AO/Rough/Metal) -> 1024px WebP (q=78)
+    // High ARM matches diffuse at 2K. Standard keeps the lighter 1024 map.
     try {
       await fs.access(armJpg);
-      await sharp(armJpg).resize(1024, 1024, { fit: 'inside' }).webp({ quality: 78 }).toFile(armWebp);
+      await sharp(armJpg).resize(2048, 2048, { fit: 'inside' }).webp({ quality: 78 }).toFile(armWebp);
+      await sharp(armJpg).resize(1024, 1024, { fit: 'inside' }).webp({ quality: 78 }).toFile(arm1kWebp);
       await fs.unlink(armJpg);
     } catch {
       // already converted
     }
 
     const sizes = await Promise.all(
-      [diffWebp, diff1kWebp, norWebp, armWebp].map(async (f) => (await fs.stat(f)).size)
+      [diffWebp, diff1kWebp, norWebp, armWebp, nor1kWebp, arm1kWebp].map(async (f) => (await fs.stat(f)).size)
     );
     const sum = sizes.reduce((a, b) => a + b, 0);
     totalBytes += sum;
-    console.log(`CC0 ${id}: ${(sum / 1024).toFixed(0)} KB total (diff2k=${(sizes[0]/1024).toFixed(0)}K, diff1k=${(sizes[1]/1024).toFixed(0)}K, nor=${(sizes[2]/1024).toFixed(0)}K, arm=${(sizes[3]/1024).toFixed(0)}K)`);
+    console.log(`CC0 ${id}: ${(sum / 1024).toFixed(0)} KB total (diff2k=${(sizes[0]/1024).toFixed(0)}K, diff1k=${(sizes[1]/1024).toFixed(0)}K, nor2k=${(sizes[2]/1024).toFixed(0)}K, arm2k=${(sizes[3]/1024).toFixed(0)}K, nor1k=${(sizes[4]/1024).toFixed(0)}K, arm1k=${(sizes[5]/1024).toFixed(0)}K)`);
 
     entries[id] = {
       diff: `assets/textures/${id}/diff.webp`,
       diff1k: `assets/textures/${id}/diff_1k.webp`,
       nor: `assets/textures/${id}/nor.webp`,
+      nor1k: `assets/textures/${id}/nor_1k.webp`,
       arm: `assets/textures/${id}/arm.webp`,
+      arm1k: `assets/textures/${id}/arm_1k.webp`,
       source: 'Poly Haven (CC0)',
     };
   }
